@@ -48,16 +48,16 @@ function kicked_ising_layer(g, θh)
 end
 
 # Evolve `ψ0` for `nsteps` Trotter steps with bond dimension `maxdim`. Returns the BP cache, which
-# holds the state and its environment, and the product of the local retained weights.
+# holds the state and its environment, and the product of the gate fidelities.
 function kicked_ising(g, θh, nsteps, ψ0; maxdim)
     layer = kicked_ising_layer(g, θh)
     ψ = BeliefPropagationCache(ψ0)
-    retained_weight = 1.0
+    approx_fidelity = 1.0
     for _ in 1:nsteps
         ψ, errors = apply_gates(layer, ψ; apply_kwargs = (; maxdim, cutoff = 1.0e-12, normalize_tensors = true))
-        retained_weight *= prod(1 .- errors)
+        approx_fidelity *= prod(1 .- errors)
     end
-    return ψ, retained_weight
+    return ψ, approx_fidelity
 end
 
 ψ0 = tensornetworkstate(ComplexF64, v -> "↑", g, "S=1/2")
@@ -71,7 +71,7 @@ The experiment's first test was the average magnetisation ``M_z = \frac{1}{127}\
 
 ```julia
 for θh in (0.0, π / 8, π / 4, 3π / 8, π / 2)
-    ψ, retained_weight = kicked_ising(g, θh, 5, ψ0; maxdim = 32)
+    ψ, approx_fidelity = kicked_ising(g, θh, 5, ψ0; maxdim = 32)
     mz = mean(real, expect(ψ, [("Z", [v]) for v in vertices(g)]))
     println("θh = $(round(θh; digits = 3)): Mz = $(round(mz; digits = 4))")
 end
@@ -89,9 +89,9 @@ The experiment's deepest circuits ran 20 Trotter steps and measured ``\langle Z_
 
 ```julia
 for maxdim in (4, 8, 16, 32)
-    ψ, retained_weight = kicked_ising(g, π / 8, 20, ψ0; maxdim)
+    ψ, approx_fidelity = kicked_ising(g, π / 8, 20, ψ0; maxdim)
     z62 = real(only(expect(ψ, [("Z", [62])])))
-    println("maxdim = $maxdim: <Z_62> = $(round(z62; digits = 4)), retained weight = $(round(retained_weight; digits = 4))")
+    println("maxdim = $maxdim: <Z_62> = $(round(z62; digits = 4)), approximate fidelity = $(round(approx_fidelity; digits = 4))")
 end
 ```
 
@@ -100,9 +100,9 @@ end
 | ``\theta_h = \pi/8`` | 0.8669 | 0.8552 | 0.8539 | 0.8538 |
 | ``\theta_h = \pi/4`` | 0.7034 | 0.6614 | 0.5549 | 0.4266 |
 
-At ``\theta_h = \pi/8`` the result has converged by `maxdim = 16`, and the product of retained weights is close to 1. At ``\theta_h = \pi/4`` the state is far more entangled: ``\langle Z_{62} \rangle`` is still moving at `maxdim = 32` and the product of retained weights is small, so a converged answer needs a larger bond dimension (see [Tindall2024]). Each run at `maxdim = 32` takes about half a minute on a laptop.
+At ``\theta_h = \pi/8`` the result has converged by `maxdim = 16`, and the approximate fidelity is close to 1. At ``\theta_h = \pi/4`` the state is far more entangled: ``\langle Z_{62} \rangle`` is still moving at `maxdim = 32` and the approximate fidelity is small, so a converged answer needs a larger bond dimension (see [Tindall2024]). Each run at `maxdim = 32` takes about half a minute on a laptop.
 
-`retained_weight` tracks how much weight the local SVDs kept. It gives no general bound on the final state fidelity or the error in an observable. Check the observable itself as you increase `maxdim`.
+`approx_fidelity` is the product of the gate fidelities. It gives no general bound on the final state fidelity or the error in an observable. Check the observable itself as you increase `maxdim`.
 
 ## Going further
 
