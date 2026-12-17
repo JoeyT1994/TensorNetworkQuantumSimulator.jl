@@ -24,12 +24,12 @@ function split_reduced(ψv::Tensor, keep)
     return Q, R, commonind(Q, R)
 end
 
-# The new bond of A, B given the index `b` of the old one if their dimensions agree, so caches built
-# on the old bond stay valid.
+# Reuse the old bond when possible. A resized SVD bond can be primed, but the
+# symmetric gauge expects the ket bond at level zero and its bra at level one.
 function keep_bond_index(A::Tensor, B::Tensor, b)
     c = commonind(A, B)
-    dim(c) == dim(b) || return A, B
-    return replaceind(A, c, b), replaceind(B, c, b)
+    bond = dim(c) == dim(b) ? b : noprime(c)
+    return replaceind(A, c, bond), replaceind(B, c, bond)
 end
 
 # The bra of a tensor on the reduced legs: conjugated with its virtual legs primed and its site

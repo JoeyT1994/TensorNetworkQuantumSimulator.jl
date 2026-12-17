@@ -48,8 +48,8 @@ function sample(
         alg::Algorithm"boundarymps",
         ψ::TensorNetworkState,
         nsamples::Integer;
-        projected_env_maxdim::Integer,
         norm_env_maxdim::Integer,
+        projected_env_maxdim::Integer = 5 * maxvirtualdim(ψ),
         norm_cache_message_update_kwargs = (;),
         partition_by = "row",
         gauge_state = true,
@@ -85,7 +85,7 @@ Draw `nsamples` bitstrings from the probability distribution defined by the squa
 # Keyword Arguments
 - `alg::String`: The algorithm to use for sampling (`"boundarymps"` and `"bp"` currently supported).
 - For `alg = "boundarymps"`:
-    - `projected_env_maxdim::Int`: Bond dimension of the projected boundary MPS messages used during contraction of the projected state ⟨x|ψ⟩.
+    - `projected_env_maxdim::Int`: Bond dimension for contracting ⟨x|ψ⟩ (default `5 * maxvirtualdim(ψ)`).
     - `norm_env_maxdim::Int`: Bond dimension of the boundary MPS messages used to contract ⟨ψ|ψ⟩.
     - `norm_cache_message_update_kwargs`: Keyword arguments for updating the norm boundary MPS messages.
     - `partition_by`: How to partition the graph for boundary MPS (default is `"row"`).
@@ -116,7 +116,7 @@ Draw `nsamples` bitstrings from a 2D open-boundary tensor network state. Samples
 # Keyword Arguments
 - `alg::String`: The algorithm to use for sampling (`"boundarymps"` currently supported).
 - For `alg = "boundarymps"`:
-    - `projected_env_maxdim::Int`: Bond dimension of the projected boundary MPS messages used during contraction of the projected state ⟨x|ψ⟩.
+    - `projected_env_maxdim::Int`: Bond dimension for contracting ⟨x|ψ⟩ (default `5 * maxvirtualdim(ψ)`).
     - `norm_env_maxdim::Int`: Bond dimension of the boundary MPS messages used to contract ⟨ψ|ψ⟩.
     - `norm_cache_message_update_kwargs`: Keyword arguments for updating the norm boundary MPS messages.
     - `partition_by`: How to partition the graph for boundary MPS (default is `"row"`).
@@ -128,9 +128,9 @@ Draw `nsamples` bitstrings from a 2D open-boundary tensor network state. Samples
     - `logq`: Log probability of drawing the bitstring.
     - `bitstring`: The sampled bitstring as a dictionary mapping each vertex to a configuration (0...d-1).
 """
-function sample_directly_certified(ψ::TensorNetworkState, nsamples::Integer; projected_env_maxdim = 5 * maxvirtualdim(ψ), alg = nothing, kwargs...)
+function sample_directly_certified(ψ::TensorNetworkState, nsamples::Integer; alg = nothing, kwargs...)
     algorithm_check(ψ, "sample_certified", alg)
-    probs_and_bitstrings, _ = sample(Algorithm(alg), ψ, nsamples; projected_env_maxdim, kwargs...)
+    probs_and_bitstrings, _ = sample(Algorithm(alg), ψ, nsamples; kwargs...)
     # returns the self-certified p/q, logq and bitstrings
     return probs_and_bitstrings
 end
@@ -147,7 +147,7 @@ Draw `nsamples` bitstrings from a 2D open-boundary tensor network state. Samples
 # Keyword Arguments
 - `alg::String`: The algorithm to use for sampling (`"boundarymps"` currently supported).
 - For `alg = "boundarymps"`:
-    - `projected_env_maxdim::Int`: Bond dimension of the projected boundary MPS messages used during contraction of the projected state ⟨x|ψ⟩.
+    - `projected_env_maxdim::Int`: Bond dimension for contracting ⟨x|ψ⟩ (default `5 * maxvirtualdim(ψ)`).
     - `norm_env_maxdim::Int`: Bond dimension of the boundary MPS messages used to contract ⟨ψ|ψ⟩.
     - `certification_env_maxdim::Int`: Bond dimension of the boundary MPS messages used to contract ⟨x|ψ⟩ for certification.
     - `norm_cache_message_update_kwargs`: Keyword arguments for updating the norm boundary MPS messages.

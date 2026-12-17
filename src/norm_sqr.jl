@@ -18,7 +18,7 @@ Compute the squared norm of a `TensorNetworkState` or the state wrapped in an up
 
 # Keyword Arguments
 - `alg`: The algorithm to use. Options include:
-    - `"exact"`: Exact contraction of the tensor network.
+    - `"exact"`: Contract the underlying network exactly, ignoring any cached messages.
     - `"bp"`: Belief propagation approximation.
     - `"boundarymps"`: Boundary MPS approximation (requires `env_maxdim`).
     - `"ctmrg"`: CTMRG approximation, on planar graphs (requires `env_maxdim`).
@@ -62,6 +62,13 @@ function norm_sqr(
     ψIψ_tensors = norm_factors(ψ, collect(vertices(ψ)))
     denom_seq = contraction_sequence(ψIψ_tensors; contraction_sequence_kwargs...)
     return scalar(contract(ψIψ_tensors; sequence = denom_seq))
+end
+
+function norm_sqr(alg::Algorithm"exact", cache::AbstractBeliefPropagationCache; kwargs...)
+    tn = network(cache)
+    tn isa TensorNetworkState && return norm_sqr(alg, tn; kwargs...)
+    tn isa TensorNetwork && return abs2(contract(alg, tn; kwargs...))
+    return state_error("TensorNetworkState")
 end
 
 function norm_sqr(alg::Algorithm, cache::AbstractBeliefPropagationCache; max_configuration_size = nothing)

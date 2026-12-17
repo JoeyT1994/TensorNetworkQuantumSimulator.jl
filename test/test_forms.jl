@@ -33,7 +33,7 @@ using Test: @testset, @test
         ψ = random_tensornetworkstate(eltype, g, s; bond_dimension = 3)
         ϕ = random_tensornetworkstate(eltype, g, s; bond_dimension = 4)
         ψ, ϕ = normalize(ψ; alg = "bp"), normalize(ϕ; alg = "bp")
-        ψϕ = BilinearForm(ψ, ϕ)
+        ψϕ = BilinearForm(ϕ, ψ)  # ket, bra for ⟨ψ|ϕ⟩
         @test ψϕ isa BilinearForm
         @test scalartype(ψϕ) == eltype
         @test graph(ψϕ) == g

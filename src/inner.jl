@@ -4,8 +4,8 @@
 Compute the inner product ⟨ψ|ϕ⟩ between two `TensorNetworkState`s using the specified algorithm. The two states must have the same graph structure and physical indices on each site. For the squared norm of a single state, use `norm_sqr(ψ; alg, kwargs...)` instead.
 
 # Arguments
-- `ψ::TensorNetworkState`: The first tensor network state.
-- `ϕ::TensorNetworkState`: The second tensor network state.
+- `ψ::TensorNetworkState`: The bra (conjugated).
+- `ϕ::TensorNetworkState`: The ket.
 
 # Keyword Arguments
 - `alg`: The algorithm to use for the inner product calculation. Options include:
@@ -74,9 +74,10 @@ function inner(
         cache_update_kwargs = default_cache_update_kwargs(alg, ψ), max_configuration_size = nothing, cache_kwargs...
     )
     cache_update_kwargs = scalar_cache_update_kwargs(alg, cache_update_kwargs)
-    return inner(alg, converged_cache(alg, BilinearForm(ψ, ϕ); cache_kwargs..., cache_update_kwargs); max_configuration_size)
+    # BilinearForm takes the ket first and conjugates its second argument.
+    return inner(alg, converged_cache(alg, BilinearForm(ϕ, ψ); cache_kwargs..., cache_update_kwargs); max_configuration_size)
 end
 
 function inner(alg::Algorithm"exact", ψ::TensorNetworkState, ϕ::TensorNetworkState)
-    return inner(alg, BilinearForm(ψ, ϕ))
+    return inner(alg, BilinearForm(ϕ, ψ))
 end
