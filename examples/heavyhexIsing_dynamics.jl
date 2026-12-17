@@ -32,18 +32,18 @@ function main()
     ψ_bpc = BeliefPropagationCache(ψ)
 
     #Do the evolution
-    fidelities = []
+    approx_fidelity = 1.0
     for i in 1:no_trotter_steps
         println("Applying gates for Trotter Step $(i)")
         ψ_bpc, errs = apply_gates(layer, ψ_bpc; apply_kwargs)
-        fidelity = prod(1.0 .- errs)
-        println("Layer fidelity was $(fidelity)")
-        push!(fidelities, fidelity)
+        approx_layer_fidelity = prod(1.0 .- errs)
+        println("Approximate layer fidelity is $(approx_layer_fidelity)")
+        approx_fidelity *= approx_layer_fidelity
     end
 
-    println("Total final fidelity is $(prod(fidelities))")
+    println("Approximate circuit fidelity is $(approx_fidelity)")
     ntwo_site_gates = length(edges(g)) * no_trotter_steps
-    println("Avg gate fidelity is $((prod(fidelities))^((1 / ntwo_site_gates)))")
+    println("Geometric mean approximate fidelity per two-site gate is $(approx_fidelity^(1 / ntwo_site_gates))")
 
     central_site = (11, 5)
 

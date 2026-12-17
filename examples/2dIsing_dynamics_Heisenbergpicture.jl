@@ -58,8 +58,8 @@ function main()
 
         ψ = network(ψ_bpc)
         #Take traces
-        tr_ψt = inner(ψ, ψI; alg = "bp")
-        tr_ψtψ0 = inner(ψ, ψ0; alg = "bp")
+        tr_ψt = inner(ψI, ψ; alg = "bp")
+        tr_ψtψ0 = inner(ψ0, ψ; alg = "bp")
         println("Trace(O(t)) is $(tr_ψt)")
         println("Trace(O(t)O(0)) is $(tr_ψtψ0)")
 

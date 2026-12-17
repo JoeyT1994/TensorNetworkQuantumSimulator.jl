@@ -4,9 +4,10 @@ function expect(
         observables::Vector{<:Tuple};
         contraction_sequence_kwargs = (; alg = "omeinsum", optimizer = GreedyMethod())
     )
+    # Validate the whole batch before the first exact contraction.
+    parsed = map(obs -> collectobservable(obs, graph(ψ)), observables)
     denom = norm_sqr(alg, ψ; contraction_sequence_kwargs)
-    out = map(observables) do obs
-        op_strings, vs, coeff = collectobservable(obs, graph(ψ))
+    out = map(parsed) do (op_strings, vs, coeff)
         iszero(coeff) && return coeff * zero(denom)
         op_string_f = op_string_function(op_strings, vs)
         ψOψ_tensors = norm_factors(ψ, collect(vertices(ψ)); op_strings = op_string_f)

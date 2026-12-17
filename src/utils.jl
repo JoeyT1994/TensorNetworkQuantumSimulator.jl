@@ -152,25 +152,15 @@ end
 
 function collect_vertices(verts, g::NamedGraph)
     vt = vertextype(g)
-
-    if vt == Any
-        if verts isa AbstractVector
-            return verts
-        else
-            return [verts]
-        end
+    # Coordinate tuples are single vertices. On a heterogeneous graph only
+    # a vector denotes a collection.
+    single = vt === Any ? !(verts isa AbstractVector) : verts isa vt
+    vs = vt[]
+    for v in (single ? (verts,) : verts)
+        v isa vt || throw(ArgumentError("Vertex $(repr(v)) does not match the graph's vertex type $vt."))
+        has_vertex(g, v) || throw(ArgumentError("Vertex $(repr(v)) is not in the graph."))
+        push!(vs, v)
     end
-
-    verts isa vt && return [verts]
-    collected_verts = vt[]
-    for v in verts
-        if v isa vt
-            push!(collected_verts, v)
-        else
-            error("Vertex does not match the vertex type of the tensor network")
-        end
-    end
-
-    length(unique(collected_verts)) != length(collected_verts) && error("Repeated vertex in collection")
-    return collected_verts
+    allunique(vs) || throw(ArgumentError("Repeated vertex in collection"))
+    return vs
 end

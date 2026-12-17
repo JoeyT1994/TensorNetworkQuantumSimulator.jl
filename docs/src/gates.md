@@ -61,7 +61,7 @@ apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
 - `ψ_updated` is the updated state (or cache).
 - `errors` is a vector of truncation errors, one per gate.
 
-The product `prod(1 .- errors)` gives a lower bound on the fidelity accumulated across all gate applications.
+The product `prod(1 .- errors)` tracks the weights retained by the local SVDs and is an approximate fidelity. It gives no general bound on it, however.
 
 ## Simple Update Algorithm
 
