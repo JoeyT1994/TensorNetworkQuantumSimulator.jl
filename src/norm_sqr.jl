@@ -9,16 +9,18 @@ function cache_partitionfunction(::Algorithm"loopcorrections", cache::AbstractBe
 end
 
 """
-    norm_sqr(ψ::Union{TensorNetworkState, AbstractBeliefPropagationCache}; alg, kwargs...)
+    norm_sqr(ψ::TensorNetworkState; alg, kwargs...)
+    norm_sqr(cache::AbstractBeliefPropagationCache; alg = default_alg(cache), kwargs...)
 
-Compute the squared norm of a `TensorNetworkState` or the state wrapped in an updated cache using the specified algorithm.
+Compute the squared norm of a tensor network state. An updated cache uses its own
+algorithm by default. For an exact contraction, pass the state directly.
 
 # Arguments
 - `ψ::Union{TensorNetworkState, AbstractBeliefPropagationCache}`: The tensor network state or updated cache wrapping the state.
 
 # Keyword Arguments
 - `alg`: The algorithm to use. Options include:
-    - `"exact"`: Contract the underlying network exactly, ignoring any cached messages.
+    - `"exact"`: Exact contraction of a `TensorNetworkState`.
     - `"bp"`: Belief propagation approximation.
     - `"boundarymps"`: Boundary MPS approximation (requires `env_maxdim`).
     - `"ctmrg"`: CTMRG approximation, on planar graphs (requires `env_maxdim`).
@@ -50,7 +52,7 @@ nsq_bp = norm_sqr(ψ; alg = "bp")
 nsq_bmps = norm_sqr(ψ; alg = "boundarymps", env_maxdim = 10)
 ```
 """
-function norm_sqr(tns::Union{TensorNetworkState, AbstractBeliefPropagationCache}; alg, kwargs...)
+function norm_sqr(tns::Union{TensorNetworkState, AbstractBeliefPropagationCache}; alg = default_alg(tns), kwargs...)
     algorithm_check(tns, "norm_sqr", alg)
     return norm_sqr(Algorithm(alg), tns; kwargs...)
 end
@@ -64,11 +66,8 @@ function norm_sqr(
     return scalar(contract(ψIψ_tensors; sequence = denom_seq))
 end
 
-function norm_sqr(alg::Algorithm"exact", cache::AbstractBeliefPropagationCache; kwargs...)
-    tn = network(cache)
-    tn isa TensorNetworkState && return norm_sqr(alg, tn; kwargs...)
-    tn isa TensorNetwork && return abs2(contract(alg, tn; kwargs...))
-    return state_error("TensorNetworkState")
+function norm_sqr(::Algorithm"exact", ::AbstractBeliefPropagationCache; kwargs...)
+    throw(ArgumentError("For an exact squared norm, pass the state with norm_sqr(network(cache); alg = \"exact\")."))
 end
 
 function norm_sqr(alg::Algorithm, cache::AbstractBeliefPropagationCache; max_configuration_size = nothing)
