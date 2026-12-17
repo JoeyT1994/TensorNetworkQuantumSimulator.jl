@@ -20,7 +20,7 @@ algorithm by default. For an exact contraction, pass the state directly.
 
 # Keyword Arguments
 - `alg`: The algorithm to use. Options include:
-    - `"exact"`: Exact contraction of a `TensorNetworkState`.
+    - `"exact"`: Exact contraction of the double-layer tensor network ⟨ψ|ψ⟩.
     - `"bp"`: Belief propagation approximation.
     - `"boundarymps"`: Boundary MPS approximation (requires `env_maxdim`).
     - `"ctmrg"`: CTMRG approximation, on planar graphs (requires `env_maxdim`).
