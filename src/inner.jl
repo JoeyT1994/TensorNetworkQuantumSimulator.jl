@@ -74,10 +74,9 @@ function inner(
         cache_update_kwargs = default_cache_update_kwargs(alg, ψ), max_configuration_size = nothing, cache_kwargs...
     )
     cache_update_kwargs = scalar_cache_update_kwargs(alg, cache_update_kwargs)
-    # BilinearForm takes the ket first and conjugates its second argument.
-    return inner(alg, converged_cache(alg, BilinearForm(ϕ, ψ); cache_kwargs..., cache_update_kwargs); max_configuration_size)
+    return inner(alg, converged_cache(alg, BilinearForm(ψ, ϕ); cache_kwargs..., cache_update_kwargs); max_configuration_size)
 end
 
 function inner(alg::Algorithm"exact", ψ::TensorNetworkState, ϕ::TensorNetworkState)
-    return inner(alg, BilinearForm(ϕ, ψ))
+    return inner(alg, BilinearForm(ψ, ϕ))
 end
