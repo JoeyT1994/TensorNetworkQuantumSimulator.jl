@@ -45,6 +45,7 @@ unregister_gate!
 
 ```@docs
 expect
+BilinearForm
 inner
 norm_sqr
 reduced_density_matrix
