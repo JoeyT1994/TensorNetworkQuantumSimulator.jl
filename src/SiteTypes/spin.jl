@@ -202,3 +202,46 @@ end
 for (alias, canon) in ["↑" => "Up", "0" => "Z0", "↓" => "Dn", "Z+" => "Up", "Z-" => "Dn"]
     register_state!(alias, site_type("S=1").states[canon]; sitetype = "S=1")
 end
+
+# Arbitrary spin in descending order of Sz, from S to -S.
+function spin_dimension(; S = nothing)
+    S isa Real && S >= 0 && isinteger(2S) ||
+        throw(ArgumentError("Spin sites require a nonnegative integer or half-integer S."))
+    return Int(2S) + 1
+end
+
+function spin_basis_index(label, d)
+    # Work with twice the magnetic quantum number to keep half-integers exact.
+    half = endswith(label, "/2")
+    m = tryparse(Int, half ? chop(label; tail = 2) : label)
+    isnothing(m) && return nothing
+    offset = d - 1 - (half ? m : 2m)
+    return 0 <= offset < 2d && iseven(offset) ? 1 + offset ÷ 2 : nothing
+end
+
+register_site!("Spin"; dimension = spin_dimension, basis_index = spin_basis_index)
+for name in ("↑", "Up", "Z+")
+    register_state!(name, d -> basis_vector(d, 1); sitetype = "Spin")
+end
+for name in ("↓", "Dn", "Z-")
+    register_state!(name, d -> basis_vector(d, d); sitetype = "Spin")
+end
+
+spin_raise(d) = diagm(1 => [sqrt(k * (d - k)) for k in 1:(d - 1)])
+spin_z(d) = diagm((d - 1) / 2 .- (0:(d - 1)))
+spin_x(d) = (p = spin_raise(d); (p + p') / 2)
+spin_iy(d) = (p = spin_raise(d); (p - p') / 2)
+
+register_op!("S+", spin_raise; sitetype = "Spin")
+register_op!("S-", d -> spin_raise(d)'; sitetype = "Spin")
+register_op!("Sz", spin_z; sitetype = "Spin")
+register_op!("Sx", spin_x; sitetype = "Spin")
+register_op!("iSy", spin_iy; sitetype = "Spin")
+register_op!("Sy", d -> -im * spin_iy(d); sitetype = "Spin")
+register_op!("S2", d -> ((d^2 - 1) / 4) * identity_matrix(d); sitetype = "Spin")
+register_op!("Sz2", d -> spin_z(d)^2; sitetype = "Spin")
+register_op!("Sx2", d -> spin_x(d)^2; sitetype = "Spin")
+register_op!("Sy2", d -> -spin_iy(d)^2; sitetype = "Spin")
+for (alias, canon) in SPIN_ALIASES
+    register_op!(alias, site_type("Spin").operators[(1, canon)]; sitetype = "Spin")
+end

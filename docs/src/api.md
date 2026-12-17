@@ -115,10 +115,9 @@ Each site type supplies its own operators and states. Qubit gates follow Qiskit'
 For example, `op("Rzz", s1, s2; θ)` is `exp(-iθ/2 Z⊗Z)`. The first site is the most significant
 in a multi-site matrix.
 
+See [`siteinds`](@ref), [`register_site!`](@ref) and [`register_state!`](@ref) for defining the local basis.
+
 ```@docs
-siteinds
-register_site!
-register_state!
 register_op!
 op
 state

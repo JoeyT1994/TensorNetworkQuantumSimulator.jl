@@ -125,16 +125,71 @@ s = Dictionary(
 ψ = random_tensornetworkstate(ComplexF64, g, s; bond_dimension = 4)
 ```
 
-### Supported Site Types
+### Supported site types
 
-The built-in `siteinds(sitetype, g)` function supports:
+Use [`siteinds`](@ref) to choose the local basis. The same operator or state name
+can have different meanings on sites with the same dimension. For example,
+`"0"` selects the middle basis vector for spin 1 and the vacuum for a boson.
 
-| Site type | Aliases | Local dimension |
-|-----------|---------|----------------|
-| `"S=1/2"` | `"qubit"`, `"SpinHalf"` | 2 |
-| `"S=1"` | `"qutrit"`, `"Spin1"` | 3 |
+| Site type | Aliases or parameters | Local dimension |
+|-----------|-----------------------|-----------------|
+| `"S=1/2"` | `"Qubit"`, `"SpinHalf"`, `"Spin1/2"` | 2 |
+| `"S=1"` | `"Qutrit"`, `"Spin1"` | 3 |
+| `"Spin"` | `S`, a nonnegative integer or half-integer | `2S + 1` |
+| `"Boson"` | `nmax`, the largest allowed occupation | `nmax + 1` |
 
-However, by simply defining your own indices and your own gate types, you can build whatever tensor network you wish.
+For `"Boson"`, the occupation labels run from `"0"` (also `"Vacuum"`) to
+`string(nmax)`. Use `"A"` and `"Adag"` for annihilation and creation, `"N"` for
+occupation and `"N²"` (also `"N2"`) for its square. Creation at the cutoff gives zero.
+
+```julia
+using TensorNetworkQuantumSimulator
+
+g = named_path_graph(4)
+s = siteinds("Boson", g; nmax = 3)
+ψ = zerostate(g, s)
+ψ, _ = apply_gates([op("Adag", only(s[2]))], ψ)
+expect(ψ, ("N", 2); alg = "bp")  # 1
+```
+
+For `"Spin"`, the basis runs from `S` down to `-S`. Use `"Up"`, `"Dn"` or
+a magnetic quantum number such as `"-1/2"`. The operators include `"S+"`,
+`"S-"`, `"Sx"`, `"Sy"`, `"Sz"` and `"S²"`.
+
+```julia
+ψ = tensornetworkstate(v -> "-1/2", g, "Spin"; S = 3//2)
+expect(ψ, ("Sz", 2); alg = "exact")  # -0.5
+```
+
+```@docs
+siteinds
+```
+
+### Defining a site type
+
+Use the same registration functions as the built-in sites. A fixed site can
+use vectors and matrices directly.
+
+```julia
+register_site!("Atom"; dimension = 2)
+register_state!("ground", [1, 0]; sitetype = "Atom")
+register_state!("excited", [0, 1]; sitetype = "Atom")
+register_op!("N", [0 0; 0 1]; sitetype = "Atom")
+
+ψ = tensornetworkstate(v -> v == 2 ? "excited" : "ground", g, "Atom")
+expect(ψ, ("N", 2); alg = "exact")  # 1
+```
+
+For a variable dimension, pass a function to [`register_site!`](@ref).
+For example, `dimension = (; nmax) -> nmax + 1` takes the cutoff from
+`siteinds`. Supply functions of the resulting dimension to [`register_state!`](@ref)
+and [`register_op!`](@ref). Each index retains its own dimension, so different
+cutoffs can coexist in the same calculation.
+
+```@docs
+register_site!
+register_state!
+```
 
 ## Shared Interface
 

@@ -101,6 +101,10 @@ Z = contract(Z_tn; alg = "bp")
 # Product TensorNetworkState (all spins up, bond dimension 1)
 ψ = tensornetworkstate(v -> "↑", g, "S=1/2")
 
+# Bosons with occupations 0 through 5, and a spin-3/2 product state
+ψ_b = tensornetworkstate(v -> "Vacuum", g, "Boson"; nmax = 5)
+ψ_s = tensornetworkstate(v -> "Up", g, "Spin"; S = 3//2)
+
 # Random TensorNetworkState with bond dimension 4 and ComplexF32 elements
 ψ = random_tensornetworkstate(ComplexF32, g, "S=1/2"; bond_dimension = 4)
 
