@@ -15,7 +15,7 @@ Observables are specified as tuples with 2 or 3 elements:
 (operator, vertices, coefficient)
 ```
 
-- **`operator`**: Either a `String` or a `Vector{String}`. A single string is interpreted as a sequence of single-character operator names, one per vertex — e.g. `"ZZ"` on two vertices means ``Z \otimes Z``. A `Vector{String}` assigns one (possibly multi-character) operator per vertex, e.g. `["Sx", "Sy"]`.
+- **`operator`** can be a full name such as `"Sz"` on one vertex. On several vertices, use one character per vertex (`"ZZ"` means ``Z \otimes Z``) or a vector of names such as `["Sx", "Sy"]`.
 - **`vertices`**: A single vertex, a `Vector` of vertices, or a `NamedEdge` (which expands to its two endpoints). Vertices must match the vertex type of your graph (e.g. `(3, 3)` for a 2D grid) and align with the number of operators passed.
 - **`coefficient`** (optional): A scalar multiplier, defaults to `1`.
 

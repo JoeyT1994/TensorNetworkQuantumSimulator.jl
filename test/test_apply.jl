@@ -1,7 +1,7 @@
 @eval module $(gensym())
 using Random
 using TensorNetworkQuantumSimulator
-using TensorNetworkQuantumSimulator: GATES, OPERATORS, state, toitensor
+using TensorNetworkQuantumSimulator: GATES, has_operator, state, toitensor
 using TensorNetworkQuantumSimulator.TensorInterface: apply, array
 using Test: @testset, @test, @test_throws
 
@@ -14,7 +14,7 @@ using Test: @testset, @test, @test_throws
     @test array(ψ, s1, s2) ≈ array(state("1", s1) * state("1", s2), s1, s2)
     # parameters are forwarded unchanged
     for (name, spec) in GATES
-        nsites = haskey(OPERATORS[(1, 2)], spec.opname) ? 1 : 2
+        nsites = has_operator("Qubit", spec.opname, 1) ? 1 : 2
         params = (0.37, -0.81, 0.59, 0.23)[1:length(spec.paramkeys)]
         gate = isempty(params) ? (name, collect(1:nsites)) : (name, collect(1:nsites), length(params) == 1 ? only(params) : params)
         @test first(toitensor(gate, g, s)) ≈ op(spec.opname, [s1, s2][1:nsites]...; NamedTuple{spec.paramkeys}(params)...)

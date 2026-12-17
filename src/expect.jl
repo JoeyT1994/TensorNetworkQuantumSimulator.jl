@@ -153,14 +153,14 @@ function collectobservable(obs::Tuple, g::NamedGraph)
     verts = observables_vertices(obs, g)
     op = obs[1]
 
-    length(op) != length(verts) && error("Invalid observable: need as many operators as vertices passed.")
-    if op isa String
-        op_strings = [string(o) for o in op]
-    elseif op isa Vector{<:String}
-        op_strings = [o for o in op]
+    op_strings = if op isa String
+        length(verts) == 1 ? [op] : [string(o) for o in op]
+    elseif op isa Vector{String}
+        op
     else
-        error("Invalid observable, did not recognize operator specification. Either a single string (one pauli character per vertex) or a vector of strings (one string per vertex) expected.")
+        throw(ArgumentError("Expected an operator name, a Pauli string or a vector of operator names."))
     end
+    length(op_strings) == length(verts) || throw(ArgumentError("Expected one operator per vertex."))
 
     return op_strings, verts, coeff
 end

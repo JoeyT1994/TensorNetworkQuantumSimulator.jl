@@ -4,8 +4,9 @@ include("tensor_interface.jl")
 include("Backends/Backends.jl")
 include("imports.jl")
 
-include("operators.jl")
 include("siteinds.jl")
+include("operators.jl")
+include("SiteTypes/spin.jl")
 include("TensorNetworks/abstracttensornetwork.jl")
 include("TensorNetworks/tensornetwork.jl")
 include("TensorNetworks/tensornetworkstate.jl")
@@ -94,6 +95,8 @@ export
     scalartype,
     BoundaryMPSCache,
     CTMRGCache,
+    register_site!,
+    register_state!,
     register_op!,
     op,
     state,

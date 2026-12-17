@@ -12,8 +12,7 @@ struct GateSpec
 end
 GateSpec(opname; paramkeys = ()) = GateSpec(opname, paramkeys)
 
-# Registry of circuit-tuple gates. Adding a new gate is one entry here (plus its matrix in
-# `OPERATORS`, operators.jl, if it is not there already).
+# Registry of circuit-tuple gates. Register the underlying operator with `register_op!`.
 const GATES = Dict{String, GateSpec}(
     # Single-qubit fixed
     "I" => GateSpec("I"),

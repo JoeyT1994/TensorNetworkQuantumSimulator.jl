@@ -49,7 +49,7 @@ function add_gate!(circuit::ImportedCircuit, name, params, qubits)
     canon = canonical_gate_name(name)
     isnothing(canon) && return false
     spec = GATES[canon]
-    haskey(get(OPERATORS, (length(qubits), 2), Dict()), spec.opname) ||
+    has_operator("Qubit", spec.opname, length(qubits)) ||
         throw(ArgumentError("gate \"$name\" does not act on $(length(qubits)) qubit(s)"))
     length(params) == length(spec.paramkeys) || throw(ArgumentError(
         "gate \"$name\" takes $(length(spec.paramkeys)) parameter(s), got $(length(params))"

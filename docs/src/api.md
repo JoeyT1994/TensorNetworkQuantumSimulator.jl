@@ -111,11 +111,14 @@ TensorNetworkQuantumSimulator.TensorInterface.Algorithm
 
 ## Operators and States
 
-The package's own operator and state library, for S=1/2 and S=1 sites. Parameterised operators
-follow qiskit's conventions (e.g. `op("Rzz", s1, s2; θ)` is `exp(-iθ/2 Z⊗Z)`); multi-site matrices
-take the first site as the most significant. Add your own with `register_op!`.
+Each site type supplies its own operators and states. Qubit gates follow Qiskit's conventions.
+For example, `op("Rzz", s1, s2; θ)` is `exp(-iθ/2 Z⊗Z)`. The first site is the most significant
+in a multi-site matrix.
 
 ```@docs
+siteinds
+register_site!
+register_state!
 register_op!
 op
 state
