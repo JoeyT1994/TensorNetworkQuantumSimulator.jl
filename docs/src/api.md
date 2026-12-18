@@ -23,6 +23,8 @@ ising_partitionfunction
 
 ## Gate Application
 
+Use [`Hamiltonian`](@ref) and [`trotter_gates`](@ref) to build gates for time evolution.
+
 ```@docs
 apply_gates
 apply_gates_full_update

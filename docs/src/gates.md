@@ -31,6 +31,50 @@ ec = edge_color(g, 3)   # hexagonal / heavy-hex lattice (degree 3)
 ec = edge_color(g, 6)   # 3D cubic lattice (degree 6)
 ```
 
+## Hamiltonians and time evolution
+
+Define the Hamiltonian once to measure its energy and generate time steps.
+Each term uses the same notation as an [observable](expectation_values.md).
+For example, the Bose–Hubbard model has hopping strength `J` and an on-site
+interaction `U * N * (N - 1) / 2`.
+
+```julia
+using TensorNetworkQuantumSimulator
+
+g = named_grid((5, 5))
+s = siteinds("Boson", g; nmax = 4)
+ψ = tensornetworkstate(v -> "1", g, s)
+J, U, dt = 1.0, 4.0, 0.02
+
+H = Hamiltonian(g)
+for e in edges(g)
+    push!(H, (["Adag", "A"], e, -J))
+    push!(H, (["A", "Adag"], e, -J))
+end
+for v in vertices(g)
+    push!(H, ("N²", v, U / 2))
+    push!(H, ("N", v, -U / 2))
+end
+
+gates = trotter_gates(H, s, -im * dt; order = 2)
+ψ, errors = apply_gates(gates, ψ; apply_kwargs = (; maxdim = 16))
+E = expect(ψ, H; alg = "bp")
+```
+
+You can also write `H += ("N", v, -μ)` to add a term. In a loop, `push!` avoids
+copying the list of terms. The two hopping terms on each bond are added before
+exponentiation, so together they give a unitary gate for real time.
+
+Use `trotter_gates(H, s, -dτ)` for imaginary time. Both [`apply_gates`](@ref)
+and [`apply_gates_full_update`](@ref) can reuse the gates while the physical
+indices stay the same. Gate generation supports on-site and nearest-neighbour
+terms with one physical index per vertex.
+
+```@docs
+Hamiltonian
+trotter_gates
+```
+
 ## Applying Gates
 
 Apply gates to a `TensorNetworkState` or a `BeliefPropagationCache`:

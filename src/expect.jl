@@ -34,7 +34,7 @@ Compute the expectation value of one or more observables on a tensor network sta
 
 # Arguments
 - `ψ::Union{TensorNetworkState, AbstractBeliefPropagationCache}`: The tensor network state or cache wrapping the state to measure the observable(s) on.
-- `observable::Union{Tuple, Vector{<:Tuple}}`: The observable(s) to measure. Should be a tuple or vector of tuples of the form `(ops, vertices, coeff=1)`.
+- `observable`: A tuple `(ops, vertices[, coefficient])`, a vector of such tuples, or a [`Hamiltonian`](@ref).
 
 # Keyword Arguments
 - `alg::Union{String, Nothing}`: The algorithm to use. Supported algorithms:
@@ -46,7 +46,8 @@ Compute the expectation value of one or more observables on a tensor network sta
 - `cache_update_kwargs...`: Keyword arguments passed to the `update` function when using `"bp"`, `"boundarymps"` or `"ctmrg"`.
 
 # Returns
-- A single number if measuring one observable, or a vector of numbers if measuring multiple observables.
+- A single number for one observable or the sum of the terms in a Hamiltonian.
+  A vector of tuples returns a separate value for each term.
 """
 function expect(ψ::Union{TensorNetworkState, AbstractBeliefPropagationCache}, observable; alg::Union{String, Nothing} = default_alg(ψ), kwargs...)
     algorithm_check(ψ, "expect", alg)

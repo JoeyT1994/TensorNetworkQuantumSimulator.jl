@@ -21,6 +21,27 @@ using Test: @testset, @test, @test_throws
     end
 end
 
+@testset "Hamiltonian time step" begin
+    g = named_path_graph(2)
+    s = siteinds("Boson", g; nmax = 1)
+    e = only(edges(g))
+    H = Hamiltonian(g)
+    H += ("N", 1, 2)
+    H += (["Adag", "A"], e, -1)
+    H += (["Adag", "A"], reverse(e), -1)
+
+    ψ = tensornetworkstate(v -> v == 1 ? "1" : "0", g, s)
+    ϕ = tensornetworkstate(v -> v == 1 ? "0" : "1", g, s)
+    @test expect(ψ, H; alg = "exact") ≈ 2
+    # In the one-particle sector hopping is -X, bracketed by two half steps of 2N₁.
+    for z in (-0.2im, -0.2)
+        gates = trotter_gates(H, s, z; order = 2)
+        @test length(gates) == 3
+        ψz, _ = apply_gates(gates, ψ; apply_kwargs = (; normalize_tensors = false))
+        @test inner(ψ, ψz; alg = "exact") ≈ exp(2z) * cosh(z)
+        @test inner(ϕ, ψz; alg = "exact") ≈ -exp(z) * sinh(z)
+    end
+end
 
 @testset "Test Apply Circuit" begin
 

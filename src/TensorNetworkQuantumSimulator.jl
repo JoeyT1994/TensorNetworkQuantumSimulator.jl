@@ -35,6 +35,7 @@ include("Apply/gate_definitions.jl")
 include("circuit_import.jl")
 include("qasm.jl")
 include("expect.jl")
+include("hamiltonian.jl")
 include("norm_sqr.jl")
 include("inner.jl")
 include("normalize.jl")
@@ -62,6 +63,8 @@ export
     rem_vertex!,
     truncate,
     expect,
+    Hamiltonian,
+    trotter_gates,
     is_tree,
     maxvirtualdim,
     siteinds,
