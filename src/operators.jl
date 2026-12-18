@@ -14,8 +14,7 @@ function register_op!(name::String, f; nsites::Integer = 1, sitetype = nothing, 
     nsites > 0 || throw(ArgumentError("An operator needs at least one site."))
     if isnothing(sitetype)
         # Dimension-based callbacks predate parameterized sites and take only keywords.
-        d = something(sitedim, 2)
-        d isa Integer && d > 0 || throw(ArgumentError("Invalid sitedim $d."))
+        d = checked_dimension(something(sitedim, 2))
         site = get!(SITE_TYPES, d) do
             SiteType("dimension $d", d)
         end
