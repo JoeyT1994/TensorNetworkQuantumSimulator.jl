@@ -13,18 +13,19 @@ operator in a circuit tuple, also call [`register_gate!`](@ref).
 function register_op!(name::String, f; nsites::Integer = 1, sitetype = nothing, sitedim = nothing)
     nsites > 0 || throw(ArgumentError("An operator needs at least one site."))
     if isnothing(sitetype)
+        # Dimension-based callbacks predate parameterized sites and take only keywords.
         d = something(sitedim, 2)
         d isa Integer && d > 0 || throw(ArgumentError("Invalid sitedim $d."))
-        site = get!(DIMENSION_SITES, d) do
+        site = get!(SITE_TYPES, d) do
             SiteType("dimension $d", d)
         end
-        build = (d; kw...) -> f(; kw...)
+        entry = f isa AbstractMatrix ? f : (d; kw...) -> f(; kw...)
     else
         isnothing(sitedim) || throw(ArgumentError("Pass either sitetype or sitedim."))
         site = site_type(sitetype)
-        build = f
+        entry = f
     end
-    site.operators[(nsites, name)] = f isa AbstractMatrix ? (d; kw...) -> f : build
+    site.operators[(nsites, name)] = entry
     return name
 end
 
@@ -36,7 +37,7 @@ has_operator(sitetype, name, nsites) = haskey(site_type(sitetype).operators, (ns
 Register a local state as a vector or a function `v(d)` of the site dimension.
 """
 function register_state!(name::String, v; sitetype)
-    site_type(sitetype).states[name] = v isa AbstractVector ? d -> v : v
+    site_type(sitetype).states[name] = v
     return name
 end
 
@@ -52,7 +53,7 @@ end
 # A matrix on (sites′, sites) as a tensor. Legs are reversed so that, read column-major, the first
 # site is the most significant. Integer matrices are promoted to floating point.
 function operator_tensor(m::AbstractMatrix, sites::Vector)
-    return from_array(float.(m), reverse(prime.(sites)), reverse(sites))
+    return from_array(float(m), reverse(prime.(sites)), reverse(sites))
 end
 
 """
@@ -76,16 +77,18 @@ function op(name::AbstractString, sites...; kwargs...)
     d = dim(first(sites))
     n = prod(dim, sites)
     uniform = all(i -> dim(i) == d && site_type(i) === site, Base.tail(sites))
-    build = isnothing(site) || !uniform ? nothing : get(site.operators, (length(sites), name), nothing)
-    m = if !isnothing(build)
-        build(d; kwargs...)
+    entry = uniform && !isnothing(site) ? get(site.operators, (length(sites), name), nothing) : nothing
+    m = if entry isa AbstractMatrix
+        entry
+    elseif entry isa Function
+        entry(d; kwargs...)
     elseif name in ("Id", "I")
         identity_matrix(n; kwargs...)
     elseif name in ("RandomUnitary", "randU")
         random_unitary_matrix(n; kwargs...)
     else
-        label = isnothing(site) ? "dimension $d" : site.name
         uniform || throw(ArgumentError("Operator \"$name\" requires matching site types and dimensions."))
+        label = isnothing(site) ? "dimension $d" : site.name
         throw(ArgumentError("No operator \"$name\" on $(length(sites)) site(s) of $label. Register one with register_op!."))
     end
     size(m) == (n, n) || throw(DimensionMismatch("Expected a $n × $n matrix for \"$name\", got $(size(m))."))
@@ -106,20 +109,15 @@ Build a one-leg tensor for a named state on the physical index `site`.
 function state(name::AbstractString, site)
     spec = site_type(site)
     d = dim(site)
-    if !isnothing(spec)
-        build = get(spec.states, name, nothing)
-        if !isnothing(build)
-            v = build(d)
-            size(v) == (d,) || throw(DimensionMismatch("Expected a vector of length $d for \"$name\"."))
-            return from_array(float.(v), [site])
-        elseif !isnothing(spec.basis_index)
-            k = spec.basis_index(name, d)
-            if !isnothing(k)
-                k isa Integer && 1 <= k <= d || throw(ArgumentError("Invalid basis position $k for $(spec.name)."))
-                return from_array(basis_vector(d, k), [site])
-            end
-        end
+    isnothing(spec) && throw(ArgumentError("No state \"$name\" for dimension $d."))
+    entry = get(spec.states, name, nothing)
+    if isnothing(entry)
+        k = isnothing(spec.basis_index) ? nothing : spec.basis_index(name, d)
+        isnothing(k) && throw(ArgumentError("No state \"$name\" on a $(spec.name) site of dimension $d."))
+        k isa Integer && 1 <= k <= d || throw(ArgumentError("Invalid basis position $k for $(spec.name)."))
+        return from_array(basis_vector(d, k), [site])
     end
-    label = isnothing(spec) ? "dimension $d" : spec.name
-    throw(ArgumentError("No state \"$name\" on a $label site of dimension $d."))
+    v = entry isa Function ? entry(d) : entry
+    size(v) == (d,) || throw(DimensionMismatch("Expected a vector of length $d for \"$name\"."))
+    return from_array(float(v), [site])
 end

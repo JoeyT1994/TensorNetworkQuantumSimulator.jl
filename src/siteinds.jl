@@ -1,21 +1,21 @@
-# A site type defines the local basis. Its dimension can depend on the parameters
-# of a particular system, so operator and state builders receive the index dimension.
-struct SiteType
+# A site and its aliases share their operator and state tables.
+mutable struct SiteType
     name::String
     dimension::Union{Int, Function}
     basis_index::Union{Nothing, Function}
-    operators::Dict{Tuple{Int, String}, Function}
-    states::Dict{String, Function}
+    operators::Dict{Tuple{Int, String}, Union{AbstractMatrix, Function}}
+    states::Dict{String, Union{AbstractVector, Function}}
 end
 SiteType(name, dimension, basis_index = nothing) =
     SiteType(name, dimension, basis_index, Dict(), Dict())
 
-const SITE_TYPES = Dict{String, SiteType}()
-# Compatibility for untyped indices and register_op!(...; sitedim). A named
-# site always uses its own definitions, even when its dimension matches a spin.
-const DIMENSION_SITES = Dict{Int, SiteType}()
-
+# Names and aliases select a basis. Integer keys support the original sitedim API.
+const SITE_TYPES = Dict{Union{String, Int}, SiteType}()
 site_key(name) = replace(lowercase(name), " " => "")
+
+# Keep the backend's tag as the lookup key when building operators and states.
+site_tag(name) = only(tags(new_index(1; tags = name)))
+const SITE_TAGS = Dict{typeof(site_tag("Site")), SiteType}()
 
 """
     register_site!(name; dimension, aliases = (), basis_index = nothing)
@@ -40,7 +40,7 @@ function register_site!(name::String; dimension, aliases = (), basis_index = not
         throw(ArgumentError("dimension must be a positive integer or a function."))
     end
     # Backends can silently truncate long tags, losing the site's identity.
-    tag = only(tags(new_index(1; tags = name)))
+    tag = site_tag(name)
     string(tag) == name || throw(ArgumentError("Site name \"$name\" does not fit in an index tag."))
     keys = site_key.((name, aliases...))
     for key in keys
@@ -48,6 +48,7 @@ function register_site!(name::String; dimension, aliases = (), basis_index = not
         haskey(SITE_TYPES, key) && throw(ArgumentError("Site type or alias \"$key\" is already registered."))
     end
     site = SiteType(name, dimension, basis_index)
+    SITE_TAGS[tag] = site
     for key in keys
         SITE_TYPES[key] = site
     end
@@ -61,29 +62,26 @@ function site_type(name::AbstractString)
 end
 
 function site_type(i::Index)
-    for tag in tags(i)
-        site = get(SITE_TYPES, site_key(string(tag)), nothing)
-        isnothing(site) && continue
-        # Older callers could override a spin's dimension with a positional d.
-        if site.dimension isa Int && dim(i) != site.dimension
-            break
+    site = nothing
+    ts = tags(i)
+    for k in 1:length(ts)
+        tag = ts[k]
+        # Indices supplied by the caller may use an alias or have extra tags.
+        match = get(SITE_TAGS, tag) do
+            get(SITE_TYPES, site_key(string(tag)), nothing)
         end
-        return site
+        isnothing(match) && continue
+        if !isnothing(site) && site !== match
+            throw(ArgumentError("Conflicting site types on $i."))
+        end
+        site = match
     end
-    return get(DIMENSION_SITES, dim(i), nothing)
-end
-
-function site_dimension(site::SiteType; kwargs...)
-    f = site.dimension
-    if f isa Int
-        isempty(kwargs) || throw(ArgumentError("$(site.name) has fixed dimension $f."))
-        return f
+    isnothing(site) && return get(SITE_TYPES, dim(i), nothing)
+    if site.dimension isa Int && dim(i) != site.dimension
+        throw(ArgumentError("$(site.name) requires dimension $(site.dimension), got $(dim(i))."))
     end
-    d = f(; kwargs...)
-    d isa Integer && d > 0 || throw(ArgumentError("Invalid dimension $d for $(site.name)."))
-    return Int(d)
+    return site
 end
-site_dimension(name::AbstractString; kwargs...) = site_dimension(site_type(name); kwargs...)
 
 default_siteinds(g::AbstractGraph; kwargs...) = siteinds("S=1/2", g; kwargs...)
 
@@ -91,22 +89,30 @@ default_siteinds(g::AbstractGraph; kwargs...) = siteinds("S=1/2", g; kwargs...)
     siteinds(sitetype, g[, d]; inds_per_site = 1, kwargs...)
 
 Create physical indices for the vertices of `g`. Pass any site parameters as
-keywords, or supply the local dimension `d` directly. Each index carries its
-site type for [`op`](@ref) and [`state`](@ref).
+keywords, or supply the local dimension `d` directly. The site type selects
+the basis for [`op`](@ref) and [`state`](@ref). For compatibility, overriding
+the dimension of `"S=1/2"` or `"S=1"` produces an untyped index.
 """
 function siteinds(sitetype::String, g::AbstractGraph, d::Union{Nothing, Integer} = nothing;
         inds_per_site::Integer = 1, kwargs...)
     site = site_type(sitetype)
-    if isnothing(d)
-        d = site_dimension(site; kwargs...)
-    elseif !isempty(kwargs)
-        throw(ArgumentError("Pass either the local dimension or the site parameters."))
+    if isnothing(d) && site.dimension isa Function
+        d = site.dimension(; kwargs...)
+    else
+        isempty(kwargs) || throw(ArgumentError("Cannot pass site parameters with a fixed dimension."))
+        d = something(d, site.dimension)
     end
-    d > 0 || throw(ArgumentError("The local dimension must be positive."))
-    if site.dimension isa Int && site.dimension != d && get(DIMENSION_SITES, site.dimension, nothing) !== site
-        throw(ArgumentError("$(site.name) has fixed dimension $(site.dimension)."))
+    d isa Integer && d > 0 || throw(ArgumentError("Expected a positive integer dimension, got $d."))
+
+    tag = site.name
+    if site.dimension isa Int && site.dimension != d
+        # Legacy spin constructors accept dimension overrides. Leave the index
+        # untyped so its dimension determines the basis, as in 0.6.
+        get(SITE_TYPES, site.dimension, nothing) === site ||
+            throw(ArgumentError("$tag has fixed dimension $(site.dimension)."))
+        tag = ""
     end
     vs = collect(vertices(g))
-    indices = [Index[new_index(d; tags = site.name) for _ in 1:inds_per_site] for _ in vs]
+    indices = [Index[new_index(d; tags = tag) for _ in 1:inds_per_site] for _ in vs]
     return Dictionary{vertextype(g), Vector{Index}}(vs, indices)
 end

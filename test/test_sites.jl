@@ -21,11 +21,22 @@ using TensorNetworkQuantumSimulator.TensorInterface: apply, array, dim, new_inde
     @test_throws ArgumentError state("ground", qubit)
     @test_throws ArgumentError register_site!("Qubit"; dimension = 4)
 
+    # An explicit site tag must be consistent, including on manually built indices.
+    @test_throws ArgumentError siteinds("Atom", g, 3)
+    @test_throws ArgumentError op("Sz", new_index(3; tags = "Atom"))
+    @test_throws ArgumentError state("Up", new_index(3; tags = "Emitter"))
+    @test_throws ArgumentError op("X", new_index(2; tags = "Atom,Qubit"))
+    @test array(state("ground", new_index(2; tags = "Site,Emitter"))) == [1, 0]
+
     # The dimension-only API still works with plain indices.
     register_op!("TestIdentity", [1 0; 0 1]; sitedim = 2)
     i = new_index(2)
     @test op("TestIdentity", i) ≈ op("I", i)
     @test op("TestIdentity", qubit) ≈ op("I", qubit)
+    @test array(state("0", only(siteinds("Qubit", g, 3)[1]))) == [0, 1, 0]
+    register_op!("Scaled", (; x) -> x * [1 0; 0 1])
+    @test op("Scaled", qubit; x = 2) ≈ 2 * op("I", qubit)
+    @test_throws ArgumentError op("Scaled", atom; x = 2)
 end
 
 @testset "Boson occupation cutoff" begin
