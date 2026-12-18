@@ -7,7 +7,7 @@ environment. For a gate on (v₁, v₂):
   3. Gauge each Rᵢ with the square root of its leg's reduced environment (shifted by δ).
   4. Start from the truncated SVD, then sweep, each tensor in turn solving a small linear system.
   5. Re-split with an SVD, undo the gauge, and multiply back the Qs.
-N is contracted where the tensors are (on a GPU, if they are there); the rest runs on the host.
+N is contracted where the tensors are (on a GPU, if they are there); the rest runs on the CPU.
 Dense (non-graded) backends only.
 =#
 
@@ -124,12 +124,12 @@ function full_update(
     Q₁, R₁, r₁ = split_reduced(ψ₁, [s₁, b])
     Q₂, R₂, r₂ = split_reduced(ψ₂, [s₂, b])
     d₁, d₂ = dim(r₁), dim(r₂)
-    Θ = to_host(apply(o, R₁ * R₂))
+    Θ = to_cpu(apply(o, R₁ * R₂))
 
     # 1. the reduced environment, rows on the bra legs, rotated to a real positive trace (CTMRG
     # corners carry arbitrary phases)
     N = bond_environment(envs, Q₁, Q₂, sequences)
-    Nm = to_host(matrix(N, (prime(r₁), prime(r₂)), (r₁, r₂)))
+    Nm = to_cpu(matrix(N, (prime(r₁), prime(r₂)), (r₁, r₂)))
     τ = LinearAlgebra.tr(Nm)
     iszero(τ) || (Nm = Nm * (conj(τ) / abs(τ)))
     nonhermiticity = LinearAlgebra.norm(Nm - Nm') / (2 * LinearAlgebra.norm(Nm))

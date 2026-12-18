@@ -92,7 +92,7 @@ function TI.truncated_svd(t::ITensor, linds; trunc::TI.TruncationStrategy)
     u = ITensors.commonind(U, S)
     v = ITensors.commonind(S, V)
     s = abs.(TI.diagonal(S))
-    k = TI.kept_count(TI.to_host(s), trunc)
+    k = TI.kept_count(TI.to_cpu(s), trunc)
     k == length(s) && return U, S, V
     uk, vk = Index(k, ITensors.tags(u)), Index(k, ITensors.tags(v))
     P = similar(s, length(s), k)
@@ -107,7 +107,7 @@ TI.datatype(t::ITensor) = ITensors.datatype(t)
 TI.scalartype(t::ITensor) = NDTensors.scalartype(t)
 TI.array(t::ITensor, is::Index...) = ITensors.array(t, is...)
 
-TI.to_host(t::ITensor, ::Type{T} = TI.scalartype(t)) where {T} = adapt(Vector{T}, t)
+TI.to_cpu(t::ITensor, ::Type{T} = TI.scalartype(t)) where {T} = adapt(Vector{T}, t)
 
 function TI.matrix(t::ITensor, rows::IndexCollection, cols::IndexCollection)
     data = ITensors.array(t, rows..., cols...)

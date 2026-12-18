@@ -318,8 +318,8 @@ function eig_projectors(cache::CTMRGCache, f, ins_of, memo)
         return evaluate_recipe(cache, [Qr; (:enlarged, (w[k], f)); Ql]; memo)
     end
     all(k -> issetequal(inds(K[k]), [before(k); ins[k]]), 1:n) || return nothing
-    # the ring's eigenproblem is small and runs on the host
-    mats = [to_host(matrix(K[k], before(k), ins[k])) for k in 1:n]
+    # the ring's eigenproblem is small and runs on the CPU
+    mats = [to_cpu(matrix(K[k], before(k), ins[k])) for k in 1:n]
     # The ring is a product of n blocks, so its eigenvalues are only known to about N ε ∏‖K‖
     noise = maximum(size.(mats, 2)) * eps(real(eltype(first(mats)))) * prod(norm, mats)
     bases = ring_bases(mats, min(cache.env_maxdim, minimum(size.(mats, 2))), noise)

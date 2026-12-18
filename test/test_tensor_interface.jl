@@ -47,8 +47,8 @@ end
     m = TI.matrix(t, (k, i), (j,))
     @test m == reshape(permutedims(a, (3, 1, 2)), 4, 3)
     @test eltype(m) == ComplexF32
-    @test TI.to_host(m) === m
-    @test TI.scalartype(TI.to_host(t, ComplexF64)) == ComplexF64
+    @test TI.to_cpu(m) === m
+    @test TI.scalartype(TI.to_cpu(t, ComplexF64)) == ComplexF64
     @test_throws ArgumentError TI.diagonal(t)
 
     ρ = TI.from_array([3.0 0; 0 1], (i, TI.prime(i)))

@@ -59,13 +59,13 @@ and direction. Index identities, prime levels and tags may differ.
 function same_space end
 
 """
-    to_host(t[, T])
+    to_cpu(t[, T])
 
 Return an array or tensor on the CPU. For tensors, preserve the indices and
 optionally change the scalar type to `T`.
 """
-to_host(a::Array) = a
-to_host(a::AbstractArray) = Array(a)
+to_cpu(a::Array) = a
+to_cpu(a::AbstractArray) = Array(a)
 
 """
     matrix(t, rows, cols)

@@ -78,7 +78,7 @@ kept_count
 ## Device placement
 
 `matrix(t, rows, cols)` and `diagonal(t)` keep the data on the device of `t`.
-Use `to_host` explicitly when a CPU routine needs the result. For example,
+Use `to_cpu` explicitly when a CPU routine needs the result. For example,
 sampling transfers only the local probabilities to the CPU. Full update
 transfers the reduced tensors and uses `adapt_like(ref, t)` to put the
 updated factors back on the device of `ref`.
@@ -89,7 +89,7 @@ rejects graded inputs to `truncated_svd` because its replacement bonds
 would lose the sector labels.
 
 ```@docs
-to_host
+to_cpu
 matrix
 diagonal
 ```

@@ -114,12 +114,12 @@ end
     safe_eigen(m::Tensor, args...; kwargs...)
 
 The eigendecomposition of `m` (the backend's `eigen`) in at least double precision, for numerical
-stability. Lower-precision data is promoted on the host and the factors are returned in `m`'s storage.
+stability. Lower-precision data is promoted on the CPU and the factors are returned in `m`'s storage.
 """
 function safe_eigen(m::Tensor, args...; kwargs...)
     T = promote_type(eltype(m), Float64)
     T == eltype(m) && return eigen(m, args...; kwargs...)
-    D, U = eigen(to_host(m, T), args...; kwargs...)
+    D, U = eigen(to_cpu(m, T), args...; kwargs...)
     return adapt_like(m, D), adapt_like(m, U)
 end
 
