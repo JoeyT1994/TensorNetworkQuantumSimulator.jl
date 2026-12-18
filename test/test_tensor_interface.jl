@@ -40,23 +40,24 @@ const TNQS = TensorNetworkQuantumSimulator
     @test eltype(first(values(adapt(Float32, ctm).corners))) == Float32
 end
 
-@testset "Ordered host conversion and SVD" begin
+@testset "Matrix ordering, diagonal and SVD" begin
     i, j, k = TI.new_index.((2, 3, 2))
     a = reshape(ComplexF32.(1:12, 12:-1:1), 2, 3, 2)
     t = TI.from_array(a, (i, j, k))
-    m = TI.host_matrix(t, (k, i), (j,))
+    m = TI.matrix(t, (k, i), (j,))
     @test m == reshape(permutedims(a, (3, 1, 2)), 4, 3)
     @test eltype(m) == ComplexF32
+    @test TI.to_host(m) === m
     @test TI.scalartype(TI.to_host(t, ComplexF64)) == ComplexF64
-    @test_throws ArgumentError TI.host_diagonal(t)
+    @test_throws ArgumentError TI.diagonal(t)
 
     ρ = TI.from_array([3.0 0; 0 1], (i, TI.prime(i)))
-    @test TI.host_diagonal(ρ) == [3, 1]
+    @test TI.diagonal(ρ) == [3, 1]
     @test TNQS.renyi_entropy(ρ, i; α = 2) ≈ -log(10 / 16)
     L, R, S, err = TI.factorize_svd(ρ, [i]; maxdim = 1, ortho = "none")
-    @test TI.host_diagonal(S) ≈ [3]
+    @test TI.diagonal(S) ≈ [3]
     @test err ≈ 0.1
-    @test TI.host_matrix(L * R, (i,), (TI.prime(i),)) ≈ [3 0; 0 0]
+    @test TI.matrix(L * R, (i,), (TI.prime(i),)) ≈ [3 0; 0 0]
     @test TI.same_space(i, TI.sim(i))
     @test !TI.same_space(i, j)
     @test TI.dim(TI.directsum(i, j)) == 5
@@ -71,9 +72,11 @@ end
     @test !TI.same_space(i, TI.dag(i))
     @test TI.fused_norm_message(t, [i], IT.ITensor[]) === nothing
     @test_throws ArgumentError TI.directsum(i, TI.new_index(2))
-    @test_throws ArgumentError TI.host_matrix(t, [i], [j])
-    @test_throws ArgumentError TI.host_diagonal(t)
+    @test TI.matrix(t, [i], [j]) == [1 0; 0 1]
+    @test TI.diagonal(t) == [1, 1]
+    ρ = IT.ITensor([3.0 0; 0 2], i, j)
+    @test TI.matrix(ρ, [i], [j]) == [3 0; 0 2]
+    @test TI.diagonal(ρ) == [3, 2]
     @test_throws ArgumentError TI.truncated_svd(t, [i]; trunc = TI.truncation_strategy(; maxdim = 1))
-    @test_throws ArgumentError TNQS.full_update(t, t, t, IT.ITensor[]; maxdim = 1)
 end
 end

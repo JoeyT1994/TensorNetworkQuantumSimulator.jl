@@ -131,7 +131,7 @@ function loop_correlation(bpc::BeliefPropagationCache, loop::Vector{<:NamedEdge}
     seq = contraction_sequence(tensors; alg = "omeinsum", optimizer = GreedyMethod())
     t = contract(tensors; sequence = seq)
 
-    transfer = host_matrix(t, e_virtualinds, e_virtualinds_sim)
+    transfer = to_host(matrix(t, e_virtualinds, e_virtualinds_sim))
     λs = reverse(sort(LinearAlgebra.eigvals(ComplexF64.(transfer)); by = abs))
     err = 1 - abs(λs[1]) / sum(abs.(λs))
     return err

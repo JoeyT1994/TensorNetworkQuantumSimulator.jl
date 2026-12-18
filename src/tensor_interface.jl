@@ -61,26 +61,27 @@ function same_space end
 """
     to_host(t[, T])
 
-Return a tensor on the CPU with the same indices and scalar type `T`.
-By default the scalar type is unchanged.
+Return an array or tensor on the CPU. For tensors, preserve the indices and
+optionally change the scalar type to `T`.
 """
-function to_host end
+to_host(a::Array) = a
+to_host(a::AbstractArray) = Array(a)
 
 """
-    host_matrix(t, rows, cols)
+    matrix(t, rows, cols)
 
-Return a CPU matrix with axes ordered as `rows...` followed by `cols...`.
+Return a matrix on the device of `t` with axes ordered as `rows...` then `cols...`.
 Within each group the first index varies fastest. Together the two groups must
 contain every index exactly once. The returned matrix may share storage with `t`.
 """
-function host_matrix end
+function matrix end
 
 """
-    host_diagonal(t)
+    diagonal(t)
 
-Return the diagonal of a two-index tensor as a vector on the CPU.
+Return the diagonal of a two-index tensor as a vector on the same device.
 """
-function host_diagonal end
+function diagonal end
 
 """
     factorize_svd(t, left; kwargs...)
@@ -99,12 +100,6 @@ Return `(U, S, V)` with `U * S * V` the approximation selected by `trunc`.
 The diagonal singular-value tensor `S` is a separate factor.
 """
 function truncated_svd end
-
-# These algorithms would lose sector information on conversion to a plain matrix.
-function require_ungraded(operation, xs...)
-    any(isgraded, xs) && throw(ArgumentError("$operation requires indices without symmetry sectors."))
-    return nothing
-end
 
 # Backends extend the existing Base function.
 const truncate = Base.truncate

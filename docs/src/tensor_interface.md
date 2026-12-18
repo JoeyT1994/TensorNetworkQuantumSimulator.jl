@@ -27,10 +27,10 @@ julia> t = TI.from_array([3.0 0.0; 0.0 1.0], (i, j));
 
 julia> L, R, S, err = TI.factorize_svd(t, [i]; maxdim = 1, ortho = "none");
 
-julia> TI.host_matrix(L * R, [i], [j]) ≈ [3.0 0.0; 0.0 0.0]
+julia> TI.matrix(L * R, [i], [j]) ≈ [3.0 0.0; 0.0 0.0]
 true
 
-julia> TI.host_diagonal(S) ≈ [3.0] && err ≈ 1 / 10
+julia> TI.diagonal(S) ≈ [3.0] && err ≈ 1 / 10
 true
 ```
 
@@ -75,21 +75,23 @@ TruncationStrategy
 kept_count
 ```
 
-## Host computations
+## Device placement
 
-Keep contractions on the tensor's device. Transfer only the reduced data
-needed by a CPU solver. For example, sampling reads the diagonal of a local
-density matrix, while full update solves for a pair of reduced tensors.
-Use `adapt_like(ref, t)` to return a result to the storage of `ref`.
+`matrix(t, rows, cols)` and `diagonal(t)` keep the data on the device of `t`.
+Use `to_host` explicitly when a CPU routine needs the result. For example,
+sampling transfers only the local probabilities to the CPU. Full update
+transfers the reduced tensors and uses `adapt_like(ref, t)` to put the
+updated factors back on the device of `ref`.
 
-Dense conversion, full update, CTMRG bond initialization and the backend's
-`truncated_svd` reject symmetry sectors where the operation would lose their
-structure. Equal dimensions alone do not imply compatible bonds.
+Reading a matrix or diagonal leaves the tensor's symmetry sectors intact.
+The returned array contains only the numerical values. The ITensors backend
+rejects graded inputs to `truncated_svd` because its replacement bonds
+would lose the sector labels.
 
 ```@docs
 to_host
-host_matrix
-host_diagonal
+matrix
+diagonal
 ```
 
 ## Optional BP kernels

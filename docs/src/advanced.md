@@ -2,7 +2,7 @@
 
 ## GPU Support
 
-Almost all operations support GPU acceleration. Load the relevant Julia GPU package (e.g. CUDA.jl or Metal.jl) and transfer the state or cache from which point subsequent operations on that object will be done on GPU:
+To run contractions on a GPU, load the relevant Julia package (e.g. CUDA.jl or Metal.jl) and transfer the state or cache.
 
 ```julia
 using TensorNetworkQuantumSimulator
@@ -16,7 +16,9 @@ g = named_grid((8, 8))
 @time expect(ψ_gpu, ("Z", (1, 1)); alg = "boundarymps", env_maxdim = 16)
 ```
 
-Caches can also be transferred to the GPU:
+TNQS keeps tensors on their original device. Some routines explicitly transfer reduced data to the CPU. For example, full update solves the reduced problem on the CPU and returns the updated tensors to the GPU.
+
+To transfer a cache directly, use the same conversion.
 
 ```julia
 ψ_bpc_gpu = CUDA.cu(BeliefPropagationCache(ψ))

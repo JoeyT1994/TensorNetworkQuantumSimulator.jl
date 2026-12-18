@@ -119,7 +119,6 @@ function full_update(
         maxdim::Integer, cutoff = nothing, gauge_fix = true, maxsweeps = 100, tol = 1.0e-8,
         regularization = 1.0e-10, gauge_regularization = 1.0e-8, sequences = Dict{Any, Any}(),
     )
-    require_ungraded("Full update", o, ψ₁, ψ₂, envs...)
     b = commonind(ψ₁, ψ₂)
     s₁, s₂ = commonind(ψ₁, o), commonind(ψ₂, o)
     Q₁, R₁, r₁ = split_reduced(ψ₁, [s₁, b])
@@ -130,7 +129,7 @@ function full_update(
     # 1. the reduced environment, rows on the bra legs, rotated to a real positive trace (CTMRG
     # corners carry arbitrary phases)
     N = bond_environment(envs, Q₁, Q₂, sequences)
-    Nm = host_matrix(N, (prime(r₁), prime(r₂)), (r₁, r₂))
+    Nm = to_host(matrix(N, (prime(r₁), prime(r₂)), (r₁, r₂)))
     τ = LinearAlgebra.tr(Nm)
     iszero(τ) || (Nm = Nm * (conj(τ) / abs(τ)))
     nonhermiticity = LinearAlgebra.norm(Nm - Nm') / (2 * LinearAlgebra.norm(Nm))
@@ -166,8 +165,8 @@ function full_update(
         ōÑ = reduced_bra(other, [s_other]) * Ñ
         n = dim(r) * dim(c)
         rows = (prime(r), prime(c))
-        Km = host_matrix(ōÑ * other, rows, (r, c))
-        hm = host_matrix(ōÑ * Θ, rows, (s,))
+        Km = matrix(ōÑ * other, rows, (r, c))
+        hm = matrix(ōÑ * Θ, rows, (s,))
         Km = (Km + Km') / 2
         ε = regularization * real(LinearAlgebra.tr(Km)) / n
         # if rounding makes the Cholesky factorisation fail, solve on the eigenvalues above ε
@@ -198,7 +197,7 @@ function full_update(
 
     diagnostics = (;
         fidelity = f, initial_fidelity, negativity, nonhermiticity, condition, sweeps,
-        singular_values = S,
+        singular_values = adapt(unspecify_type_parameters(datatype(Q₁)), S),
     )
     return Q₁ * adapt_like(Q₁, A), Q₂ * adapt_like(Q₂, B), diagnostics
 end
@@ -206,15 +205,14 @@ end
 # The gate applied with no environment and the bond split by a truncated SVD, with its singular
 # values. With `exact`, nothing above rounding is truncated, or `nothing` is returned.
 function svd_update(o::Tensor, ψ₁::Tensor, ψ₂::Tensor; maxdim::Integer, cutoff = nothing, exact = false)
-    require_ungraded("Full update", o, ψ₁, ψ₂)
     b = commonind(ψ₁, ψ₂)
     s₁, s₂ = commonind(ψ₁, o), commonind(ψ₂, o)
     Q₁, R₁, r₁ = split_reduced(ψ₁, [s₁, b])
     Q₂, R₂, r₂ = split_reduced(ψ₂, [s₂, b])
     Θ = apply(o, R₁ * R₂)
     if exact
-        σ = LinearAlgebra.svdvals(host_matrix(Θ, (r₁, s₁), (r₂, s₂)))
-        kept = count(>(10 * eps(real(scalartype(Θ))) * first(σ)), σ)
+        σ = LinearAlgebra.svdvals(matrix(Θ, (r₁, s₁), (r₂, s₂)))
+        kept = count(>(10 * eps(real(scalartype(Θ))) * maximum(σ)), σ)
         0 < kept <= maxdim || return nothing
         maxdim, cutoff = kept, nothing
     end

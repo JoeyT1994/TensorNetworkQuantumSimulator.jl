@@ -24,15 +24,15 @@ function renyi_entropy(ρ::AbstractMatrix, α::Real; normalize = true)
     end
     λs = eigvals(Hermitian(ρ))
     # approximate density matrices can have small negative eigenvalues: drop them with the zeros
-    filter!(>(10 * eps(real(eltype(λs)))), λs)
-    α == 1 && return -sum(p -> p * log(p), λs)  # von Neumann limit
-    return log(sum(λs .^ α)) / (1 - α)
+    tol = 10 * eps(real(eltype(λs)))
+    α == 1 && return -sum(p -> p > tol ? p * log(p) : zero(p), λs)
+    return log(sum(p -> p > tol ? p^α : zero(p), λs)) / (1 - α)
 end
 
 function matricize(a::Tensor, row_inds = inds(a; plev = 0))
     row_inds isa Index && (row_inds = (row_inds,))
     col_inds = prime.(row_inds)
-    return host_matrix(a, row_inds, col_inds)
+    return matrix(a, row_inds, col_inds)
 end
 
 """
