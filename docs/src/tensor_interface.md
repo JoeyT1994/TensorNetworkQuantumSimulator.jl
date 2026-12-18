@@ -37,18 +37,18 @@ true
 ## Indices and tensors
 
 `src/Backends/Backends.jl` selects the backend and binds `Tensor` and `Index`.
-Network and cache types carry the types of their stored data. A network may
-contain tensors of different ranks and a complex gate can change their scalar
-type. Use `tensor_type(network)` for a collection of tensors, `scalartype(t)` for
-numbers and `datatype(t)` for storage adaptation.
+Use these types for collections. A network can contain tensors of different
+ranks and a complex gate can change their scalar type. Use `scalartype(t)`
+for numbers and `datatype(t)` for storage adaptation.
 
 | Task | Interface |
 | --- | --- |
 | Create indices | `new_index(d; tags)` creates a space. `sim(i)` makes a fresh index with the same space. `directsum(i, j)` builds a summed bond. |
-| Inspect indices | `inds`, `commoninds`, `uniqueinds`, `dim`, `plev`, `tags` and `isgraded` describe the legs. |
+| Inspect indices | `inds`, `commoninds` and `uniqueinds` find legs. `dim`, `plev` and `tags` describe them. `isgraded` detects symmetry sectors. |
 | Change labels | `prime` and `noprime` change prime levels. `replaceind` and `replaceinds` relabel compatible legs. |
 | Construct tensors | `from_array(A, legs)` copies data in leg order. `from_array(A, outs, ins)` puts outputs first. Other constructors include `random_tensor`, `onehot` and `delta`. |
-| Contract | `A * B` contracts common indices. `contract(ts; sequence)` contracts a collection. `scalar` extracts the final number. |
+| Combine bonds | `directsum(a => i, b => j)` returns the sum and its new bond. |
+| Contract | `A * B` contracts common indices. `contract(ts; sequence)` contracts a collection. With `sequence = nothing` the backend chooses the order. `scalar` extracts the final number. |
 | Apply a map | `apply(o, t)` contracts the input legs of `o` with `t` and removes the output primes. |
 | Transform diagonals | `map_diag(f, t)` applies `f` to diagonal entries. `dense(t)` expands structured storage. |
 
@@ -58,7 +58,6 @@ backend. Contracting an isometry with its map adjoint over the codomain
 gives the identity on the input space.
 
 ```@docs
-index_type
 same_space
 ```
 

@@ -1,5 +1,4 @@
-# The TensorInterface seam on ITensors (dense storage only). Most verbs forward to their
-# ITensors namesake.
+# ITensors implementation of TensorInterface for dense simulations.
 module ITensorsBackend
 
 using ITensors: ITensors, ITensor, Index
@@ -32,7 +31,7 @@ TI.isgraded(x::Union{ITensor, Index}) = ITensors.hasqns(x)
 TI.same_space(i::Index, j::Index) = ITensors.space(i) == ITensors.space(j) && ITensors.dir(i) == ITensors.dir(j)
 
 TI.dag(x::TensorOrIndex) = ITensors.dag(x)
-TI.dag(t::ITensor, cod) = ITensors.dag(t)          # dense: the map adjoint is the bra (rule 5)
+TI.dag(t::ITensor, cod) = ITensors.dag(t)  # The map adjoint and bra coincide for dense tensors.
 TI.prime(x::TensorOrIndex, args...; kwargs...) = ITensors.prime(x, args...; kwargs...)
 TI.noprime(x::TensorOrIndex, args...; kwargs...) = ITensors.noprime(x, args...; kwargs...)
 TI.sim(i::Index; kwargs...) = ITensors.sim(i; kwargs...)
@@ -103,7 +102,6 @@ function TI.truncated_svd(t::ITensor, linds; trunc::TI.TruncationStrategy)
 end
 
 # Storage / type queries
-TI.index_type(::Type{ITensor}) = Index
 TI.datatype(t::ITensor) = ITensors.datatype(t)
 TI.scalartype(t::ITensor) = NDTensors.scalartype(t)
 TI.array(t::ITensor, is::Index...) = ITensors.array(t, is...)

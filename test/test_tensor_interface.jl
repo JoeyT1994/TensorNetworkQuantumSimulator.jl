@@ -15,9 +15,14 @@ const TNQS = TensorNetworkQuantumSimulator
     ψ = zerostate(g, sites)
     @test siteinds(ψ) === sites
     @test typeof(siteinds(copy(ψ))) === typeof(sites)
-    @test TI.index_type(TNQS.tensor_type(ψ)) >: typeof(only(sites[first(vs)]))
+    V = eltype(vs)
+    tn = TensorNetwork{V}(TNQS.tensors(ψ), g)
+    @test siteinds(TensorNetworkState{V}(tn, sites)) === sites
+    @test_throws MethodError TensorNetwork(Dictionary(vs, ones(Int, length(vs))), g)
+    @test_throws MethodError TensorNetworkState(tn, Dictionary(vs, [[1] for _ in vs]))
 
     e = first(edges(g))
+    @test_throws MethodError BeliefPropagationCache(ψ, Dictionary{TNQS.NamedEdge, Int}([e], [1]))
     for form in (QuadraticForm(ψ), BilinearForm(ψ, ψ))
         cache = BeliefPropagationCache(form)
         m = message(cache, e)
@@ -30,7 +35,7 @@ const TNQS = TensorNetworkQuantumSimulator
     end
 
     ctm = CTMRGCache(ψ, 2)
-    @test eltype(messages(ctm)) === TNQS.tensor_type(ψ)
+    @test eltype(messages(ctm)) === eltype(TNQS.tensors(ψ))
     @test typeof(copy(ctm)) === typeof(ctm)
     @test eltype(first(values(adapt(Float32, ctm).corners))) == Float32
 end

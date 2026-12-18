@@ -4,10 +4,10 @@ using NamedGraphs: add_edges!, forest_cover_edge_sequence, all_edges
 using SplitApplyCombine: group
 
 #TODO: Make this show() nicely.
-struct BoundaryMPSCache{V, N <: AbstractTensorNetwork{V}, M <: Dictionary{<:NamedEdge}, G <: PartitionedGraph} <: AbstractBeliefPropagationCache{V}
+struct BoundaryMPSCache{V, N <: AbstractTensorNetwork{V}, M <: MessageDict} <: AbstractBeliefPropagationCache{V}
     network::N
     messages::M
-    supergraph::G
+    supergraph::PartitionedGraph
     sorted_edges::Dictionary{QuotientEdge, Vector{NamedEdge}}
     env_maxdim::Int
     contraction_sequences::Dictionary{Pair, Vector}
@@ -140,7 +140,7 @@ function BoundaryMPSCache(
     pes = all_quotientedges(supergraph)
     sorted_es = Dictionary{QuotientEdge, Vector{NamedEdge}}(pes, Vector{NamedEdge}[sorted_edges(supergraph, pe) for pe in pes])
 
-    messages = default_messages(tn)
+    messages = default_messages()
     bmps_cache = BoundaryMPSCache(tn, messages, supergraph, sorted_es, Int(env_maxdim), Dictionary{Pair, Vector}())
     is_correct_format(bmps_cache)
     set_messages && set_interpartition_messages!(bmps_cache, pes)

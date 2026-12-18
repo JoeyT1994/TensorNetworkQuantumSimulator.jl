@@ -4,12 +4,12 @@ using NamedGraphs: post_order_dfs_edges, forest_cover_edge_sequence, boundary_ed
 using LinearAlgebra: normalize
 
 #TODO: Make this show() nicely.
-struct BeliefPropagationCache{V, N <: AbstractTensorNetwork{V}, M <: Dictionary{<:NamedEdge}, E <: Vector} <:
+struct BeliefPropagationCache{V, N <: AbstractTensorNetwork{V}, M <: MessageDict} <:
     AbstractBeliefPropagationCache{V}
     network::N
     messages::M
     contraction_sequences::Dictionary{Pair, Vector}
-    edge_sequence::E
+    edge_sequence::Vector
 end
 
 # 1 - |⟨a, b⟩|² / (‖a‖‖b‖)², in double precision: in single precision it can't resolve below ~1e-4.
@@ -33,7 +33,7 @@ function BeliefPropagationCache(network, messages, contraction_sequences)
     return BeliefPropagationCache(network, messages, contraction_sequences, forest_cover_edge_sequence(graph(network)))
 end
 BeliefPropagationCache(network, messages) = BeliefPropagationCache(network, messages, Dictionary{Pair, Vector}())
-BeliefPropagationCache(network) = BeliefPropagationCache(network, default_messages(network))
+BeliefPropagationCache(network) = BeliefPropagationCache(network, default_messages())
 
 contraction_sequences(bp_cache::BeliefPropagationCache) = bp_cache.contraction_sequences
 

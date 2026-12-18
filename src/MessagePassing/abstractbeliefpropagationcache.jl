@@ -6,10 +6,10 @@ abstract type AbstractBeliefPropagationCache{V} <: AbstractNamedGraph{V} end
 #Interface
 messages(bp_cache::AbstractBeliefPropagationCache) = not_implemented()
 contraction_sequences(bp_cache::AbstractBeliefPropagationCache) = not_implemented()
-function default_messages(tn)
-    T = tensor_type(tn)
-    return Dictionary{NamedEdge, Union{T, Vector{T}}}()
-end
+
+const Message = Union{Tensor, Vector{Tensor}}
+const MessageDict = Dictionary{<:NamedEdge, <:Message}
+default_messages() = Dictionary{NamedEdge, Message}()
 
 function rescale_messages!(
         bp_cache::AbstractBeliefPropagationCache, edges::Vector{<:AbstractEdge}; kwargs...
@@ -45,7 +45,6 @@ for f in [
         :(virtualinds),
         :datatype,
         :scalartype,
-        :tensor_type,
         :(maxvirtualdim),
         :(default_message),
         :(siteinds),
@@ -94,7 +93,7 @@ function deletemessage!(bp_cache::AbstractBeliefPropagationCache, e::AbstractEdg
     return bp_cache
 end
 
-function setmessage!(bp_cache::AbstractBeliefPropagationCache, e::AbstractEdge, message::Union{Tensor, Vector{<:Tensor}})
+function setmessage!(bp_cache::AbstractBeliefPropagationCache, e::AbstractEdge, message::Message)
     ms = messages(bp_cache)
     set!(ms, e, message)
     return bp_cache
@@ -106,7 +105,7 @@ function message(bp_cache::AbstractBeliefPropagationCache, edge::AbstractEdge; k
 end
 
 function messages(bp_cache::AbstractBeliefPropagationCache, edges::Vector{<:AbstractEdge})
-    ms = tensor_type(bp_cache)[]
+    ms = Tensor[]
     for e in edges
         m = message(bp_cache, e)
         if m isa Tensor

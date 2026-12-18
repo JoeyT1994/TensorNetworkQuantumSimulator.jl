@@ -9,7 +9,6 @@ for f in [
         :(graph),
         :datatype,
         :scalartype,
-        :tensor_type,
         :(NamedGraphs.leafless_edge_induced_subgraphs),
     ]
     @eval begin

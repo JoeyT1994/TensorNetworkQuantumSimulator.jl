@@ -24,18 +24,18 @@ around it. Call `update` on it before computing free energies or expectation val
 # Returns
 - A `CTMRGCache`, whose update rules are fixed and certified exact at lossless `env_maxdim` (see `ctmrg_rules`).
 """
-struct CTMRGCache{V, N <: AbstractTensorNetwork{V}, T, I} <: AbstractBeliefPropagationCache{V}
+struct CTMRGCache{V, N <: AbstractTensorNetwork{V}} <: AbstractBeliefPropagationCache{V}
     network::N
     embedding::PlanarEmbedding{V}
     rules::CTMRGRules{V}
     env_maxdim::Int
     projector::Symbol
-    bonds::Dict{Tuple{V, V}, Vector{I}}            # dart → the network's legs on that edge
-    sides::Dict{Tuple{V, V}, I}                    # interface → its current truncated leg
-    messages::Dictionary{NamedEdge, T}             # u => v → the message from u into v
-    corners::Dict{Tuple{V, Int}, T}                # (p, f) → the corner at p in face f
-    projectors::Dict{Tuple{V, V}, Tuple{T, T, I}}  # interface → (P_A, P_B, its truncated leg)
-    sequences::Dict{Any, Any}                      # contraction orders, by the structure of the tensor list
+    bonds::Dict{Tuple{V, V}, Vector{Index}}    # dart → the network's legs on that edge
+    sides::Dict{Tuple{V, V}, Index}            # interface → its current truncated leg
+    messages::Dictionary{NamedEdge, Tensor}    # u => v → the message from u into v
+    corners::Dict{Tuple{V, Int}, Tensor}       # (p, f) → the corner at p in face f
+    projectors::Dict{Tuple{V, V}, Tuple{Tensor, Tensor, Index}}  # interface → (P_A, P_B, its truncated leg)
+    sequences::Dict{Any, Any}                  # contraction orders, by the structure of the tensor list
 end
 
 network(cache::CTMRGCache) = cache.network
@@ -68,20 +68,18 @@ CTMRGCache(network, cache::CTMRGCache) =
     fresh_cache(network, cache.embedding, cache.rules, cache.env_maxdim, cache.projector, cache.sequences)
 
 function fresh_cache(network, emb::PlanarEmbedding{V}, rules::CTMRGRules{V}, env_maxdim, projector, sequences) where {V}
-    T = tensor_type(network)
-    Leg = index_type(T)
-    bonds = Dict{Tuple{V, V}, Vector{Leg}}()
+    bonds = Dict{Tuple{V, V}, Vector{Index}}()
     for e in edges(graph(network))
         u, v = src(e), dst(e)
         legs = shared_legs(network, u, v)
         require_ungraded("CTMRG", legs...)
         bonds[(u, v)] = bonds[(v, u)] = legs
     end
-    sides = Dict{Tuple{V, V}, Leg}(I => new_index(1; tags = "Link,ctm") for I in rules.interfaces)
+    sides = Dict{Tuple{V, V}, Index}(I => new_index(1; tags = "Link,ctm") for I in rules.interfaces)
     cache = CTMRGCache(
         network, emb, rules, Int(env_maxdim), projector,
-        bonds, sides, Dictionary{NamedEdge, T}(), Dict{Tuple{V, Int}, T}(),
-        Dict{Tuple{V, V}, Tuple{T, T, Leg}}(), sequences
+        bonds, sides, Dictionary{NamedEdge, Tensor}(), Dict{Tuple{V, Int}, Tensor}(),
+        Dict{Tuple{V, V}, Tuple{Tensor, Tensor, Index}}(), sequences
     )
     initialize_blocks!(cache)
     return cache

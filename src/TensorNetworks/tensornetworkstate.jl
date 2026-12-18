@@ -7,10 +7,11 @@ A tensor network state defined on a graph with vertices of type `V`. Wraps a `Te
 - `tensornetwork` holds the tensors and the graph.
 - `siteinds` maps each vertex to a vector of physical indices.
 """
-struct TensorNetworkState{V, N <: TensorNetwork{V}, S <: AbstractVector} <: AbstractTensorNetwork{V}
-    tensornetwork::N
+struct TensorNetworkState{V, S <: AbstractVector{<:Index}} <: AbstractTensorNetwork{V}
+    tensornetwork::TensorNetwork{V}
     siteinds::Dictionary{V, S}
 end
+TensorNetworkState{V}(tn::TensorNetwork{V}, s::Dictionary{V}) where {V} = TensorNetworkState(tn, s)
 
 tensornetwork(tns::TensorNetworkState) = tns.tensornetwork
 siteinds(tns::TensorNetworkState) = tns.siteinds

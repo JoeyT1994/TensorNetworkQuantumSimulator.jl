@@ -1,27 +1,7 @@
-#=
-Conventions for code using TensorInterface (see docs/src/tensor_interface.md).
-  1. Nothing outside src/Backends/ references a tensor library.
-  2. Functions the package also extends for its own types are seam functions too: `contract`,
-     `truncate`, `inner`, `uniqueinds`, `datatype`, `scalartype`.
-  3. Base/LinearAlgebra generics (`qr`, `svd`, `eigen`, `factorize`, `norm`, `normalize`, `dot`,
-     `tr`, `*`, `+`, `-`, `copy`, `eltype`, `conj`, `ndims`, `exp`, `sum`, `adapt_structure`) follow
-     the ITensors signatures. Factorizations return the factors first and may append more, so
-     call sites destructure (`_, R = qr(t, l)`) rather than index.
-  4. Indices are identified by id and carry a dimension, prime level, tags and a dual transform
-     (`dag`). `A * B` contracts all `commoninds(A, B)`.
-  5. Two adjoints: `dag(t)` is the bra of `t` (used site by site to build a bra layer);
-     `dag(t, cod)` is the adjoint of `t` as a map with codomain legs `cod`, so that
-     `dag(U, cod) * U` is the identity for an isometry `U`; passing `cod` or its complement gives
-     the same tensor. They agree on dense and bosonic data but differ by parity twists for
-     fermions, so use the right one.
-  6. Use `Tensor` and `Index` for dispatch and typed collections. Construct values through
-     this interface. Use `host_matrix` or `host_diagonal` for dense numerical routines.
-  7. The optional kernels `fused_norm_message` and `fused_norm_scalar` return `nothing`
-     when unsupported. The caller then performs the generic contraction.
-=#
 """
 Operations that TNQS algorithms use to construct, transform and contract tensors.
 The selected backend implements these operations for its tensor and index types.
+See `docs/src/tensor_interface.md` for the conventions used in TNQS.
 """
 module TensorInterface
 
@@ -49,20 +29,12 @@ function Base.show(io::IO, alg::Algorithm{Alg}) where {Alg}
     return nothing
 end
 
-# Seam verbs, with ITensors semantics unless noted:
-# - `isgraded(x)`: whether `x` carries symmetry sectors (dense: false).
-# - `new_index(d; tags)`: a fresh index.
-# - `from_array(A, inds)`, `from_array(A, outs, ins)`: copy `A` onto the specified legs in
-#   order. The second form is a map `ins -> outs`.
-# - `dense(t)`: structured (diagonal) storage made explicit.
-# - `directsum(a => ia, b => ib; tags)`: direct sum along paired legs, on a new summed bond;
-#   returns the sum and that bond.
-# - `contract(ts; sequence)`: `sequence = nothing` lets the backend choose. `apply(o, t)` is
-#   `noprime(o * t)`.
+# Backend methods live in src/Backends. Ordinary linear algebra uses Julia's
+# generics (qr, svd, eigen, etc.) and returns the factors first.
 for f in [
         # index queries
         :inds, :commonind, :commoninds, :uniqueinds, :unioninds, :noncommonind,
-        :noncommoninds, :hascommoninds, :dim, :plev, :tags, :isgraded, :same_space,
+        :noncommoninds, :hascommoninds, :dim, :plev, :tags, :isgraded,
         # index/tensor transforms
         :dag, :prime, :noprime, :sim, :replaceind, :replaceinds,
         # construction
@@ -72,64 +44,61 @@ for f in [
         :contract, :scalar, :apply, :inner,
         # diagonal ops
         :map_diag,
-        # factorizations (beyond the LinearAlgebra generics)
-        :factorize_svd, :truncated_svd,
         # storage / type queries
-        :index_type, :datatype, :array, :to_host, :host_matrix, :host_diagonal,
+        :datatype, :array,
     ]
     @eval function $f end
 end
 
-@doc """
-    index_type(T)
-
-Index type for bonds on tensors of type `T`. It must accommodate all bonds the
-backend can create, including the links returned by a factorization.
-""" index_type
-
-@doc """
+"""
     same_space(i, j)
 
 Whether indices `i` and `j` have interchangeable spaces, including sector structure
 and direction. Index identities, prime levels and tags may differ.
-""" same_space
+"""
+function same_space end
 
-@doc """
+"""
     to_host(t[, T])
 
 Return a tensor on the CPU with the same indices and scalar type `T`.
 By default the scalar type is unchanged.
-""" to_host
+"""
+function to_host end
 
-@doc """
+"""
     host_matrix(t, rows, cols)
 
 Return a CPU matrix with axes ordered as `rows...` followed by `cols...`.
 Within each group the first index varies fastest. Together the two groups must
 contain every index exactly once. The returned matrix may share storage with `t`.
-""" host_matrix
+"""
+function host_matrix end
 
-@doc """
+"""
     host_diagonal(t)
 
 Return the diagonal of a two-index tensor as a vector on the CPU.
-""" host_diagonal
+"""
+function host_diagonal end
 
-@doc """
+"""
     factorize_svd(t, left; kwargs...)
 
 Split `t` across `left` and its complement. Return `(L, R, S, error)` where
 `L * R` is the approximation, `S` holds the retained singular values and `error`
 is the local truncation error. With `ortho = "none"`, the two factors each
 absorb a square root of `S`.
-""" factorize_svd
+"""
+function factorize_svd end
 
-@doc """
+"""
     truncated_svd(t, left; trunc)
 
 Return `(U, S, V)` with `U * S * V` the approximation selected by `trunc`.
 The diagonal singular-value tensor `S` is a separate factor.
-""" truncated_svd
+"""
+function truncated_svd end
 
 # These algorithms would lose sector information on conversion to a plain matrix.
 function require_ungraded(operation, xs...)
@@ -137,7 +106,7 @@ function require_ungraded(operation, xs...)
     return nothing
 end
 
-# A seam-owned `truncate` would clash with Base's export, so backends extend `Base.truncate`.
+# Backends extend the existing Base function.
 const truncate = Base.truncate
 
 # Plain numbers and arrays, for type-promotion utilities.
@@ -188,7 +157,7 @@ function kept_count(s::AbstractVector{<:Real}, st::TruncationStrategy)
     return k
 end
 
-# Hooks (rule 7)
+# Optional BP kernels
 """
     fused_norm_message(ψ, sinds, incoming)
 

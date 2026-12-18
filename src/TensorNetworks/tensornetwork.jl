@@ -4,8 +4,8 @@ using NamedGraphs: NamedGraphs, add_edge!, incident_edges, rem_edges!
 using Adapt
 
 #TODO: Make this show() nicely.
-struct TensorNetwork{V, T} <: AbstractTensorNetwork{V}
-    tensors::Dictionary{V, T}
+struct TensorNetwork{V} <: AbstractTensorNetwork{V}
+    tensors::Dictionary{V, Tensor}
     graph::NamedGraph{V}
 end
 
@@ -79,10 +79,9 @@ end
 random_tensornetwork(g::AbstractGraph; kwargs...) = random_tensornetwork(Float64, g; kwargs...)
 
 function siteinds(tn::TensorNetwork)
-    I = index_type(tensor_type(tn))
-    s = Dictionary{vertextype(tn), Vector{I}}()
+    s = Dictionary{vertextype(tn), Vector{Index}}()
     for v in vertices(tn)
-        set!(s, v, collect(I, uniqueinds(tn, v)))
+        set!(s, v, collect(Index, uniqueinds(tn, v)))
     end
     return s
 end

@@ -1,6 +1,6 @@
-struct QuadraticForm{V, K <: TensorNetworkState{V}, O <: TensorNetworkState{V}} <: AbstractForm{V}
-    ket::K
-    operator::O
+struct QuadraticForm{V} <: AbstractForm{V}
+    ket::TensorNetworkState{V}
+    operator::TensorNetworkState{V}
 end
 
 ket(qf::QuadraticForm) = qf.ket

@@ -6,8 +6,6 @@ abstract type AbstractTensorNetwork{V} <: AbstractNamedGraph{V} end
 
 graph(tn::AbstractTensorNetwork) = not_implemented()
 tensors(tn::AbstractTensorNetwork) = not_implemented()
-# Use the declared element type even on empty networks.
-tensor_type(tn::AbstractTensorNetwork) = eltype(tensors(tn))
 NamedGraphs.rem_vertex!(tn::AbstractTensorNetwork, v) = not_implemented()
 add_tensor!(tn::AbstractTensorNetwork, tensor::Tensor, v) = not_implemented()
 

@@ -1,7 +1,7 @@
-struct BilinearForm{V, B <: TensorNetworkState{V}, O <: TensorNetworkState{V}, K <: TensorNetworkState{V}} <: AbstractForm{V}
-    bra::B  # Stored as the primed dual.
-    operator::O
-    ket::K
+struct BilinearForm{V} <: AbstractForm{V}
+    bra::TensorNetworkState{V}  # Stored as the primed dual.
+    operator::TensorNetworkState{V}
+    ket::TensorNetworkState{V}
 end
 
 ket(blf::BilinearForm) = blf.ket
