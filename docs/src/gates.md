@@ -11,7 +11,7 @@ append!(layer, ("Rx", [v], 2 * hx * dt) for v in vertices(g))
 append!(layer, ("Rz", [v], 2 * hz * dt) for v in vertices(g))
 
 # Two-site gates, grouped by edge coloring for maximum BP update efficiency when using `apply_gates`
-ec = edge_color(g, 4)  # 4 = coordination number of the square lattice
+ec = edge_color(g)
 for colored_edges in ec
     append!(layer, ("Rzz", pair, 2 * J * dt) for pair in colored_edges)
 end
@@ -23,13 +23,9 @@ Circuits written in qiskit or exported as OpenQASM 2 convert to a `Circuit` cont
 
 ### Edge Coloring
 
-The `edge_color` function partitions edges into groups of non-overlapping edges. Non-overlapping gates within a group are applied without requiring intermediate BP cache updates, which is significantly more efficient. An edge coloring into `k` groups is always possible on a bipartite graph of degree `k` so in that case the second argument should be the coordination number (maximum vertex degree) of the graph:
-
-```julia
-ec = edge_color(g, 4)   # square lattice (degree 4)
-ec = edge_color(g, 3)   # hexagonal / heavy-hex lattice (degree 3)
-ec = edge_color(g, 6)   # 3D cubic lattice (degree 6)
-```
+Use [`edge_color(g)`](@ref edge_color) to group gates on disjoint bonds.
+Pass a second argument to request a particular number of groups. See
+[Edge Coloring](graphs.md#Edge-Coloring) for how the groups are chosen.
 
 ## Hamiltonians and time evolution
 
@@ -50,10 +46,10 @@ Here each bond contributes `-ZᵢZⱼ` and each site contributes `0.5 Xᵢ`. The
 second-order step applies half the field, each ZZ gate once, then the other half
 of the field. The ZZ terms commute even when they share a site.
 
-The bonds are grouped greedily so that gates in a group act on disjoint sites.
-To choose the order, pass `edge_groups = edge_color(g, 4)` on this square grid.
-You can reuse the same groups in [`truncate`](@ref TensorNetworkQuantumSimulator.truncate). For noncommuting bonds the
-group order determines the Trotter approximation.
+`trotter_gates` automatically colors just the bonds in the Hamiltonian.
+To reuse a coloring, set `groups = edge_color(g)` once and pass
+`edge_groups = groups` to `trotter_gates` or [`truncate`](@ref TensorNetworkQuantumSimulator.truncate).
+For noncommuting bonds the group order affects the Trotter approximation.
 
 ```julia
 H = Hamiltonian("XYZ", g; Jx = 1, Jy = 0.8, Jz = 1.2)

@@ -1,5 +1,3 @@
-using SimpleGraphAlgorithms: SimpleGraphAlgorithms
-
 default_truncate_alg(tns::TensorNetworkState) = nothing
 
 function truncatable_edge(cache::AbstractBeliefPropagationCache, e::NamedEdge)
@@ -15,15 +13,8 @@ identity_gate(ref, s, e) = adapt(datatype(ref))(prod(op("I", sv) for sv in [s[sr
 # The edges of g as the colours of an edge colouring (disjoint edges), or one edge per group.
 function truncation_edge_groups(g; edge_color = true, edge_groups = nothing)
     isnothing(edge_groups) || return checked_edge_groups(g, edges(g), edge_groups)
-    (!edge_color || iszero(ne(g))) && return [[e] for e in edges(g)]
-    z = maximum(v -> degree(g, v), vertices(g))
-    # Graphs such as odd cycles need one more colour than their maximum degree.
-    try
-        return SimpleGraphAlgorithms.edge_color(g, z)
-    catch err
-        err isa InterruptException && rethrow()
-        return SimpleGraphAlgorithms.edge_color(g, z + 1)
-    end
+    edge_color || return [[e] for e in edges(g)]
+    return color_bonds(g, encoded_bonds(g))
 end
 
 function truncate(bpc::BeliefPropagationCache; cache_update_kwargs = default_bp_update_kwargs(bpc), maxdim::Integer, cutoff = nothing, edge_color = true, edge_groups = nothing, normalize_tensors = true)

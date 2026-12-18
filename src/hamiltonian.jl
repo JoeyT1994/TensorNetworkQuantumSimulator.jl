@@ -185,7 +185,7 @@ function commuting_bonds(obs::Vector{ObservableTerm{V}}) where {V}
 end
 
 function trotter_layers(g, onsite, bonds, edge_groups)
-    groups = isnothing(edge_groups) ? greedy_edge_groups(g, keys(bonds)) :
+    groups = isnothing(edge_groups) ? color_bonds(g, encoded_bonds(g, keys(bonds))) :
         checked_edge_groups(g, keys(bonds), edge_groups)
     layers = [Tensor[bonds[e] for e in group] for group in groups]
     isempty(onsite) || pushfirst!(layers, collect(onsite))
@@ -199,8 +199,8 @@ Build one step for `exp(z * H)` using `s = siteinds(ψ)`. Pass `-im * dt` for re
 or `-dτ` for imaginary time. Reuse the gates with [`apply_gates`](@ref) or
 [`apply_gates_full_update`](@ref).
 
-Terms on each site or bond are summed before exponentiation. Bonds are grouped
-greedily by default. Supply disjoint groups in the desired order with
+Terms on each site or bond are summed before exponentiation. By default, only
+active bonds are coloured with [`edge_color`](@ref). To choose a grouping, pass
 `edge_groups = edge_color(g, k)`. Each active bond must appear exactly once.
 
 First order applies the on-site layer then the bond layers. Second order takes

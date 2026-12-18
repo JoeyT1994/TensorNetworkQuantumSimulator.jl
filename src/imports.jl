@@ -6,7 +6,7 @@ using Dictionaries: Dictionary, set!
 using Graphs: has_edge, center, steiner_tree, is_tree, vertices, nv, ne
 
 using SimpleGraphConverter
-using SimpleGraphAlgorithms: edge_color
+import SimpleGraphAlgorithms
 
 using NamedGraphs
 using NamedGraphs:

@@ -55,12 +55,24 @@ is_tree(g)           # check if the graph is a tree
 
 ## Edge Coloring
 
-The `edge_color` function partitions the edges of the graph into groups of non-overlapping (independent) edges. This is used when building circuits to group two-site gates so that non-overlapping gates within each group can be applied without requiring intermediate BP cache updates:
+Each color is a group of bonds that share no sites. Gates in a group can
+therefore be applied without updating the BP environment between them.
 
 ```julia
-ec = edge_color(g, 4)   # square lattice (max degree 4)
-ec = edge_color(g, 3)   # hexagonal / heavy-hex (max degree 3)
-ec = edge_color(g, 6)   # 3D cubic lattice (max degree 6)
+g = named_grid((10, 10))
+groups = edge_color(g)     # four groups on this square lattice
+groups = edge_color(g, 4)  # request four groups explicitly
 ```
 
-The second argument is the number of colors to use. By [Vizing's theorem](https://en.wikipedia.org/wiki/Vizing%27s_theorem), any graph can be edge-colored with at most `Δ + 1` colors, where `Δ` is the maximum vertex degree. For **bipartite** graphs (e.g. square, hexagonal, and cubic lattices), `Δ` colors suffice — so the second argument should be the maximum degree. For non-bipartite graphs, you may need `Δ + 1`. The returned `ec` is a vector of vectors, where each inner vector contains non-overlapping edges.
+A site with Δ neighbours needs at least Δ colors. TNQS assigns the first free
+color on each bond. If both ends have free colors but none in common, it tries
+swapping two colors along a path. This always achieves the minimum on bipartite
+graphs, including square, cubic and heavy-hex lattices.
+
+On other graphs, `edge_color(g)` can use an extra color. For example, a triangle
+needs three colors even though each site has only two neighbours. If a particular
+number of groups matters, use `edge_color(g, k)`.
+
+```@docs
+edge_color
+```
