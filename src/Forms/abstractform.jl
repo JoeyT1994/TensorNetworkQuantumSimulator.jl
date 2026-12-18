@@ -9,6 +9,7 @@ for f in [
         :(graph),
         :datatype,
         :scalartype,
+        :tensor_type,
         :(NamedGraphs.leafless_edge_induced_subgraphs),
     ]
     @eval begin
@@ -16,6 +17,13 @@ for f in [
             return $f(ket(form), args...; kwargs...)
         end
     end
+end
+
+function map_tensors!(f::Function, form::AbstractForm, vs = vertices(form))
+    for layer in stored_layers(form)
+        map_tensors!(f, layer, vs)
+    end
+    return form
 end
 
 function virtualinds(form::AbstractForm, edge::NamedEdge)

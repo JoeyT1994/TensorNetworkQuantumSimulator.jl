@@ -1,10 +1,11 @@
-struct QuadraticForm{V} <: AbstractForm{V}
-    ket::TensorNetworkState{V}
-    operator::TensorNetworkState{V}
+struct QuadraticForm{V, K <: TensorNetworkState{V}, O <: TensorNetworkState{V}} <: AbstractForm{V}
+    ket::K
+    operator::O
 end
 
 ket(qf::QuadraticForm) = qf.ket
 operator(qf::QuadraticForm) = qf.operator
+stored_layers(qf::QuadraticForm) = (ket(qf), operator(qf))
 #No whole-network `bra`: the dual is taken lazily per vertex/edge below, and there is no
 #`prime`/`dag` for a TensorNetworkState to build one with.
 bra_tensor(qf::QuadraticForm, v) = dag(prime(ket(qf)[v]))

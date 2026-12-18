@@ -1,12 +1,13 @@
-struct BilinearForm{V} <: AbstractForm{V}
-    bra::TensorNetworkState{V}  # Stored as the primed dual.
-    operator::TensorNetworkState{V}
-    ket::TensorNetworkState{V}
+struct BilinearForm{V, B <: TensorNetworkState{V}, O <: TensorNetworkState{V}, K <: TensorNetworkState{V}} <: AbstractForm{V}
+    bra::B  # Stored as the primed dual.
+    operator::O
+    ket::K
 end
 
 ket(blf::BilinearForm) = blf.ket
 operator(blf::BilinearForm) = blf.operator
 bra(blf::BilinearForm) = blf.bra
+stored_layers(blf::BilinearForm) = (bra(blf), operator(blf), ket(blf))
 bra_tensor(blf::BilinearForm, v) = bra(blf)[v]
 bra_virtualinds(blf::BilinearForm, edge::NamedEdge) = virtualinds(bra(blf), edge)
 

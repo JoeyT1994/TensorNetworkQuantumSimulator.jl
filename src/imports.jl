@@ -41,7 +41,7 @@ using NamedGraphs: named_grid, named_hexagonal_lattice_graph, named_triangular_l
 # `import` for the names this package extends with its own methods.
 using .TensorInterface: Algorithm, @Algorithm_str
 using .TensorInterface: inds, commonind, commoninds, unioninds, noncommonind, noncommoninds,
-    hascommoninds, dim, plev, tags, isgraded,
+    hascommoninds, dim, plev, tags, isgraded, index_type,
     dag, prime, noprime, sim, replaceind, replaceinds,
     new_index, from_array, random_tensor, onehot, delta, dense, combiner, combinedind, directsum,
     scalar, apply, map_diag, factorize_svd, truncated_svd, truncation_strategy,

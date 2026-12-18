@@ -6,7 +6,10 @@ abstract type AbstractBeliefPropagationCache{V} <: AbstractNamedGraph{V} end
 #Interface
 messages(bp_cache::AbstractBeliefPropagationCache) = not_implemented()
 contraction_sequences(bp_cache::AbstractBeliefPropagationCache) = not_implemented()
-default_messages() = Dictionary{NamedEdge, Union{Tensor, Vector{Tensor}}}()
+function default_messages(tn)
+    T = tensor_type(tn)
+    return Dictionary{NamedEdge, Union{T, Vector{T}}}()
+end
 
 function rescale_messages!(
         bp_cache::AbstractBeliefPropagationCache, edges::Vector{<:AbstractEdge}; kwargs...
@@ -42,6 +45,7 @@ for f in [
         :(virtualinds),
         :datatype,
         :scalartype,
+        :tensor_type,
         :(maxvirtualdim),
         :(default_message),
         :(siteinds),
@@ -102,7 +106,7 @@ function message(bp_cache::AbstractBeliefPropagationCache, edge::AbstractEdge; k
 end
 
 function messages(bp_cache::AbstractBeliefPropagationCache, edges::Vector{<:AbstractEdge})
-    ms = Tensor[]
+    ms = tensor_type(bp_cache)[]
     for e in edges
         m = message(bp_cache, e)
         if m isa Tensor
@@ -286,13 +290,12 @@ function map_messages(f, bp_cache::AbstractBeliefPropagationCache, es = keys(mes
 end
 function map_factors(f, bp_cache::AbstractBeliefPropagationCache, vs = vertices(bp_cache))
     bp_cache = copy(bp_cache)
-    for v in vs
-        setindex_preserve!(bp_cache, f(network(bp_cache)[v]), v)
-    end
+    map_tensors!(f, network(bp_cache), vs)
     return bp_cache
 end
 function adapt_messages(to, bp_cache::AbstractBeliefPropagationCache, args...)
-    return map_messages(adapt(to), bp_cache, args...)
+    adapt_message(m) = m isa AbstractVector ? map(adapt(to), m) : adapt(to, m)
+    return map_messages(adapt_message, bp_cache, args...)
 end
 function adapt_factors(to, bp_cache::AbstractBeliefPropagationCache, args...)
     return map_factors(adapt(to), bp_cache, args...)

@@ -6,6 +6,8 @@ abstract type AbstractTensorNetwork{V} <: AbstractNamedGraph{V} end
 
 graph(tn::AbstractTensorNetwork) = not_implemented()
 tensors(tn::AbstractTensorNetwork) = not_implemented()
+# Use the declared element type even on empty networks.
+tensor_type(tn::AbstractTensorNetwork) = eltype(tensors(tn))
 NamedGraphs.rem_vertex!(tn::AbstractTensorNetwork, v) = not_implemented()
 add_tensor!(tn::AbstractTensorNetwork, tensor::Tensor, v) = not_implemented()
 
@@ -58,8 +60,8 @@ function datatype(tn::AbstractTensorNetwork)
     return mapreduce(v -> datatype(tn[v]), promote_type, vertices(tn))
 end
 
-function map_tensors!(f::Function, tn::AbstractTensorNetwork)
-    for v in vertices(tn)
+function map_tensors!(f::Function, tn::AbstractTensorNetwork, vs = vertices(tn))
+    for v in vs
         setindex_preserve!(tn, f(tn[v]), v)
     end
     return tn

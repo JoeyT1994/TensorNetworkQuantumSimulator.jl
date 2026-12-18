@@ -79,7 +79,7 @@ for f in [
         # factorizations (beyond the LinearAlgebra generics)
         :factorize_svd, :truncated_svd,
         # storage / type queries
-        :datatype, :array,
+        :index_type, :datatype, :array,
     ]
     @eval function $f end
 end

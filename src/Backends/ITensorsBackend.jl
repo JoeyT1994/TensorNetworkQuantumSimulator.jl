@@ -93,6 +93,7 @@ function TI.truncated_svd(t::ITensor, linds; trunc::TI.TruncationStrategy)
 end
 
 # Storage / type queries
+TI.index_type(::Type{ITensor}) = Index
 TI.datatype(t::ITensor) = ITensors.datatype(t)
 TI.scalartype(t::ITensor) = NDTensors.scalartype(t)
 TI.array(t::ITensor, is::Index...) = ITensors.array(t, is...)

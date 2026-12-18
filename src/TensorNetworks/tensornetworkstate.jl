@@ -4,12 +4,12 @@
 A tensor network state defined on a graph with vertices of type `V`. Wraps a `TensorNetwork` together with a dictionary of site indices (physical degrees of freedom) at each vertex.
 
 # Fields
-- `tensornetwork::TensorNetwork{V}`: The underlying tensor network.
-- `siteinds::Dictionary{V, Vector{Index}}`: A dictionary mapping each vertex to its physical (site) indices.
+- `tensornetwork` holds the tensors and the graph.
+- `siteinds` maps each vertex to a vector of physical indices.
 """
-struct TensorNetworkState{V} <: AbstractTensorNetwork{V}
-    tensornetwork::TensorNetwork{V}
-    siteinds::Dictionary{V, Vector{Index}}
+struct TensorNetworkState{V, N <: TensorNetwork{V}, S <: AbstractVector} <: AbstractTensorNetwork{V}
+    tensornetwork::N
+    siteinds::Dictionary{V, S}
 end
 
 tensornetwork(tns::TensorNetworkState) = tns.tensornetwork
