@@ -52,7 +52,8 @@ end
 # A matrix on (sites′, sites) as a tensor. Legs are reversed so that, read column-major, the first
 # site is the most significant. Integer matrices are promoted to floating point.
 function operator_tensor(m::AbstractMatrix, sites::Vector)
-    return from_array(float(m), reverse(prime.(sites)), reverse(sites))
+    data = isconcretetype(eltype(m)) ? float(m) : float.(m)
+    return from_array(data, reverse(prime.(sites)), reverse(sites))
 end
 
 """
