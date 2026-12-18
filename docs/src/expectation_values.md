@@ -43,8 +43,15 @@ observables = [("Z", [v]) for v in vertices(g)]
 sz_all = expect(ψ, observables; alg = "bp")
 ```
 
-!!! note
-    When using `alg = "boundarymps"`, all observables in a batch must be aligned along the same row or the same column of the lattice, since the boundary MPS contraction partitions in one direction. 
+Pass a [`Hamiltonian`](@ref) to get the sum of its terms. On a square grid,
+boundary MPS measures horizontal and vertical bonds in separate batches and
+counts each on-site term once. A vector of observables still needs a single
+partition direction.
+
+```julia
+H = Hamiltonian("Heisenberg", g; J = 1)
+E = expect(ψ, H; alg = "boundarymps", env_maxdim = 16)
+```
 
 ### Examples
 

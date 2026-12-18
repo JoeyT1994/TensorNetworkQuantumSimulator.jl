@@ -33,42 +33,55 @@ ec = edge_color(g, 6)   # 3D cubic lattice (degree 6)
 
 ## Hamiltonians and time evolution
 
-Define the Hamiltonian once to measure its energy and generate time steps.
-Each term uses the same notation as an [observable](expectation_values.md).
-For example, the Bose–Hubbard model has hopping strength `J` and an on-site
-interaction `U * N * (N - 1) / 2`.
+Use the same Hamiltonian to evolve a state and measure its energy.
 
 ```julia
 using TensorNetworkQuantumSimulator
 
 g = named_grid((5, 5))
-s = siteinds("Boson", g; nmax = 4)
-ψ = tensornetworkstate(v -> "1", g, s)
-J, U, dt = 1.0, 4.0, 0.02
-
-H = Hamiltonian(g)
-for e in edges(g)
-    push!(H, (["Adag", "A"], e, -J))
-    push!(H, (["A", "Adag"], e, -J))
-end
-for v in vertices(g)
-    push!(H, ("N²", v, U / 2))
-    push!(H, ("N", v, -U / 2))
-end
-
-gates = trotter_gates(H, s, -im * dt; order = 2)
+ψ = zerostate(g)
+H = Hamiltonian("TFI", g; J = -1, hx = 0.5)
+gates = trotter_gates(H, siteinds(ψ), -0.02im)
 ψ, errors = apply_gates(gates, ψ; apply_kwargs = (; maxdim = 16))
 E = expect(ψ, H; alg = "bp")
 ```
 
-You can also write `H += ("N", v, -μ)` to add a term. In a loop, `push!` avoids
-copying the list of terms. The two hopping terms on each bond are added before
-exponentiation, so together they give a unitary gate for real time.
+Here each bond contributes `-ZᵢZⱼ` and each site contributes `0.5 Xᵢ`. The default
+second-order step applies half the field, each ZZ gate once, then the other half
+of the field. The ZZ terms commute even when they share a site.
 
-Use `trotter_gates(H, s, -dτ)` for imaginary time. Both [`apply_gates`](@ref)
-and [`apply_gates_full_update`](@ref) can reuse the gates while the physical
-indices stay the same. Gate generation supports on-site and nearest-neighbour
-terms with one physical index per vertex.
+The bonds are grouped greedily so that gates in a group act on disjoint sites.
+To choose the order, pass `edge_groups = edge_color(g, 4)` on this square grid.
+You can reuse the same groups in [`truncate`](@ref TensorNetworkQuantumSimulator.truncate). For noncommuting bonds the
+group order determines the Trotter approximation.
+
+```julia
+H = Hamiltonian("XYZ", g; Jx = 1, Jy = 0.8, Jz = 1.2)
+H += ("Sz", (3, 3), 0.1)  # local field at the centre
+```
+
+XYZ, XXZ and Heisenberg use spin operators. For spin 1/2, `Sx = X/2`, so
+`SxᵢSxⱼ = XᵢXⱼ/4`. Couplings and fields can also vary across the graph,
+as in `Hamiltonian("TFI", g; J = e -> randn(), hx = v -> 0.1 * first(v))`.
+
+For a custom model, start from `Hamiltonian(g)` and add terms using the
+[observable notation](expectation_values.md). For example, this gives the
+same hopping term as `Hamiltonian("BoseHubbard", g; J = 1)`.
+
+```julia
+s = siteinds("Boson", g; nmax = 4)
+H = Hamiltonian(g)
+for e in edges(g)
+    push!(H, (["Adag", "A"], e, -1))
+    push!(H, (["A", "Adag"], e, -1))
+end
+gates = trotter_gates(H, s, -0.02)  # imaginary time
+```
+
+Both hopping terms on each bond are added before exponentiation. You can reuse
+the gates in [`apply_gates`](@ref) and [`apply_gates_full_update`](@ref) while
+the physical indices stay the same. Gate generation supports on-site and
+nearest-neighbour terms with one physical index per vertex.
 
 ```@docs
 Hamiltonian

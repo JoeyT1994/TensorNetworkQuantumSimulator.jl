@@ -35,17 +35,10 @@ function apply_gates(
     return apply_gates(first.(circuit), ψ_bpc; gate_vertices = last.(circuit), kwargs...)
 end
 
-# The gate in the element type (made complex if the gate is) and storage of the state.
-function adapt_gate(gate::Tensor, ψ::TensorNetworkState)
-    gate = scalartype(gate) <: Complex ? adapt(complex(scalartype(ψ)), gate) : adapt(scalartype(ψ), gate)
-    return adapt(unspecify_type_parameters(datatype(ψ)), gate)
-end
-adapt_gate(gate::Tensor, ψ_bpc::BeliefPropagationCache) = adapt_gate(gate, network(ψ_bpc))
-
 function apply_gates(
         circuit::Vector{<:Tensor},
         ψ_bpc::BeliefPropagationCache;
-        gate_vertices::Vector = vertices.(circuit, (network(ψ_bpc),)),
+        gate_vertices::Vector = vertices(circuit, network(ψ_bpc)),
         apply_kwargs = (;),
         cache_update_kwargs = default_bp_update_kwargs(ψ_bpc),
         update_cache = true,
@@ -63,7 +56,7 @@ function apply_gates(
             verbose && println("Done in $t secs")
             empty!(affected)
         end
-        ψ_bpc, truncation_errors[ii] = apply_gate!(adapt_gate(gate, ψ_bpc), ψ_bpc; v⃗ = vs, apply_kwargs)
+        ψ_bpc, truncation_errors[ii] = apply_gate!(adapt_operator(network(ψ_bpc), gate), ψ_bpc; v⃗ = vs, apply_kwargs)
         union!(affected, vs)
     end
 

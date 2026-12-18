@@ -110,3 +110,51 @@ function build_graph_from_circuit(circ::Vector; qubits = unique(Iterators.flatte
     end
     return g
 end
+
+# Use the graph's vertex order, since vertex labels need not be comparable.
+function undirected_bond(g::NamedGraph{V}, u, v) where {V}
+    return NamedGraphs.encoded_vertex(g, u) < NamedGraphs.encoded_vertex(g, v) ?
+        NamedEdge{V}(u, v) : NamedEdge{V}(v, u)
+end
+
+# First-fit colouring in order of first appearance, restricted to active bonds.
+function greedy_edge_groups(g::NamedGraph{V}, bonds) where {V}
+    groups = Vector{NamedEdge{V}}[]
+    occupied = Set{V}[]
+    for e in bonds
+        u, v = src(e), dst(e)
+        k = findfirst(used -> u ∉ used && v ∉ used, occupied)
+        if isnothing(k)
+            push!(occupied, Set{V}())
+            push!(groups, NamedEdge{V}[])
+            k = length(groups)
+        end
+        push!(occupied[k], u, v)
+        push!(groups[k], e)
+    end
+    return groups
+end
+
+# A colouring of the whole graph can be reused for any subset of its bonds.
+function checked_edge_groups(g::NamedGraph{V}, bonds, groups) where {V}
+    active = Set(bonds)
+    seen = Set{NamedEdge{V}}()
+    result = Vector{NamedEdge{V}}[]
+    for group in groups
+        layer = NamedEdge{V}[]
+        used = Set{V}()
+        for edge in group
+            u, v = src(edge), dst(edge)
+            has_edge(g, u, v) || throw(ArgumentError("Unknown edge $edge."))
+            e = undirected_bond(g, u, v)
+            e in seen && throw(ArgumentError("Repeated edge $edge."))
+            (u in used || v in used) && throw(ArgumentError("Edges within a group must be disjoint."))
+            push!(seen, e)
+            push!(used, u, v)
+            e in active && push!(layer, e)
+        end
+        isempty(layer) || push!(result, layer)
+    end
+    issubset(active, seen) || throw(ArgumentError("The edge groups omit an active bond."))
+    return result
+end

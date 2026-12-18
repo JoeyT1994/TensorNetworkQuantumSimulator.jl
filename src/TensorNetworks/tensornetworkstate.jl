@@ -49,7 +49,7 @@ function norm_factors(tns::TensorNetworkState, verts::Vector; op_strings::Functi
             tnv_dag = replaceinds(tnv_dag, prime.(sinds), sinds)
             append!(factors, Tensor[tnv, tnv_dag])
         else
-            o = adapt_like(tnv, op(op_strings(v), only(sinds)))
+            o = adapt_operator(tnv, op(op_strings(v), only(sinds)))
             append!(factors, Tensor[tnv, tnv_dag, o])
         end
     end
@@ -178,4 +178,14 @@ end
 function NamedGraphs.vertices(t::Tensor, tns::TensorNetworkState)
     t_inds = inds(t)
     return filter(v -> !isempty(intersect(t_inds, siteinds(tns, v))), collect(vertices(tns)))
+end
+
+# Look up all gates in one pass over the sites. Return each vertex once, in network order.
+function NamedGraphs.vertices(gates::AbstractVector{<:Tensor}, tns::TensorNetworkState)
+    vs = collect(vertices(tns))
+    position = Dict(i => k for (k, v) in enumerate(vs) for i in siteinds(tns, v))
+    return map(gates) do gate
+        ks = [position[i] for i in inds(gate) if haskey(position, i)]
+        vs[unique!(sort!(ks))]
+    end
 end

@@ -19,7 +19,7 @@ function norm_scalar_kernel(tns::TensorNetworkState, vs::Vector, incoming_ms::Ve
     ops = Tensor[]
     if name != "I"
         (name == "ρ" || length(sinds) != 1) && return nothing
-        push!(ops, adapt_like(tns[v], op(name, only(sinds))))
+        push!(ops, adapt_operator(tns[v], op(name, only(sinds))))
     end
     return with_kernel_workspace(() -> fused_norm_scalar(tns[v], sinds, incoming_ms, ops))
 end

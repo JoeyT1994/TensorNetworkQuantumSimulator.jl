@@ -1,97 +1,229 @@
+# Each addition shares the previous terms, so H + term leaves H unchanged in constant time.
+const ObservableTerm{V} = Tuple{Vector{String}, Vector{V}, Number}
+struct HamiltonianTerm{V}
+    observable::ObservableTerm{V}
+    previous::Union{Nothing, HamiltonianTerm{V}}
+end
+
 """
     Hamiltonian(g)
+    Hamiltonian(model, g; kwargs...)
 
-A sum of observables on graph `g`. Add terms of the form `(operators, vertices[, coefficient])`
-with `H += term` or, in place, `push!(H, term)`. The coefficient defaults to one.
-For example, `("ZZ", e, J)` and `(["Sz", "Sz"], e, J)` use Pauli and spin operators,
-respectively. Use [`expect`](@ref) to measure the sum and [`trotter_gates`](@ref) to evolve.
+Build a sum of observables on graph `g`, starting empty or from a named model.
+Use `H += (operators, vertices[, coefficient])` or `push!(H, term)` to add a term.
+Read `H.terms` for a snapshot in insertion order. The coefficient defaults to one.
+For example, `("ZZ", e, J)` uses Pauli matrices
+and `(["Sz", "Sz"], e, J)` uses spin operators.
+
+Models accept numbers or functions of the edge (couplings) or vertex (on-site terms).
+Each function is evaluated once per edge or vertex when the model is built.
+
+- `"TFI"` adds `J ZᵢZⱼ` on each edge and `hx Xᵢ` on each vertex (both default to 1).
+- `"XYZ"` couples the three spin components with `Jx`, `Jy`, `Jz` (all default to 1).
+- `"XXZ"` uses `Jx = Jy = J`, `Jz = J * Δ` (both `J` and `Δ` default to 1).
+- `"Heisenberg"` uses `Jx = Jy = Jz = J` (default 1).
+- `"BoseHubbard"` adds `-J a†ᵢaⱼ` and its Hermitian conjugate on each edge and
+  `U Nᵢ(Nᵢ - 1)/2 - μ Nᵢ` on each vertex (`J = 1`, `U = μ = 0` by default).
 """
-struct Hamiltonian{V}
-    graph::NamedGraph{V}
-    terms::Vector{Tuple}
+mutable struct Hamiltonian{V}
+    const graph::NamedGraph{V}
+    tail::Union{Nothing, HamiltonianTerm{V}}
 end
-Hamiltonian(g::NamedGraph) = Hamiltonian(g, Tuple[])
+Hamiltonian(g::NamedGraph) = Hamiltonian(g, nothing)
 graph(H::Hamiltonian) = H.graph
+Base.show(io::IO, H::Hamiltonian) = print(io, "Hamiltonian with ", length(H.terms), " terms on ", nv(graph(H)), " sites")
 
-function Base.push!(H::Hamiltonian, term::Tuple)
+function Base.push!(H::Hamiltonian{V}, term::Tuple) where {V}
     length(term) in (2, 3) || throw(ArgumentError("Expected (operators, vertices[, coefficient])."))
     names, vs, c = collectobservable(term, graph(H))
     isempty(vs) && throw(ArgumentError("A Hamiltonian term needs at least one vertex."))
     c isa Number || throw(ArgumentError("Expected a numerical coefficient."))
-    push!(H.terms, (copy(names), vs, c))
+    iszero(c) && return H
+    H.tail = HamiltonianTerm{V}((copy(names), vs, c), H.tail)
     return H
 end
 
-Base.:+(H::Hamiltonian, term::Tuple) = push!(Hamiltonian(graph(H), copy(H.terms)), term)
+Base.copy(H::Hamiltonian) = Hamiltonian(graph(H), H.tail)
+Base.:+(H::Hamiltonian, term::Tuple) = push!(copy(H), term)
+
+# Materialize the observable vector only when needed, in insertion order.
+Base.propertynames(::Hamiltonian, private::Bool = false) = private ? (:graph, :terms, :tail) : (:graph, :terms)
+function Base.getproperty(H::Hamiltonian{V}, name::Symbol) where {V}
+    name === :terms || return getfield(H, name)
+    out = ObservableTerm{V}[]
+    t = H.tail
+    while !isnothing(t)
+        push!(out, t.observable)
+        t = t.previous
+    end
+    return reverse!(out)
+end
+
+function Hamiltonian(model::AbstractString, g::NamedGraph; kwargs...)
+    name = lowercase(model)
+    name == "tfi" && return ising_hamiltonian(g; kwargs...)
+    name == "xyz" && return xyz_hamiltonian(g; kwargs...)
+    name == "xxz" && return xxz_hamiltonian(g; kwargs...)
+    name == "heisenberg" && return heisenberg_hamiltonian(g; kwargs...)
+    name == "bosehubbard" && return bose_hubbard_hamiltonian(g; kwargs...)
+    throw(ArgumentError("Unknown Hamiltonian '$model'. Choose TFI, XYZ, XXZ, Heisenberg or BoseHubbard."))
+end
+
+coupling(c::Number, x) = c
+coupling(f, x) = f(x)
+
+function ising_hamiltonian(g; J = 1, hx = 1)
+    H = Hamiltonian(g)
+    for e in edges(g)
+        push!(H, ("ZZ", e, coupling(J, e)))
+    end
+    for v in vertices(g)
+        push!(H, ("X", v, coupling(hx, v)))
+    end
+    return H
+end
+
+function exchange_hamiltonian(couplings, g)
+    H = Hamiltonian(g)
+    for e in edges(g)
+        for (name, c) in zip(("Sx", "Sy", "Sz"), couplings(e))
+            push!(H, ([name, name], e, c))
+        end
+    end
+    return H
+end
+
+xyz_hamiltonian(g; Jx = 1, Jy = 1, Jz = 1) =
+    exchange_hamiltonian(e -> (coupling(Jx, e), coupling(Jy, e), coupling(Jz, e)), g)
+heisenberg_hamiltonian(g; J = 1) = xxz_hamiltonian(g; J)
+
+function xxz_hamiltonian(g; J = 1, Δ = 1)
+    return exchange_hamiltonian(g) do e
+        j = coupling(J, e)
+        (j, j, j * coupling(Δ, e))
+    end
+end
+
+function bose_hubbard_hamiltonian(g; J = 1, U = 0, μ = 0)
+    H = Hamiltonian(g)
+    for e in edges(g)
+        j = coupling(J, e)
+        push!(H, (["Adag", "A"], e, -j))
+        push!(H, (["A", "Adag"], e, -conj(j)))
+    end
+    for v in vertices(g)
+        u = coupling(U, v) / 2
+        push!(H, ("N²", v, u))
+        push!(H, ("N", v, -u - coupling(μ, v)))
+    end
+    return H
+end
 
 function expect(alg::Algorithm, ψ::Union{TensorNetworkState, AbstractBeliefPropagationCache}, H::Hamiltonian; kwargs...)
-    isempty(H.terms) && return zero(scalartype(ψ))
+    isnothing(H.tail) && return zero(scalartype(ψ))
     return sum(expect(alg, ψ, H.terms; kwargs...))
 end
 
-# Sum by undirected support. Build the operator in the original vertex order so
-# that reversing a bond exchanges the sites of an asymmetric product.
-function local_hamiltonians(H, s)
-    blocks = Dictionary{Tuple, Tensor}()
-    for (names, vs, c) in H.terms
-        iszero(c) && continue
-        length(vs) == 1 || (length(vs) == 2 && has_edge(graph(H), vs...)) ||
-            throw(ArgumentError("Trotter gates require a single vertex or two neighbours, got $vs."))
-        h = c * prod(op(name, only(s[v])) for (name, v) in zip(names, vs))
-        key = Tuple(vs)
-        haskey(blocks, reverse(key)) && (key = reverse(key))
-        set!(blocks, key, haskey(blocks, key) ? blocks[key] + h : h)
+# A boundary MPS can only measure terms within one partition. Use the first
+# bond's direction for single-site terms so a chain needs just one sweep.
+function expect(alg::Algorithm"boundarymps", ψ::TensorNetworkState, H::Hamiltonian; partition_by = nothing, kwargs...)
+    obs = H.terms
+    isempty(obs) && return zero(scalartype(ψ))
+    if isnothing(partition_by)
+        firstbond = findfirst(o -> length(o[2]) > 1, obs)
+        partition_by = isnothing(firstbond) ? "row" : boundarymps_partitioning([obs[firstbond][2]])
     end
-    return blocks
+    axis = partition_by == "row" ? first : last
+    batches = group(o -> allequal(axis.(o[2])), obs)
+    return sum(pairs(batches)) do (aligned, batch)
+        aligned && return sum(expect(alg, ψ, batch; partition_by, kwargs...))
+        sum(expect(alg, ψ, batch; kwargs...))
+    end
 end
 
-# Greedily colour just the interacting bonds in order of first appearance.
-function trotter_layers(H::Hamiltonian{V}, s) where {V}
-    onsite = Tensor[]
-    layers = Vector{Tensor}[]
-    occupied = Set{V}[]
-    for (vs, h) in pairs(local_hamiltonians(H, s))
-        if length(vs) == 1
-            push!(onsite, h)
-            continue
-        end
-        k = findfirst(used -> isdisjoint(used, vs), occupied)
-        if isnothing(k)
-            push!(occupied, Set{V}())
-            push!(layers, Tensor[])
-            k = length(layers)
-        end
-        union!(occupied[k], vs)
-        push!(layers[k], h)
+# Reuse a supplied cache for every term it covers. Build the other direction only if needed.
+function expect(alg::Algorithm"boundarymps", cache::BoundaryMPSCache, H::Hamiltonian; kwargs...)
+    isnothing(H.tail) && return zero(scalartype(cache))
+    batches = group(o -> allequal(quotientvertices(cache, o[2])), H.terms)
+    return sum(pairs(batches)) do (covered, batch)
+        covered && return sum(expect(alg, cache, batch; kwargs...))
+        sum(expect(alg, network(cache), batch; env_maxdim = env_maxdim(cache), gauge_state = false, kwargs...))
     end
-    isempty(onsite) || pushfirst!(layers, onsite)
+end
+
+# Build the product in the supplied vertex order. Only the key is undirected.
+function local_hamiltonians(g::NamedGraph{V}, obs, s) where {V}
+    onsite = Dictionary{V, Tensor}()
+    bonds = Dictionary{NamedEdge{V}, Tensor}()
+    for (names, vs, c) in obs
+        if length(vs) == 1
+            blocks, key = onsite, only(vs)
+        elseif length(vs) == 2 && has_edge(g, vs...)
+            blocks, key = bonds, undirected_bond(g, vs...)
+        else
+            throw(ArgumentError("Trotter gates require a single vertex or two neighbours, got $vs."))
+        end
+        h = c * prod(op(name, only(s[v])) for (name, v) in zip(names, vs))
+        set!(blocks, key, haskey(blocks, key) ? blocks[key] + h : h)
+    end
+    # Even an identity gate can truncate a bond during application.
+    filter!(!iszero, onsite)
+    filter!(!iszero, bonds)
+    return onsite, bonds
+end
+
+# Sufficient for commutation: every bond uses the same operator at each shared site.
+function commuting_bonds(obs::Vector{ObservableTerm{V}}) where {V}
+    operators = Dict{V, String}()
+    for (names, vs, _) in obs
+        length(vs) == 2 || continue
+        for (v, name) in zip(vs, names)
+            get!(operators, v, name) == name || return false
+        end
+    end
+    return true
+end
+
+function trotter_layers(g, onsite, bonds, edge_groups)
+    groups = isnothing(edge_groups) ? greedy_edge_groups(g, keys(bonds)) :
+        checked_edge_groups(g, keys(bonds), edge_groups)
+    layers = [Tensor[bonds[e] for e in group] for group in groups]
+    isempty(onsite) || pushfirst!(layers, collect(onsite))
     return layers
 end
 
 """
-    trotter_gates(H, s, z; order = 2)
+    trotter_gates(H, s, z; order = 2, edge_groups = nothing)
 
-Build one Trotter step for `exp(z * H)` using the physical indices `s = siteinds(ψ)`.
-Pass `-im * dt` for real time or `-dτ` for imaginary time. The returned tensor gates
-can be reused with [`apply_gates`](@ref) or [`apply_gates_full_update`](@ref).
+Build one step for `exp(z * H)` using `s = siteinds(ψ)`. Pass `-im * dt` for real time
+or `-dτ` for imaginary time. Reuse the gates with [`apply_gates`](@ref) or
+[`apply_gates_full_update`](@ref).
 
-Terms on the same vertex or bond are summed before exponentiation. First order
-applies the on-site layer followed by layers of disjoint bonds. Second order
-uses a symmetric sweep with a full step on the last layer and half steps elsewhere.
-Each participating vertex must have one physical index.
+Terms on each site or bond are summed before exponentiation. Bonds are grouped
+greedily by default. Supply disjoint groups in the desired order with
+`edge_groups = edge_color(g, k)`. Each active bond must appear exactly once.
+
+First order applies the on-site layer then the bond layers. Second order takes
+half steps around a full central step. When all bonds use the same operator at
+each shared site (e.g. ZZ), every bond gets one full step. Each participating
+vertex must have one physical index.
 """
-function trotter_gates(H::Hamiltonian, s, z::Number; order::Integer = 2)
+function trotter_gates(H::Hamiltonian, s, z::Number; order::Integer = 2, edge_groups = nothing)
     order in (1, 2) || throw(ArgumentError("Trotter order must be 1 or 2."))
-    layers = trotter_layers(H, s)
-    gates = Tensor[]
-    for (k, layer) in enumerate(layers)
-        step = order == 2 && k < length(layers) ? z / 2 : z
-        append!(gates, (exp(step * h) for h in layer))
+    iszero(z) && return Tensor[]
+    obs = H.terms
+    onsite, bonds = local_hamiltonians(graph(H), obs, s)
+    layers = trotter_layers(graph(H), onsite, bonds, edge_groups)
+    if order == 1 || length(layers) <= 1
+        return Tensor[exp(z * h) for layer in layers for h in layer]
     end
-    if order == 2 && !isempty(layers)
-        for i in (length(gates) - length(last(layers))):-1:1
-            push!(gates, gates[i])
-        end
+
+    # Commuting bonds share the central full step, in colour order.
+    first_full = length(layers)
+    if commuting_bonds(obs)
+        first_full = isempty(onsite) ? 1 : 2
     end
-    return gates
+    half = Tensor[exp((z / 2) * h) for layer in layers[1:(first_full - 1)] for h in layer]
+    middle = Tensor[exp(z * h) for layer in layers[first_full:end] for h in layer]
+    return [half; middle; reverse(half)]
 end

@@ -29,6 +29,12 @@ end
 # Adapt `t` to the storage datatype (eltype + device) of `ref`.
 adapt_like(ref, t) = adapt(datatype(ref))(t)
 
+# Match the state's precision and device, retaining complex operators on real states.
+function adapt_operator(ref, o::Tensor)
+    T = scalartype(o) <: Complex ? complex(scalartype(ref)) : scalartype(ref)
+    return adapt(unspecify_type_parameters(datatype(ref)), adapt(T, o))
+end
+
 function identity_tensor(eltype, row_inds::Vector{<:Index}, col_inds::Vector{<:Index})
     c_row, c_col = combiner(row_inds), combiner(col_inds)
     t = dense(delta(eltype, combinedind(c_row), combinedind(c_col)))

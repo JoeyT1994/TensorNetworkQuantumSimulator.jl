@@ -276,12 +276,13 @@ end
 apply_gates_full_update(circuit::Vector, cache::CTMRGCache; kwargs...) =
     full_update_sequence(gate_list(circuit, network(cache)), copy(cache); kwargs...)
 
-gate_list(circuit, ψ) = eltype(circuit) <: Tensor ? [(o, vertices(o, ψ)) for o in circuit] : toitensor(circuit, graph(ψ), siteinds(ψ))
+gate_list(circuit, ψ) = toitensor(circuit, graph(ψ), siteinds(ψ))
+gate_list(gates::AbstractVector{<:Tensor}, ψ) = zip(gates, vertices(gates, ψ))
 
 # Apply the `(gate, vertices)` in `gates` in order to the network of `cache`, which is modified, two-site
 # gates by `full_update`; see `apply_gates_full_update`.
 function full_update_sequence(
-        gates::Vector, cache::CTMRGCache;
+        gates, cache::CTMRGCache;
         maxdim::Integer, cutoff = nothing, normalize_tensors = true, cache_update_kwargs = (;),
         health = (;), gauge_fix = true,
     )
@@ -295,7 +296,7 @@ function full_update_sequence(
     sequences = Dict{Any, Any}()
     diagnostics = NamedTuple[]
     for (o, vs) in gates
-        o = adapt_gate(o, network(cache))
+        o = adapt_operator(network(cache), o)
         if length(vs) == 1
             v = only(vs)
             t = apply(o, network(cache)[v])
