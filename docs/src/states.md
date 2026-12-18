@@ -152,11 +152,12 @@ can have different meanings on sites with the same dimension. For example,
 | `"S=1/2"` | `"Qubit"`, `"SpinHalf"`, `"Spin1/2"` | 2 |
 | `"S=1"` | `"Qutrit"`, `"Spin1"` | 3 |
 | `"Spin"` | `S`, a nonnegative integer or half-integer | `2S + 1` |
-| `"Boson"` | `nmax`, the largest allowed occupation | `nmax + 1` |
+| `"Boson"` | `nmax`, the maximum occupation number | `nmax + 1` |
 
 For `"Boson"`, the occupation labels run from `"0"` (also `"Vacuum"`) to
 `string(nmax)`. Use `"A"` and `"Adag"` for annihilation and creation, `"N"` for
-occupation and `"N²"` (also `"N2"`) for its square. Creation at the cutoff gives zero.
+occupation and `"N²"` (also `"N2"`) for its square. Applying `"Adag"` to a state
+with `nmax` bosons gives the zero vector.
 
 ```julia
 using TensorNetworkQuantumSimulator
@@ -196,11 +197,13 @@ register_op!("N", [0 0; 0 1]; sitetype = "Atom")
 expect(ψ, ("N", 2); alg = "exact")  # 1
 ```
 
-For a variable dimension, pass a function to [`register_site!`](@ref).
-For example, `dimension = (; nmax) -> nmax + 1` takes the cutoff from
-`siteinds`. Supply functions of the resulting dimension to [`register_state!`](@ref)
-and [`register_op!`](@ref). Each index retains its own dimension, so different
-cutoffs can coexist in the same calculation.
+You can register a site type once and choose its dimension when you create the
+sites. For a bosonic site, pass `dimension = (; nmax) -> nmax + 1` to
+[`register_site!`](@ref), then set the maximum occupation number `nmax` in
+[`siteinds`](@ref). For example, `nmax = 4` gives five occupations (0 through 4).
+When you call `state` or `op`, TNQS reads the local dimension `d` from the site
+index and passes it to the function you registered with [`register_state!`](@ref)
+or [`register_op!`](@ref).
 
 ```@docs
 register_site!
