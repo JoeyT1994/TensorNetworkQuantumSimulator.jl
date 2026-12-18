@@ -1,9 +1,5 @@
 #=
-TensorInterface: the seam between the package and its tensor backend. Every tensor verb is a
-generic function owned here; a backend (src/Backends/) adds methods for its own types, and
-src/Backends/Backends.jl selects it (currently ITensorsBackend, dense storage).
-
-Rules:
+Conventions for code using TensorInterface (see docs/src/tensor_interface.md).
   1. Nothing outside src/Backends/ references a tensor library.
   2. Functions the package also extends for its own types are seam functions too: `contract`,
      `truncate`, `inner`, `uniqueinds`, `datatype`, `scalartype`.
@@ -18,12 +14,15 @@ Rules:
      `dag(U, cod) * U` is the identity for an isometry `U`; passing `cod` or its complement gives
      the same tensor. They agree on dense and bosonic data but differ by parity twists for
      fermions, so use the right one.
-  6. `Tensor` and `Index` (bound in Backends.jl) are used only in annotations; new indices come
-     from `new_index`, new tensors from the construction verbs.
-  7. Verbs have no fallbacks. Hooks (`fused_norm_message`, `fused_norm_scalar`)
-     are optional: their fallback returns `nothing` and the caller takes the generic path. Their
-     scratch memory lives in `kernel_workspace()`, scoped by `with_kernel_workspace`.
+  6. Use `Tensor` and `Index` for dispatch and typed collections. Construct values through
+     this interface. Use `host_matrix` or `host_diagonal` for dense numerical routines.
+  7. The optional kernels `fused_norm_message` and `fused_norm_scalar` return `nothing`
+     when unsupported. The caller then performs the generic contraction.
 =#
+"""
+Operations that TNQS algorithms use to construct, transform and contract tensors.
+The selected backend implements these operations for its tensor and index types.
+"""
 module TensorInterface
 
 # Algorithm selection
@@ -53,16 +52,13 @@ end
 # Seam verbs, with ITensors semantics unless noted:
 # - `isgraded(x)`: whether `x` carries symmetry sectors (dense: false).
 # - `new_index(d; tags)`: a fresh index.
-# - `from_array(A, inds)`, `from_array(A, outs, ins)`: tensor with (a copy of) data `A` on the
-#   legs in order; the second form is a map `ins -> outs` (graded backends keep only the
-#   symmetry-allowed blocks).
+# - `from_array(A, inds)`, `from_array(A, outs, ins)`: copy `A` onto the specified legs in
+#   order. The second form is a map `ins -> outs`.
 # - `dense(t)`: structured (diagonal) storage made explicit.
 # - `directsum(a => ia, b => ib; tags)`: direct sum along paired legs, on a new summed bond;
 #   returns the sum and that bond.
 # - `contract(ts; sequence)`: `sequence = nothing` lets the backend choose. `apply(o, t)` is
 #   `noprime(o * t)`.
-# - `factorize_svd(t, linds; ...)`: truncated SVD split (L, R, S, error); `truncated_svd(t, linds;
-#   trunc)`: U, S, V truncated by a `TruncationStrategy`.
 for f in [
         # index queries
         :inds, :commonind, :commoninds, :uniqueinds, :unioninds, :noncommonind,
@@ -83,6 +79,57 @@ for f in [
     ]
     @eval function $f end
 end
+
+@doc """
+    index_type(T)
+
+Index type for bonds on tensors of type `T`. It must accommodate all bonds the
+backend can create, including the links returned by a factorization.
+""" index_type
+
+@doc """
+    same_space(i, j)
+
+Whether indices `i` and `j` have interchangeable spaces, including sector structure
+and direction. Index identities, prime levels and tags may differ.
+""" same_space
+
+@doc """
+    to_host(t[, T])
+
+Return a tensor on the CPU with the same indices and scalar type `T`.
+By default the scalar type is unchanged.
+""" to_host
+
+@doc """
+    host_matrix(t, rows, cols)
+
+Return a CPU matrix with axes ordered as `rows...` followed by `cols...`.
+Within each group the first index varies fastest. Together the two groups must
+contain every index exactly once. The returned matrix may share storage with `t`.
+""" host_matrix
+
+@doc """
+    host_diagonal(t)
+
+Return the diagonal of a two-index tensor as a vector on the CPU.
+""" host_diagonal
+
+@doc """
+    factorize_svd(t, left; kwargs...)
+
+Split `t` across `left` and its complement. Return `(L, R, S, error)` where
+`L * R` is the approximation, `S` holds the retained singular values and `error`
+is the local truncation error. With `ortho = "none"`, the two factors each
+absorb a square root of `S`.
+""" factorize_svd
+
+@doc """
+    truncated_svd(t, left; trunc)
+
+Return `(U, S, V)` with `U * S * V` the approximation selected by `trunc`.
+The diagonal singular-value tensor `S` is a separate factor.
+""" truncated_svd
 
 # These algorithms would lose sector information on conversion to a plain matrix.
 function require_ungraded(operation, xs...)
@@ -107,16 +154,20 @@ scalar(x::Number) = x
 """
     TruncationStrategy(maxdim, rtol, degtol)
 
-Seam-owned truncation rule for `truncated_svd` (built with [`truncation_strategy`](@ref)): keep at
-most `maxdim` singular values, drop those at or below `rtol · s₁`, and back off rather than split a
-multiplet whose gap is `≤ degtol · s_k`. Backends apply it to the merged spectrum of all sectors;
-[`kept_count`](@ref) is the rule on one sorted spectrum.
+Truncation rule for [`truncated_svd`](@ref). Keep at most `maxdim` singular values,
+drop those at or below `rtol · s₁` and reduce the rank while the gap across the cut
+is at most `degtol · s_k`. [`kept_count`](@ref) keeps at least one value.
 """
 struct TruncationStrategy
     maxdim::Int
     rtol::Float64
     degtol::Float64
 end
+"""
+    truncation_strategy(; maxdim, rtol = 0.0, degtol = 0.0)
+
+Construct a [`TruncationStrategy`](@ref) from a rank limit and relative tolerances.
+"""
 truncation_strategy(; maxdim::Integer, rtol::Real = 0.0, degtol::Real = 0.0) =
     TruncationStrategy(Int(maxdim), Float64(rtol), Float64(degtol))
 

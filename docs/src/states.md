@@ -97,10 +97,12 @@ The returned state lives on a periodic square lattice (qubits on vertices, not e
 
 ## More Complex Site Index Structures
 
-Each vertex in a `TensorNetworkState` stores a `Vector{Index}` of site indices, not just a single one. The standard constructors create one site index per vertex, but you can pass custom site index dictionaries to have multiple physical indices per vertex. This is useful for representing:
+Each vertex in a `TensorNetworkState` stores a vector of site indices.
+The standard constructors create one index per vertex. Several indices can
+share a vertex in these cases.
 
-- **Operators in the Heisenberg picture and density matrices**: Each site has a ket and a bra index.
-- **Mixed systems**: Vertices consisting of multiple spins or bosons grouped together.
+- A density matrix or a Heisenberg operator has a ket and a bra index at each site.
+- A single tensor can group several spins or bosonic modes.
 
 ### Custom Multi-Index States
 
@@ -112,17 +114,31 @@ s = siteinds("S=1/2", g; inds_per_site = 2)
 ψ = random_tensornetworkstate(ComplexF64, g, s; bond_dimension = 4)
 
 # Access the site indices at a vertex
-siteinds(ψ, (1, 1))  # returns a 2-element Vector{Index}
+siteinds(ψ, (1, 1))  # two indices
 ```
 
-For heterogeneous site indices across vertices, build a `Dictionary` mapping each vertex to its `Vector{Index}` and pass it directly:
+### Mixing site types
 
-```julia
-s = Dictionary(
-    collect(vertices(g)),
-    [Index[Index(2, "S=1/2,ket"), Index(2, "S=1/2,bra")] for _ in vertices(g)]
-)
-ψ = random_tensornetworkstate(ComplexF64, g, s; bond_dimension = 4)
+A dictionary can assign a different local basis to each vertex. This chain
+alternates spin-1/2 sites with bosons of maximum occupation 3.
+
+```jldoctest
+julia> using TensorNetworkQuantumSimulator
+
+julia> g = named_path_graph(4);
+
+julia> s = siteinds("S=1/2", g);
+
+julia> bosons = siteinds("Boson", g; nmax = 3);
+
+julia> for v in (2, 4)
+           s[v] = bosons[v]
+       end
+
+julia> ψ = tensornetworkstate(v -> isodd(v) ? "Up" : "2", g, s);
+
+julia> expect(ψ, ("N", 2); alg = "exact") ≈ 2
+true
 ```
 
 ### Supported site types
@@ -189,6 +205,7 @@ cutoffs can coexist in the same calculation.
 ```@docs
 register_site!
 register_state!
+register_op!
 ```
 
 ## Shared Interface

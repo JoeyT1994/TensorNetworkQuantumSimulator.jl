@@ -25,6 +25,7 @@ Full documentation is available at **https://JoeyT1994.github.io/TensorNetworkQu
 - [Advanced Topics](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/advanced/) — GPU support, loop corrections, precision control
 - [IBM's Kicked Ising Experiment](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/kicked_ising/) — reproducing the 127-qubit Eagle experiment on a laptop
 - [API Reference](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/api/) — complete function reference
+- [Tensor Interface](docs/src/tensor_interface.md) — backend conventions for contributors
 
 ## Installation
 
