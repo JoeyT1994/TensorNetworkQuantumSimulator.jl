@@ -45,7 +45,7 @@ include("truncate.jl")
 include("rdm.jl")
 
 # extends the backend library's own functions for package types, so it comes last
-include("Backends/ITensorsCompat.jl")
+include(BACKEND_COMPAT)
 
 
 export

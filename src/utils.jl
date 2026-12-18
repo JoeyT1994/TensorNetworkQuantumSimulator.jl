@@ -22,7 +22,7 @@ function pseudo_sqrt_inv_sqrt(M::Tensor; cutoff = 10 * eps(real(scalartype(M))))
     l, r = inds(M)
     D, U = safe_eigen(M, l, r; ishermitian = true)
     Ul = replaceinds(U, [r, commonind(D, U)], [l, noncommonind(D, U)])
-    root(f) = Ul * map_diag(x -> abs(x) <= cutoff ? zero(x) : f(x), D) * dag(U)
+    root(f) = Ul * map_diag(x -> abs(x) <= cutoff ? zero(x) : f(x), D) * dag(U, [r])
     return root(sqrt), root(inv ∘ sqrt)
 end
 
@@ -119,7 +119,7 @@ stability. Lower-precision data is promoted on the host and the factors are retu
 function safe_eigen(m::Tensor, args...; kwargs...)
     T = promote_type(eltype(m), Float64)
     T == eltype(m) && return eigen(m, args...; kwargs...)
-    D, U = eigen(adapt(Vector{T}, m), args...; kwargs...)
+    D, U = eigen(to_host(m, T), args...; kwargs...)
     return adapt_like(m, D), adapt_like(m, U)
 end
 

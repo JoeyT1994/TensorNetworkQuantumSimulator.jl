@@ -61,12 +61,12 @@ end
 #   returns the sum and that bond.
 # - `contract(ts; sequence)`: `sequence = nothing` lets the backend choose. `apply(o, t)` is
 #   `noprime(o * t)`.
-# - `factorize_svd(t, linds; ...)`: truncated SVD split (L, R, spec); `truncated_svd(t, linds;
+# - `factorize_svd(t, linds; ...)`: truncated SVD split (L, R, S, error); `truncated_svd(t, linds;
 #   trunc)`: U, S, V truncated by a `TruncationStrategy`.
 for f in [
         # index queries
         :inds, :commonind, :commoninds, :uniqueinds, :unioninds, :noncommonind,
-        :noncommoninds, :hascommoninds, :dim, :plev, :tags, :isgraded,
+        :noncommoninds, :hascommoninds, :dim, :plev, :tags, :isgraded, :same_space,
         # index/tensor transforms
         :dag, :prime, :noprime, :sim, :replaceind, :replaceinds,
         # construction
@@ -79,9 +79,15 @@ for f in [
         # factorizations (beyond the LinearAlgebra generics)
         :factorize_svd, :truncated_svd,
         # storage / type queries
-        :index_type, :datatype, :array,
+        :index_type, :datatype, :array, :to_host, :host_matrix, :host_diagonal,
     ]
     @eval function $f end
+end
+
+# These algorithms would lose sector information on conversion to a plain matrix.
+function require_ungraded(operation, xs...)
+    any(isgraded, xs) && throw(ArgumentError("$operation requires indices without symmetry sectors."))
+    return nothing
 end
 
 # A seam-owned `truncate` would clash with Base's export, so backends extend `Base.truncate`.

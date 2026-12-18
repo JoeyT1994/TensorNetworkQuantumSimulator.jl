@@ -6,7 +6,7 @@ function sample_vertex(cache::AbstractBeliefPropagationCache, v)
     ψv = network(cache)[v]
     ρ = contract_optimal([incoming_messages(cache, v); ψv; dag(prime(ψv))])
     ρ_tr = tr(ρ)
-    p = collect(real.(diag(array(ρ / ρ_tr))))
+    p = real.(host_diagonal(ρ) ./ ρ_tr)
     k = StatsBase.sample(eachindex(p), Weights(p))
     return k, p[k], ρ_tr, adapt_like(ρ, onehot(only(inds(ρ; plev = 0)) => k))
 end

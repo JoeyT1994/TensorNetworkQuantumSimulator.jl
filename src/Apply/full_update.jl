@@ -28,7 +28,7 @@ end
 # symmetric gauge expects the ket bond at level zero and its bra at level one.
 function keep_bond_index(A::Tensor, B::Tensor, b)
     c = commonind(A, B)
-    bond = dim(c) == dim(b) ? b : noprime(c)
+    bond = same_space(c, b) ? b : noprime(c)
     return replaceind(A, c, bond), replaceind(B, c, bond)
 end
 
@@ -119,17 +119,18 @@ function full_update(
         maxdim::Integer, cutoff = nothing, gauge_fix = true, maxsweeps = 100, tol = 1.0e-8,
         regularization = 1.0e-10, gauge_regularization = 1.0e-8, sequences = Dict{Any, Any}(),
     )
+    require_ungraded("Full update", o, ψ₁, ψ₂, envs...)
     b = commonind(ψ₁, ψ₂)
     s₁, s₂ = commonind(ψ₁, o), commonind(ψ₂, o)
     Q₁, R₁, r₁ = split_reduced(ψ₁, [s₁, b])
     Q₂, R₂, r₂ = split_reduced(ψ₂, [s₂, b])
     d₁, d₂ = dim(r₁), dim(r₂)
-    Θ = adapt(Array, apply(o, R₁ * R₂))
+    Θ = to_host(apply(o, R₁ * R₂))
 
     # 1. the reduced environment, rows on the bra legs, rotated to a real positive trace (CTMRG
     # corners carry arbitrary phases)
-    N = adapt(Array, bond_environment(envs, Q₁, Q₂, sequences))
-    Nm = reshape(array(N, prime(r₁), prime(r₂), r₁, r₂), d₁ * d₂, d₁ * d₂)
+    N = bond_environment(envs, Q₁, Q₂, sequences)
+    Nm = host_matrix(N, (prime(r₁), prime(r₂)), (r₁, r₂))
     τ = LinearAlgebra.tr(Nm)
     iszero(τ) || (Nm = Nm * (conj(τ) / abs(τ)))
     nonhermiticity = LinearAlgebra.norm(Nm - Nm') / (2 * LinearAlgebra.norm(Nm))
@@ -155,7 +156,7 @@ function full_update(
     nΘ = real(scalar(contract([Θ̄, Ñ, Θ])))
 
     # 4. start from the truncated SVD, then sweep
-    A, B, _ = factorize_svd(Θ, [r₁, s₁]; ortho = "none", maxdim, cutoff, tags = tags(b))
+    A, B, _, _ = factorize_svd(Θ, [r₁, s₁]; ortho = "none", maxdim, cutoff, tags = tags(b))
     c = commonind(A, B)
     ĀB̄Ñ = contract([reduced_bra(A, [s₁]), reduced_bra(B, [s₂]), Ñ])
     initial_fidelity = abs2(scalar(ĀB̄Ñ * Θ)) / (real(scalar(contract([ĀB̄Ñ, A, B]))) * nΘ)
@@ -164,8 +165,9 @@ function full_update(
     function solve(other, s_other, r, s)
         ōÑ = reduced_bra(other, [s_other]) * Ñ
         n = dim(r) * dim(c)
-        Km = reshape(array(ōÑ * other, prime(r), prime(c), r, c), n, n)
-        hm = reshape(array(ōÑ * Θ, prime(r), prime(c), s), n, dim(s))
+        rows = (prime(r), prime(c))
+        Km = host_matrix(ōÑ * other, rows, (r, c))
+        hm = host_matrix(ōÑ * Θ, rows, (s,))
         Km = (Km + Km') / 2
         ε = regularization * real(LinearAlgebra.tr(Km)) / n
         # if rounding makes the Cholesky factorisation fail, solve on the eigenvalues above ε
@@ -187,8 +189,7 @@ function full_update(
     end
 
     # 5. balance the bond (its dimension already chosen by the starting SVD), undo the gauge
-    singular_values! = Ref{Tensor}()
-    A, B, _ = factorize_svd(A * B, [r₁, s₁]; ortho = "none", maxdim = dim(c), cutoff = nothing, tags = tags(b), singular_values!)
+    A, B, S, _ = factorize_svd(A * B, [r₁, s₁]; ortho = "none", maxdim = dim(c), cutoff = nothing, tags = tags(b))
     if gauge_fix
         A = apply_to_leg(L₁⁻¹, A, r₁)
         B = apply_to_leg(L₂⁻¹, B, r₂)
@@ -197,7 +198,7 @@ function full_update(
 
     diagnostics = (;
         fidelity = f, initial_fidelity, negativity, nonhermiticity, condition, sweeps,
-        singular_values = singular_values![],
+        singular_values = S,
     )
     return Q₁ * adapt_like(Q₁, A), Q₂ * adapt_like(Q₂, B), diagnostics
 end
@@ -205,21 +206,21 @@ end
 # The gate applied with no environment and the bond split by a truncated SVD, with its singular
 # values. With `exact`, nothing above rounding is truncated, or `nothing` is returned.
 function svd_update(o::Tensor, ψ₁::Tensor, ψ₂::Tensor; maxdim::Integer, cutoff = nothing, exact = false)
+    require_ungraded("Full update", o, ψ₁, ψ₂)
     b = commonind(ψ₁, ψ₂)
     s₁, s₂ = commonind(ψ₁, o), commonind(ψ₂, o)
     Q₁, R₁, r₁ = split_reduced(ψ₁, [s₁, b])
     Q₂, R₂, r₂ = split_reduced(ψ₂, [s₂, b])
     Θ = apply(o, R₁ * R₂)
     if exact
-        σ = LinearAlgebra.svdvals(reshape(Array(array(Θ, r₁, s₁, r₂, s₂)), dim(r₁) * dim(s₁), dim(r₂) * dim(s₂)))
+        σ = LinearAlgebra.svdvals(host_matrix(Θ, (r₁, s₁), (r₂, s₂)))
         kept = count(>(10 * eps(real(scalartype(Θ))) * first(σ)), σ)
         0 < kept <= maxdim || return nothing
         maxdim, cutoff = kept, nothing
     end
-    singular_values! = Ref{Tensor}()
-    A, B, _ = factorize_svd(Θ, [r₁, s₁]; ortho = "none", maxdim, cutoff, tags = tags(b), singular_values!)
+    A, B, S, _ = factorize_svd(Θ, [r₁, s₁]; ortho = "none", maxdim, cutoff, tags = tags(b))
     A, B = keep_bond_index(A, B, b)
-    return Q₁ * A, Q₂ * B, singular_values![]
+    return Q₁ * A, Q₂ * B, S
 end
 
 # Whether a bond's environment can be trusted: its negativity and non-Hermiticity within `health`.

@@ -43,16 +43,12 @@ function simple_update(
         rᵥ₁ = commoninds(Qᵥ₁, Rᵥ₁)
         rᵥ₂ = commoninds(Qᵥ₂, Rᵥ₂)
         oR = apply(o, Rᵥ₁ * Rᵥ₂)
-        singular_values! = Ref{Tensor}()
-        Rᵥ₁, Rᵥ₂, spec = factorize_svd(
+        Rᵥ₁, Rᵥ₂, s_values, err = factorize_svd(
             oR,
             unioninds(rᵥ₁, sᵥ₁);
             ortho = "none",
-            singular_values!,
             apply_kwargs...,
         )
-        err = spec.truncerr
-        s_values = singular_values![]
         Qᵥ₁ = contract([Qᵥ₁; dag.(inv_sqrt_envs_v1)])
         Qᵥ₂ = contract([Qᵥ₂; dag.(inv_sqrt_envs_v2)])
         updated_tensors = [Qᵥ₁ * Rᵥ₁, Qᵥ₂ * Rᵥ₂]

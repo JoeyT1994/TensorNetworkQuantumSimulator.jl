@@ -30,8 +30,9 @@ function renyi_entropy(ρ::AbstractMatrix, α::Real; normalize = true)
 end
 
 function matricize(a::Tensor, row_inds = inds(a; plev = 0))
+    row_inds isa Index && (row_inds = (row_inds,))
     col_inds = prime.(row_inds)
-    return array(a * combiner(row_inds) * combiner(col_inds))
+    return host_matrix(a, row_inds, col_inds)
 end
 
 """

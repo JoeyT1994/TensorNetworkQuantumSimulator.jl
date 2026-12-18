@@ -2,7 +2,7 @@
 function regularized_roots(m::Tensor, regularization)
     D, U = safe_eigen(m; ishermitian = true, cutoff = nothing)
     D = map_diag(x -> x + regularization, D)
-    root(f) = U * map_diag(f, D) * prime(dag(U))
+    root(f) = U * map_diag(f, D) * prime(dag(U, commoninds(U, m)))
     return root(sqrt), root(inv ∘ sqrt)
 end
 
@@ -25,7 +25,7 @@ function symmetric_gauge!(bp_cache::BeliefPropagationCache; regularization = 10 
 
         U, S, V = svd(Ce, edge_ind; kwargs...)
 
-        new_edge_ind = Index[new_index(dim(commoninds(S, U)); tags = tags(first(edge_ind)))]
+        new_edge_ind = [sim(noprime(commonind(S, U)); tags = tags(first(edge_ind)))]
 
         ψvsrc = replaceinds(ψvsrc * U, commoninds(S, U), new_edge_ind)
         ψvdst = replaceinds(ψvdst, edge_ind, edge_ind_sim)

@@ -73,7 +73,9 @@ function fresh_cache(network, emb::PlanarEmbedding{V}, rules::CTMRGRules{V}, env
     bonds = Dict{Tuple{V, V}, Vector{Leg}}()
     for e in edges(graph(network))
         u, v = src(e), dst(e)
-        bonds[(u, v)] = bonds[(v, u)] = shared_legs(network, u, v)
+        legs = shared_legs(network, u, v)
+        require_ungraded("CTMRG", legs...)
+        bonds[(u, v)] = bonds[(v, u)] = legs
     end
     sides = Dict{Tuple{V, V}, Leg}(I => new_index(1; tags = "Link,ctm") for I in rules.interfaces)
     cache = CTMRGCache(
@@ -163,7 +165,7 @@ const PINV_RTOL = 1.0e-3
 # below `rtol` (relative) are dropped.
 function pseudo_inverse(M, l1, l2, rtol)
     U, S, V = svd(M, [l1])
-    cut = rtol * maximum(abs, array(S))
+    cut = rtol * maximum(abs, host_diagonal(S))
     return conj(U * map_diag(s -> abs(s) > cut ? inv(s) : zero(s), S) * V)
 end
 
@@ -321,7 +323,7 @@ function eig_projectors(cache::CTMRGCache, f, ins_of, memo)
     end
     all(k -> issetequal(inds(K[k]), [before(k); ins[k]]), 1:n) || return nothing
     # the ring's eigenproblem is small and runs on the host
-    mats = [Array(reshape(array(K[k], before(k)..., ins[k]...), dim(before(k)), dim(ins[k]))) for k in 1:n]
+    mats = [host_matrix(K[k], before(k), ins[k]) for k in 1:n]
     # The ring is a product of n blocks, so its eigenvalues are only known to about N ε ∏‖K‖
     noise = maximum(size.(mats, 2)) * eps(real(eltype(first(mats)))) * prod(norm, mats)
     bases = ring_bases(mats, min(cache.env_maxdim, minimum(size.(mats, 2))), noise)
