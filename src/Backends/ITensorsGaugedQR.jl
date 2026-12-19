@@ -1,44 +1,83 @@
-# The messages left by earlier gates are often diagonal. Otherwise read the
-# same Hermitian triangle as safe_eigen, including for (b′, b) storage.
+# Diagonal messages need no eigensolve. On the GPU use one reduction,
+# rather than scanning the off-diagonal entries on the host.
+diagonal_message(M::Matrix) = LinearAlgebra.isdiag(M)
+function diagonal_message(M)
+    return mapreduce((x, i) -> i[1] == i[2] || iszero(x), &, M, CartesianIndices(M); init = true)
+end
+
+# Preserve the CPU eigensolve and its eigenvalue ordering.
+function message_eigen(M::Matrix{T}, cutoff) where {T}
+    W = convert(Matrix{promote_type(T, Float64)}, M)
+    values, vectors = LinearAlgebra.eigen(LinearAlgebra.Hermitian(W); sortby = x -> -abs(x))
+    return real(T).(values), convert(Matrix{T}, vectors)
+end
+
+# A PSD message has the same eigenvalues and singular values. Test each
+# candidate eigenvector against the signed matrix, relative to its distance
+# from the cutoff. A large residual can change the rank or the inverse root.
+function message_eigen(M::AbstractMatrix{T}, cutoff) where {T}
+    real(T) === Float32 || return LinearAlgebra.eigen(LinearAlgebra.Hermitian(M))
+    A = similar(M)
+    A .= LinearAlgebra.Hermitian(M)
+    U, s, _ = LinearAlgebra.svd(A)
+    gap = abs.(s .- Float32(cutoff))
+    # Target roughly two thirds of the working precision in the scaled residual.
+    tol = cbrt(eps(Float32))^2
+    if all(gap .> tol .* s)
+        residual = A * U
+        residual .= (residual .- U .* transpose(s)) ./ transpose(gap)
+        LinearAlgebra.norm(residual) < tol && return s, U
+    end
+
+    # Recompute from the original message in double precision on the GPU.
+    W = promote_type(T, Float64).(M)
+    values, vectors = LinearAlgebra.eigen(LinearAlgebra.Hermitian(W))
+    return Float32.(values), T.(vectors)
+end
+
+# Read the same Hermitian triangle as safe_eigen, including for (b′, b) storage.
 function environment_roots(M::AbstractMatrix{T}, cutoff) where {T}
     reversed = M isa LinearAlgebra.Transpose
-    stored = TI.to_cpu(reversed ? parent(M) : M)
-    if LinearAlgebra.isdiag(stored)
+    stored = reversed ? parent(M) : M
+    if diagonal_message(stored)
         λ = real.(diag(stored))
         U = I
     else
-        W = convert(Matrix{promote_type(T, Float64)}, stored)
-        values, vectors = LinearAlgebra.eigen(LinearAlgebra.Hermitian(W); sortby = x -> -abs(x))
-        λ = real(T).(values)
-        U = convert(Matrix{T}, vectors)
-        reversed && LinearAlgebra.conj!(U)
+        λ, U = message_eigen(stored, cutoff)
+        reversed && (U .= conj.(U))
     end
-    # Leave indefinite environments to the generic implementation.
-    all(x -> isfinite(x) && x >= -cutoff, λ) || return nothing
+    lo, hi = extrema(λ)
+    isfinite(lo) && isfinite(hi) && lo >= -cutoff || return nothing
     d = map(x -> x <= cutoff ? zero(T) : T(sqrt(x)), λ)
     root(v) = U === I ? LinearAlgebra.Diagonal(v) : (U * LinearAlgebra.Diagonal(v)) * U'
     return (;
         forward = root(d),
         inverse = root(map(x -> iszero(x) ? x : inv(x), d)),
-        invertible = all(!iszero, d),
+        invertible = lo > cutoff,
     )
 end
 
-# Keep the small eigensolves on the CPU. Upload only the weights we use,
-# and only the diagonal for diagonal messages.
-site_weight(data, W) = data isa Vector ? W : copyto!(similar(data, size(W)), W)
+# The CPU has LAPACK's triangular condition estimator. On CUDA, compute
+# the one-norm condition number using the free QR buffer for the inverse.
+qr_condition(R::Matrix, scratch) = LinearAlgebra.cond(LinearAlgebra.UpperTriangular(R), 1)
+function qr_condition(R::AbstractMatrix{T}, scratch) where {T}
+    any(iszero, diag(R)) && return real(T)(Inf)
+    Rinv = reshape(view(scratch, 1:length(R)), size(R))
+    copyto!(Rinv, I)
+    LinearAlgebra.rdiv!(Rinv, LinearAlgebra.UpperTriangular(R))
+    return LinearAlgebra.opnorm(R, 1) * LinearAlgebra.opnorm(Rinv, 1)
+end
 
 # Absorb a weight on the first leg and move that leg to the end.
-function apply_weight!(dest, src, ref, M; take_adjoint = false)
+function apply_weight!(dest, src, M; take_adjoint = false)
     d = size(M, 1)
     X = transpose(reshape(src, d, :))
     Y = reshape(dest, :, d)
     if M isa LinearAlgebra.Diagonal
         # Both diagonal roots are real, even for complex tensors.
-        Y .= X .* transpose(site_weight(ref, M.diag))
+        Y .= X .* transpose(M.diag)
     else
-        W = site_weight(ref, M)
-        LinearAlgebra.mul!(Y, X, take_adjoint ? W' : W)
+        LinearAlgebra.mul!(Y, X, take_adjoint ? M' : M)
     end
 end
 
@@ -52,7 +91,8 @@ function TI.fused_gauged_qr(ψ::ITensor, right, envs::Vector, cutoff)
     (data isa Vector || NDTensors.iscu(data)) || return nothing
     rest = legs[.!covered]
     issetequal(rest, right) || return nothing
-    all(slot -> eltype(last(slot)) == eltype(data), slots) || return nothing
+    compatible(M) = eltype(M) == eltype(data) && NDTensors.iscu(M) == NDTensors.iscu(data)
+    all(slot -> compatible(last(slot)), slots) || return nothing
 
     weights = [environment_roots(M, cutoff) for (_, M) in slots]
     any(isnothing, weights) && return nothing
@@ -71,7 +111,7 @@ function weighted_qr(data::DenseVector{T}, dims, order, weights, (a, b)) where {
     pack!(x)
     rows::Int = 1
     for w in weights
-        apply_weight!(y, x, data, w.forward)
+        apply_weight!(y, x, w.forward)
         rows *= size(w.forward, 1)
         x, y = y, x
     end
@@ -87,20 +127,17 @@ function weighted_qr(data::DenseVector{T}, dims, order, weights, (a, b)) where {
 
     # Wψ = QR implies W⁻¹Q = ψ/R when no directions were discarded.
     # Skip the solve if the estimated loss exceeds a quarter of the digits.
-    if k == size(R, 2) && all(w -> w.invertible, weights)
-        # Only the small triangular factor needs to visit the CPU for this check.
-        host_R = LinearAlgebra.UpperTriangular(TI.to_cpu(R))
-        if LinearAlgebra.cond(host_R, 1) < eps(real(T))^(-0.25)
-            pack!(Q)
-            return LinearAlgebra.rdiv!(Q, LinearAlgebra.UpperTriangular(R)), R
-        end
+    if k == size(R, 2) && all(w -> w.invertible, weights) &&
+            qr_condition(R, x) < eps(real(T))^(-0.25)
+        pack!(Q)
+        return LinearAlgebra.rdiv!(Q, LinearAlgebra.UpperTriangular(R)), R
     end
 
     # Otherwise form the thin Q and apply the pseudo-inverses explicitly.
     LinearAlgebra.LAPACK.orgqr!(view(A, :, 1:k), τ)
     x, y = view(y, 1:(rows * k)), view(x, 1:(rows * k))
     for w in weights
-        apply_weight!(y, x, data, w.inverse; take_adjoint = true)
+        apply_weight!(y, x, w.inverse; take_adjoint = true)
         x, y = y, x
     end
     LinearAlgebra.transpose!(Q, reshape(x, k, rows))

@@ -67,6 +67,9 @@ optionally change the scalar type to `T`.
 to_cpu(a::Array) = a
 to_cpu(a::AbstractArray) = Array(a)
 
+# A backend that supports double precision on the device can promote there.
+eigen_input(t, T) = to_cpu(t, T)
+
 """
     matrix(t, rows, cols)
 

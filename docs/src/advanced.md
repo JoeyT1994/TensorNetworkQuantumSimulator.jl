@@ -18,12 +18,18 @@ g = named_grid((8, 8))
 
 TNQS keeps tensors on their original device. Some routines explicitly transfer reduced data to the CPU. For example, full update solves the reduced problem on the CPU and returns the updated tensors to the GPU.
 
-For dense CUDA tensors, two-site simple updates keep the site tensors and QR
-buffers on the GPU. The CPU computes the environment square roots and checks
-the conditioning of the small triangular factor R. When the weights are
-invertible and R is well conditioned, a GPU triangular solve avoids forming Q.
-Otherwise the GPU forms Q and applies the pseudo-inverses explicitly.
-Other GPU backends use the generic tensor operations.
+For dense CUDA tensors, two-site simple updates compute the environment
+roots, QR and conditioning check on the GPU. A triangular solve avoids
+forming Q when the weights are invertible and R is well conditioned.
+Only scalar decisions need to return to the CPU during this split.
+
+Diagonal messages need no eigensolve. For dense `ComplexF32` and `Float32`
+messages, a single-precision SVD gives candidate eigenpairs because BP
+messages are positive semidefinite. The update checks their residuals
+against the original message. If a residual is large relative to the
+distance from `sqrt_cutoff`, or a singular value is too close to that
+threshold, the update repeats the decomposition in double precision on
+the GPU. The state keeps its original precision.
 
 To transfer a cache directly, use the same conversion.
 

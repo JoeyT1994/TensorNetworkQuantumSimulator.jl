@@ -78,6 +78,13 @@ TI.scalar(t::ITensor) = ITensors.scalar(t)
 TI.apply(o::ITensor, t::ITensor; kwargs...) = ITensors.apply(o, t; kwargs...)
 
 # Diagonal ops, factorizations
+function TI.eigen_input(t::ITensor, T)
+    if ITensors.storage(t) isa NDTensors.Dense && NDTensors.iscu(ITensors.data(t))
+        return adapt(T, t)
+    end
+    return TI.to_cpu(t, T)
+end
+
 TI.map_diag(f::Function, t::ITensor) = ITensors.map_diag(f, t)
 function TI.factorize_svd(t::ITensor, linds; kwargs...)
     singular_values! = Ref{ITensor}()
