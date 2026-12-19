@@ -15,7 +15,7 @@ Full documentation is available at **https://JoeyT1994.github.io/TensorNetworkQu
 - [Getting Started](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/getting_started/) — complete tutorial from lattice definition to measurement
 - [Graphs](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/graphs/) — lattice constructors and graph utilities
 - [Tensor Networks](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/states/) — `TensorNetwork` and `TensorNetworkState` types
-- [Gate Application](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/gates/) — circuits, simple update, and supported gates
+- [Gate Application](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/gates/) — Hamiltonians, Trotter steps, circuits and supported gates
 - [Circuits from Qiskit](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/qiskit/) — importing OpenQASM 2 and Qiskit.jl circuits
 - [Using from Python](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/python/) — calling the package from Python with juliacall
 - [Expectation Values](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/expectation_values/) — observables, norms, and reduced density matrices
@@ -25,6 +25,7 @@ Full documentation is available at **https://JoeyT1994.github.io/TensorNetworkQu
 - [Advanced Topics](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/advanced/) — GPU support, loop corrections, precision control
 - [IBM's Kicked Ising Experiment](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/kicked_ising/) — reproducing the 127-qubit Eagle experiment on a laptop
 - [API Reference](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/api/) — complete function reference
+- [Tensor Interface](docs/src/tensor_interface.md) — backend conventions for contributors
 
 ## Installation
 
@@ -34,33 +35,27 @@ julia> using Pkg; Pkg.add("TensorNetworkQuantumSimulator")
 
 ## Quick Start
 
+Evolve a 5×5 transverse-field Ising model for 50 time steps, then measure its
+energy and the magnetization at the center of the lattice.
+
 ```julia
 using TensorNetworkQuantumSimulator
 
-# 1. Define a graph (5x5 square lattice)
 g = named_grid((5, 5))
-
-# 2. Create an initial state (all spins up, ComplexF32 precision)
 ψ = tensornetworkstate(ComplexF32, v -> "↑", g, "S=1/2")
+H = Hamiltonian("TFI", g; J = 1.0, hx = 2.5)
 
-# 3. Build a circuit layer (1st-order Trotter step of the transverse-field Ising model)
-J, hx, dt = 1.0, 2.5, 0.01
-layer = []
-append!(layer, ("Rx", [v], 2 * hx * dt) for v in vertices(g))
-ec = edge_color(g, 4)
-for colored_edges in ec
-    append!(layer, ("Rzz", pair, 2 * J * dt) for pair in colored_edges)
-end
+dt = 0.01
+gates = trotter_gates(H, siteinds(ψ), -im * dt)
+ψ, errors = apply_gates(repeat(gates, 50), ψ; apply_kwargs = (; maxdim = 10))
 
-# 4. Apply 50 layers of the circuit
-apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
-circuit = reduce(vcat, [layer for _ in 1:50])
-ψ, errors = apply_gates(circuit, ψ; apply_kwargs)
-
-# 5. Measure an expectation value
-sz_bp = expect(ψ, ("Z", (3, 3)); alg = "bp")
-sz_bmps = expect(ψ, ("Z", (3, 3)); alg = "boundarymps", env_maxdim = 10)
+energy = expect(ψ, H; alg = "bp")
+mz = expect(ψ, ("Z", (3, 3)); alg = "bp")
 ```
+
+The same [Hamiltonian interface](docs/src/gates.md#hamiltonians-and-time-evolution)
+supports XYZ, XXZ, Heisenberg, Bose–Hubbard and custom terms. You can also build
+a circuit gate by gate or import one from Qiskit.
 
 ## Usage Guide
 
@@ -101,6 +96,10 @@ Z = contract(Z_tn; alg = "bp")
 # Product TensorNetworkState (all spins up, bond dimension 1)
 ψ = tensornetworkstate(v -> "↑", g, "S=1/2")
 
+# Bosons with occupations 0 through 5, and a spin-3/2 product state
+ψ_b = tensornetworkstate(v -> "Vacuum", g, "Boson"; nmax = 5)
+ψ_s = tensornetworkstate(v -> "Up", g, "Spin"; S = 3//2)
+
 # Random TensorNetworkState with bond dimension 4 and ComplexF32 elements
 ψ = random_tensornetworkstate(ComplexF32, g, "S=1/2"; bond_dimension = 4)
 
@@ -116,22 +115,18 @@ The optional first argument sets the element type (`Float64` by default). Use `C
 
 ### Building Circuits
 
-A circuit is a `Vector` of gates to be applied sequentially. Each gate is specified as a tuple `(gate_string, vertices, parameter)` or as a raw `ITensor`:
+The quick start’s TFI step can also be written as gate tuples. Each `Rx`
+applies half the field rotation, and each bond gets one `Rzz` gate.
 
 ```julia
-layer = []
-# Single-site rotations
-append!(layer, ("Rx", [v], 2 * hx * dt) for v in vertices(g))
-append!(layer, ("Rz", [v], 2 * hz * dt) for v in vertices(g))
-
-# Two-site gates, grouped by edge coloring for efficiency
-ec = edge_color(g, 4)  # 4 = coordination number of the square lattice
-for colored_edges in ec
-    append!(layer, ("Rzz", pair, 2 * J * dt) for pair in colored_edges)
-end
+J, hx, dt = 1.0, 2.5, 0.01
+field = [("Rx", [v], hx * dt) for v in vertices(g)]
+bonds = [("Rzz", e, 2 * J * dt) for group in edge_color(g) for e in group]
+layer = [field; bonds; field]
 ```
 
-The `edge_color` function identifies groups of non-overlapping edges. Non-overlapping gates within a group are applied in parallel during the simulation. The second argument should be the coordination number (maximum vertex degree) of the graph.
+Each group contains disjoint bonds, so `apply_gates` can reuse the BP environment
+within a group. Use `edge_color(g, k)` to request a specific number of groups.
 
 Circuits exported as OpenQASM 2 (e.g. via Python Qiskit's `qasm2.dumps`) or built with Qiskit.jl can also be imported directly with `circuit_from_qasm` and `circuit_from_qiskit`; see [Circuits from Qiskit](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/qiskit/).
 
@@ -140,6 +135,7 @@ Circuits exported as OpenQASM 2 (e.g. via Python Qiskit's `qasm2.dumps`) or buil
 Apply gates to the TNS using `apply_gates`. The `apply_kwargs` control bond dimension truncation during the SVD:
 
 ```julia
+circuit = repeat(layer, 50)
 apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
 ψ, errors = apply_gates(circuit, ψ; apply_kwargs)
 ```
@@ -262,7 +258,7 @@ Custom gates can be registered for the session with `register_op!` and `register
 
 ## GPU Support
 
-GPU support is enabled for all operations. Load the relevant Julia GPU package (e.g. CUDA.jl or Metal.jl) and transfer the state or cache:
+To run contractions on a GPU, load the relevant Julia package (e.g. CUDA.jl or Metal.jl) and transfer the state or cache.
 
 ```julia
 using TensorNetworkQuantumSimulator
@@ -344,6 +340,19 @@ or
 The package is developed and maintained by Joseph Tindall ([JoeyT1994](https://github.com/JoeyT1994)), an Associate Research Scientist at the Center for Computational Quantum Physics, Flatiron Institute NYC. Manuel S. Rudolph ([MSRudolph](https://github.com/MSRudolph)) contributed to early versions in 2025 during a research stay at the Center for Computational Quantum Physics. We thank all the [contributors](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/graphs/contributors).
 
 The package was strongly influenced by [ITensorNetworks](https://github.com/ITensor/ITensorNetworks.jl), a general tensor network package developed by Matt Fishman ([mtfishman](https://github.com/mtfishman)), Joseph Tindall ([JoeyT1994](https://github.com/JoeyT1994)) and others. The next generation of ITensorNetworks is currently being developed [here](https://github.com/ITensor/ITensorNetworksNext.jl). A quantum simulation package such as this will hopefully then be able to utilize many of its general features for working with tensor networks.
+
+## Upgrading from v0.6 to v0.7
+
+Existing gate tuples, site aliases and `register_op!(...; sitedim = ...)` still work.
+The spin tags remain `S=1/2` and `S=1`. If you override a spin site’s dimension
+with a different value, the index now uses dimension-based lookup without a spin tag.
+
+Edge coloring can change the order of bond updates. To reproduce a particular
+order, pass the same `edge_groups` to `trotter_gates` and `truncate`.
+
+For backend authors, `TensorInterface.factorize_svd` now returns
+`(L, R, S, error)`. See the [tensor interface guide](docs/src/tensor_interface.md)
+for the new conventions.
 
 ## Breaking changes in v0.6
 

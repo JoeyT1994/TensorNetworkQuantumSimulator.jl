@@ -18,6 +18,13 @@ for f in [
     end
 end
 
+function map_tensors!(f::Function, form::AbstractForm, vs = vertices(form))
+    for layer in stored_layers(form)
+        map_tensors!(f, layer, vs)
+    end
+    return form
+end
+
 function virtualinds(form::AbstractForm, edge::NamedEdge)
     return Index[virtualinds(ket(form), edge); virtualinds(operator(form), edge); bra_virtualinds(form, edge)]
 end

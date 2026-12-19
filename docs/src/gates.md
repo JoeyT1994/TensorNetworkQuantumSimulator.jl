@@ -2,19 +2,21 @@
 
 ## Building Circuits
 
-A circuit is a `Vector` of gates to be applied sequentially. Each gate is specified as a tuple `(gate_string, vertices, parameter)` or `(gate_string, vertices)` if no parameter is associated with that gate. For gates that take more than one parameter (e.g. `"xx_plus_yy"`), pass a tuple: `(gate_string, vertices, (θ, β))`.
+A circuit is a vector of gate tensors or tuples. Use `(name, vertices)` for a
+fixed gate and `(name, vertices, parameter)` for a rotation. For a gate with
+several parameters, pass a tuple, e.g. `("xx_plus_yy", edge, (θ, β))`.
+
+Here is one transverse-field Ising step written out by hand. Each `Rx` applies
+half the field rotation. Each `Rzz` applies one full bond rotation.
 
 ```julia
-layer = []
-# Single-site rotations
-append!(layer, ("Rx", [v], 2 * hx * dt) for v in vertices(g))
-append!(layer, ("Rz", [v], 2 * hz * dt) for v in vertices(g))
+using TensorNetworkQuantumSimulator
 
-# Two-site gates, grouped by edge coloring for maximum BP update efficiency when using `apply_gates`
-ec = edge_color(g, 4)  # 4 = coordination number of the square lattice
-for colored_edges in ec
-    append!(layer, ("Rzz", pair, 2 * J * dt) for pair in colored_edges)
-end
+g = named_grid((5, 5))
+J, hx, dt = -1, 0.5, 0.02
+field = [("Rx", [v], hx * dt) for v in vertices(g)]
+bonds = [("Rzz", e, 2 * J * dt) for group in edge_color(g) for e in group]
+circuit = [field; bonds; field]
 ```
 
 ### Circuits from qiskit (OpenQASM)
@@ -23,12 +25,65 @@ Circuits written in qiskit or exported as OpenQASM 2 convert to a `Circuit` cont
 
 ### Edge Coloring
 
-The `edge_color` function partitions edges into groups of non-overlapping edges. Non-overlapping gates within a group are applied without requiring intermediate BP cache updates, which is significantly more efficient. An edge coloring into `k` groups is always possible on a bipartite graph of degree `k` so in that case the second argument should be the coordination number (maximum vertex degree) of the graph:
+Use [`edge_color(g)`](@ref edge_color) to group gates on disjoint bonds.
+Pass a second argument to request a particular number of groups. See
+[Edge Coloring](graphs.md#Edge-Coloring) for how the groups are chosen.
+
+## Hamiltonians and time evolution
+
+Build the same step directly from a Hamiltonian, then reuse it to measure the energy.
 
 ```julia
-ec = edge_color(g, 4)   # square lattice (degree 4)
-ec = edge_color(g, 3)   # hexagonal / heavy-hex lattice (degree 3)
-ec = edge_color(g, 6)   # 3D cubic lattice (degree 6)
+using TensorNetworkQuantumSimulator
+
+g = named_grid((5, 5))
+ψ = zerostate(g)
+H = Hamiltonian("TFI", g; J = -1, hx = 0.5)
+gates = trotter_gates(H, siteinds(ψ), -0.02im)
+ψ, errors = apply_gates(gates, ψ; apply_kwargs = (; maxdim = 16))
+E = expect(ψ, H; alg = "bp")
+```
+
+Here each bond contributes `-ZᵢZⱼ` and each site contributes `0.5 Xᵢ`. The default
+second-order step applies half the field, each ZZ gate once, then the other half
+of the field. The ZZ terms commute even when they share a site.
+
+`trotter_gates` automatically colors just the bonds in the Hamiltonian.
+To reuse a coloring, set `groups = edge_color(g)` once and pass
+`edge_groups = groups` to `trotter_gates` or [`truncate`](@ref TensorNetworkQuantumSimulator.truncate).
+For noncommuting bonds the group order affects the Trotter approximation.
+
+```julia
+H = Hamiltonian("XYZ", g; Jx = 1, Jy = 0.8, Jz = 1.2)
+H += ("Sz", (3, 3), 0.1)  # local field at the centre
+```
+
+XYZ, XXZ and Heisenberg use spin operators. For spin 1/2, `Sx = X/2`, so
+`SxᵢSxⱼ = XᵢXⱼ/4`. Couplings and fields can also vary across the graph,
+as in `Hamiltonian("TFI", g; J = e -> randn(), hx = v -> 0.1 * first(v))`.
+
+For a custom model, start from `Hamiltonian(g)` and add terms using the
+[observable notation](expectation_values.md). For example, this gives the
+same hopping term as `Hamiltonian("BoseHubbard", g; J = 1)`.
+
+```julia
+s = siteinds("Boson", g; nmax = 4)
+H = Hamiltonian(g)
+for e in edges(g)
+    push!(H, (["Adag", "A"], e, -1))
+    push!(H, (["A", "Adag"], e, -1))
+end
+gates = trotter_gates(H, s, -0.02)  # imaginary time
+```
+
+Both hopping terms on each bond are added before exponentiation. You can reuse
+the gates in [`apply_gates`](@ref) and [`apply_gates_full_update`](@ref) while
+the physical indices stay the same. Gate generation supports on-site and
+nearest-neighbour terms with one physical index per vertex.
+
+```@docs
+Hamiltonian
+trotter_gates
 ```
 
 ## Applying Gates
@@ -42,7 +97,7 @@ apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
 ψ, errors = apply_gates(circuit, ψ; apply_kwargs)
 
 # Apply to a BeliefPropagationCache (reuses existing messages)
-ψ_bpc = BeliefPropagationCache(ψ)
+ψ_bpc = update(BeliefPropagationCache(ψ))
 ψ_bpc, errors = apply_gates(circuit, ψ_bpc; apply_kwargs)
 ```
 

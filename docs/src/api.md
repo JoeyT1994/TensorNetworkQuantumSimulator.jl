@@ -23,6 +23,8 @@ ising_partitionfunction
 
 ## Gate Application
 
+Use [`Hamiltonian`](@ref) and [`trotter_gates`](@ref) to build gates for time evolution.
+
 ```@docs
 apply_gates
 apply_gates_full_update
@@ -111,12 +113,14 @@ TensorNetworkQuantumSimulator.TensorInterface.Algorithm
 
 ## Operators and States
 
-The package's own operator and state library, for S=1/2 and S=1 sites. Parameterised operators
-follow qiskit's conventions (e.g. `op("Rzz", s1, s2; θ)` is `exp(-iθ/2 Z⊗Z)`); multi-site matrices
-take the first site as the most significant. Add your own with `register_op!`.
+Each site type supplies its own operators and states. Qubit gates follow Qiskit's conventions.
+For example, `op("Rzz", s1, s2; θ)` is `exp(-iθ/2 Z⊗Z)`. The first site is the most significant
+in a multi-site matrix.
+
+See [`siteinds`](@ref), [`register_site!`](@ref), [`register_state!`](@ref) and
+[`register_op!`](@ref) for defining the local basis and its operators.
 
 ```@docs
-register_op!
 op
 state
 ```
@@ -124,4 +128,5 @@ state
 ## Index
 
 ```@index
+Modules = [TensorNetworkQuantumSimulator]
 ```

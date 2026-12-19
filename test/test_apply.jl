@@ -1,7 +1,7 @@
 @eval module $(gensym())
 using Random
 using TensorNetworkQuantumSimulator
-using TensorNetworkQuantumSimulator: GATES, OPERATORS, state, toitensor
+using TensorNetworkQuantumSimulator: GATES, has_operator, state, toitensor
 using TensorNetworkQuantumSimulator.TensorInterface: apply, array
 using Test: @testset, @test, @test_throws
 
@@ -14,13 +14,34 @@ using Test: @testset, @test, @test_throws
     @test array(ψ, s1, s2) ≈ array(state("1", s1) * state("1", s2), s1, s2)
     # parameters are forwarded unchanged
     for (name, spec) in GATES
-        nsites = haskey(OPERATORS[(1, 2)], spec.opname) ? 1 : 2
+        nsites = has_operator("Qubit", spec.opname, 1) ? 1 : 2
         params = (0.37, -0.81, 0.59, 0.23)[1:length(spec.paramkeys)]
         gate = isempty(params) ? (name, collect(1:nsites)) : (name, collect(1:nsites), length(params) == 1 ? only(params) : params)
         @test first(toitensor(gate, g, s)) ≈ op(spec.opname, [s1, s2][1:nsites]...; NamedTuple{spec.paramkeys}(params)...)
     end
 end
 
+@testset "Hamiltonian time step" begin
+    g = named_path_graph(2)
+    s = siteinds("Boson", g; nmax = 1)
+    e = only(edges(g))
+    H = Hamiltonian(g)
+    H += ("N", 1, 2)
+    H += (["Adag", "A"], e, -1)
+    H += (["Adag", "A"], reverse(e), -1)
+
+    ψ = tensornetworkstate(v -> v == 1 ? "1" : "0", g, s)
+    ϕ = tensornetworkstate(v -> v == 1 ? "0" : "1", g, s)
+    @test expect(ψ, H; alg = "exact") ≈ 2
+    # In the one-particle sector hopping is -X, bracketed by two half steps of 2N₁.
+    for z in (-0.2im, -0.2)
+        gates = trotter_gates(H, s, z; order = 2)
+        @test length(gates) == 3
+        ψz, _ = apply_gates(gates, ψ; apply_kwargs = (; normalize_tensors = false))
+        @test inner(ψ, ψz; alg = "exact") ≈ exp(2z) * cosh(z)
+        @test inner(ϕ, ψz; alg = "exact") ≈ -exp(z) * sinh(z)
+    end
+end
 
 @testset "Test Apply Circuit" begin
 

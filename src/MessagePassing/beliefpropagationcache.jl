@@ -4,10 +4,10 @@ using NamedGraphs: post_order_dfs_edges, forest_cover_edge_sequence, boundary_ed
 using LinearAlgebra: normalize
 
 #TODO: Make this show() nicely.
-struct BeliefPropagationCache{V, N <: AbstractTensorNetwork{V}, M <: Union{Tensor, Vector{Tensor}}} <:
+struct BeliefPropagationCache{V, N <: AbstractTensorNetwork{V}, M <: MessageDict} <:
     AbstractBeliefPropagationCache{V}
     network::N
-    messages::Dictionary{NamedEdge, M}
+    messages::M
     contraction_sequences::Dictionary{Pair, Vector}
     edge_sequence::Vector
 end
@@ -131,11 +131,8 @@ function loop_correlation(bpc::BeliefPropagationCache, loop::Vector{<:NamedEdge}
     seq = contraction_sequence(tensors; alg = "omeinsum", optimizer = GreedyMethod())
     t = contract(tensors; sequence = seq)
 
-    row_combiner, col_combiner = combiner(e_virtualinds), combiner(e_virtualinds_sim)
-    t = t * row_combiner * col_combiner
-    t = adapt(Vector{ComplexF64})(t)
-    t = array(t)
-    λs = reverse(sort(LinearAlgebra.eigvals(t); by = abs))
+    transfer = to_cpu(matrix(t, e_virtualinds, e_virtualinds_sim))
+    λs = reverse(sort(LinearAlgebra.eigvals(ComplexF64.(transfer)); by = abs))
     err = 1 - abs(λs[1]) / sum(abs.(λs))
     return err
 end

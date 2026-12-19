@@ -97,10 +97,12 @@ The returned state lives on a periodic square lattice (qubits on vertices, not e
 
 ## More Complex Site Index Structures
 
-Each vertex in a `TensorNetworkState` stores a `Vector{Index}` of site indices, not just a single one. The standard constructors create one site index per vertex, but you can pass custom site index dictionaries to have multiple physical indices per vertex. This is useful for representing:
+Each vertex in a `TensorNetworkState` stores a vector of site indices.
+The standard constructors create one index per vertex. Several indices can
+share a vertex in these cases.
 
-- **Operators in the Heisenberg picture and density matrices**: Each site has a ket and a bra index.
-- **Mixed systems**: Vertices consisting of multiple spins or bosons grouped together.
+- A density matrix or a Heisenberg operator has a ket and a bra index at each site.
+- A single tensor can group several spins or bosonic modes.
 
 ### Custom Multi-Index States
 
@@ -112,29 +114,102 @@ s = siteinds("S=1/2", g; inds_per_site = 2)
 ψ = random_tensornetworkstate(ComplexF64, g, s; bond_dimension = 4)
 
 # Access the site indices at a vertex
-siteinds(ψ, (1, 1))  # returns a 2-element Vector{Index}
+siteinds(ψ, (1, 1))  # two indices
 ```
 
-For heterogeneous site indices across vertices, build a `Dictionary` mapping each vertex to its `Vector{Index}` and pass it directly:
+### Mixing site types
+
+A dictionary can assign a different local basis to each vertex. This chain
+alternates spin-1/2 sites with bosons of maximum occupation 3.
+
+```jldoctest
+julia> using TensorNetworkQuantumSimulator
+
+julia> g = named_path_graph(4);
+
+julia> s = siteinds("S=1/2", g);
+
+julia> bosons = siteinds("Boson", g; nmax = 3);
+
+julia> for v in (2, 4)
+           s[v] = bosons[v]
+       end
+
+julia> ψ = tensornetworkstate(v -> isodd(v) ? "Up" : "2", g, s);
+
+julia> expect(ψ, ("N", 2); alg = "exact") ≈ 2
+true
+```
+
+### Supported site types
+
+Use [`siteinds`](@ref) to choose the local basis. The same operator or state name
+can have different meanings on sites with the same dimension. For example,
+`"0"` selects the middle basis vector for spin 1 and the vacuum for a boson.
+
+| Site type | Aliases or parameters | Local dimension |
+|-----------|-----------------------|-----------------|
+| `"S=1/2"` | `"Qubit"`, `"SpinHalf"`, `"Spin1/2"` | 2 |
+| `"S=1"` | `"Qutrit"`, `"Spin1"` | 3 |
+| `"Spin"` | `S`, a nonnegative integer or half-integer | `2S + 1` |
+| `"Boson"` | `nmax`, the maximum occupation number | `nmax + 1` |
+
+For `"Boson"`, the occupation labels run from `"0"` (also `"Vacuum"`) to
+`string(nmax)`. Use `"A"` and `"Adag"` for annihilation and creation, `"N"` for
+occupation and `"N²"` (also `"N2"`) for its square. Applying `"Adag"` to a state
+with `nmax` bosons gives the zero vector.
 
 ```julia
-s = Dictionary(
-    collect(vertices(g)),
-    [Index[Index(2, "S=1/2,ket"), Index(2, "S=1/2,bra")] for _ in vertices(g)]
-)
-ψ = random_tensornetworkstate(ComplexF64, g, s; bond_dimension = 4)
+using TensorNetworkQuantumSimulator
+
+g = named_path_graph(4)
+s = siteinds("Boson", g; nmax = 3)
+ψ = zerostate(g, s)
+ψ, _ = apply_gates([op("Adag", only(s[2]))], ψ)
+expect(ψ, ("N", 2); alg = "bp")  # 1
 ```
 
-### Supported Site Types
+For `"Spin"`, the basis runs from `S` down to `-S`. Use `"Up"`, `"Dn"` or
+a magnetic quantum number such as `"-1/2"`. The operators include `"S+"`,
+`"S-"`, `"Sx"`, `"Sy"`, `"Sz"` and `"S²"`.
 
-The built-in `siteinds(sitetype, g)` function supports:
+```julia
+ψ = tensornetworkstate(v -> "-1/2", g, "Spin"; S = 3//2)
+expect(ψ, ("Sz", 2); alg = "exact")  # -0.5
+```
 
-| Site type | Aliases | Local dimension |
-|-----------|---------|----------------|
-| `"S=1/2"` | `"qubit"`, `"SpinHalf"` | 2 |
-| `"S=1"` | `"qutrit"`, `"Spin1"` | 3 |
+```@docs
+siteinds
+```
 
-However, by simply defining your own indices and your own gate types, you can build whatever tensor network you wish.
+### Defining a site type
+
+Use the same registration functions as the built-in sites. A fixed site can
+use vectors and matrices directly.
+
+```julia
+register_site!("Atom"; dimension = 2)
+register_state!("ground", [1, 0]; sitetype = "Atom")
+register_state!("excited", [0, 1]; sitetype = "Atom")
+register_op!("N", [0 0; 0 1]; sitetype = "Atom")
+
+ψ = tensornetworkstate(v -> v == 2 ? "excited" : "ground", g, "Atom")
+expect(ψ, ("N", 2); alg = "exact")  # 1
+```
+
+You can register a site type once and choose its dimension when you create the
+sites. For a bosonic site, pass `dimension = (; nmax) -> nmax + 1` to
+[`register_site!`](@ref), then set the maximum occupation number `nmax` in
+[`siteinds`](@ref). For example, `nmax = 4` gives five occupations (0 through 4).
+When you call `state` or `op`, TNQS reads the local dimension `d` from the site
+index and passes it to the function you registered with [`register_state!`](@ref)
+or [`register_op!`](@ref).
+
+```@docs
+register_site!
+register_state!
+register_op!
+```
 
 ## Shared Interface
 

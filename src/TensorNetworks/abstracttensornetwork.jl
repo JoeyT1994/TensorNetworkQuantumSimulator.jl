@@ -58,8 +58,8 @@ function datatype(tn::AbstractTensorNetwork)
     return mapreduce(v -> datatype(tn[v]), promote_type, vertices(tn))
 end
 
-function map_tensors!(f::Function, tn::AbstractTensorNetwork)
-    for v in vertices(tn)
+function map_tensors!(f::Function, tn::AbstractTensorNetwork, vs = vertices(tn))
+    for v in vs
         setindex_preserve!(tn, f(tn[v]), v)
     end
     return tn
@@ -138,16 +138,7 @@ function add(tn1::AbstractTensorNetwork, tn2::AbstractTensorNetwork)
 
     es = collect(edges(tn1))
     tn12 = copy(tn1)
-    new_edge_indices = Dict(
-        zip(
-            es,
-            [
-                new_index(
-                        dim(only(virtualinds(tn1, e))) + dim(only(virtualinds(tn2, e))),
-                    ) for e in es
-            ],
-        ),
-    )
+    new_edge_indices = Dict(e => directsum(virtualind(tn1, e), virtualind(tn2, e)) for e in es)
 
     #Create vertices of tn12 as direct sum of tn1[v] and tn2[v]. Work out the matching indices by matching edges. Make index tags those of tn1[v]
     for v in vertices(tn1)

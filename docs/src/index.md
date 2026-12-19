@@ -11,7 +11,8 @@ A Julia package for simulating quantum circuits, quantum dynamics and equilibriu
 ## Features
 
 - **Tensor Networks of Arbitrary Geometry**: 2D and 3D lattices (square, hexagonal, heavy-hex, Lieb, triangular, kagome, Penrose tilings, cubic), trees, and custom graphs via [NamedGraphs.jl](https://github.com/ITensor/NamedGraphs.jl).
-- **Custom Site Types**: Multiple spin and bosonic modes per tensor, with complete flexibility over where physical degrees of freedom live in the network.
+- **Local bases** include qubits, arbitrary spins, bosons and [custom site types](states.md#Defining-a-site-type). Different bases can coexist on the same graph.
+- **Hamiltonians** for TFI, XYZ, XXZ, Heisenberg and Bose–Hubbard models can be [built on a graph](gates.md#Hamiltonians-and-time-evolution), extended with custom terms and used for both evolution and energy measurements.
 - **Gate Application & Circuit Import**: Apply large circuits with full control over SVD truncation via the simple update algorithm with BP-computed environments, or full update with CTMRG environments on planar graphs. Import circuits directly from OpenQASM 2 (`circuit_from_qasm`) or [Qiskit.jl](https://github.com/Qiskit/Qiskit.jl) (`circuit_from_qiskit`). Both real-time and imaginary-time evolution are supported.
 - **Expectation Values & Partition Functions**: Belief propagation, boundary MPS, corner transfer matrix (CTMRG), loop series expansion, and exact contraction backends for observables, norms, overlaps, and classical partition functions.
 - **Entanglement Entropy**: Von Neumann and Rényi entropies from BP messages (per bond) or from reduced density matrices (per subsystem).

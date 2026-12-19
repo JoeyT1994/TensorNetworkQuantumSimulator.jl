@@ -24,7 +24,7 @@ around it. Call `update` on it before computing free energies or expectation val
 # Returns
 - A `CTMRGCache`, whose update rules are fixed and certified exact at lossless `env_maxdim` (see `ctmrg_rules`).
 """
-struct CTMRGCache{V, N} <: AbstractBeliefPropagationCache{V}
+struct CTMRGCache{V, N <: AbstractTensorNetwork{V}} <: AbstractBeliefPropagationCache{V}
     network::N
     embedding::PlanarEmbedding{V}
     rules::CTMRGRules{V}
@@ -161,7 +161,7 @@ const PINV_RTOL = 1.0e-3
 # below `rtol` (relative) are dropped.
 function pseudo_inverse(M, l1, l2, rtol)
     U, S, V = svd(M, [l1])
-    cut = rtol * maximum(abs, array(S))
+    cut = rtol * maximum(abs, diagonal(S))
     return conj(U * map_diag(s -> abs(s) > cut ? inv(s) : zero(s), S) * V)
 end
 
@@ -318,8 +318,8 @@ function eig_projectors(cache::CTMRGCache, f, ins_of, memo)
         return evaluate_recipe(cache, [Qr; (:enlarged, (w[k], f)); Ql]; memo)
     end
     all(k -> issetequal(inds(K[k]), [before(k); ins[k]]), 1:n) || return nothing
-    # the ring's eigenproblem is small and runs on the host
-    mats = [Array(reshape(array(K[k], before(k)..., ins[k]...), dim(before(k)), dim(ins[k]))) for k in 1:n]
+    # the ring's eigenproblem is small and runs on the CPU
+    mats = [to_cpu(matrix(K[k], before(k), ins[k])) for k in 1:n]
     # The ring is a product of n blocks, so its eigenvalues are only known to about N ε ∏‖K‖
     noise = maximum(size.(mats, 2)) * eps(real(eltype(first(mats)))) * prod(norm, mats)
     bases = ring_bases(mats, min(cache.env_maxdim, minimum(size.(mats, 2))), noise)

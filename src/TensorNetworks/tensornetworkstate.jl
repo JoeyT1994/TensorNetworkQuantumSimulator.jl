@@ -4,13 +4,14 @@
 A tensor network state defined on a graph with vertices of type `V`. Wraps a `TensorNetwork` together with a dictionary of site indices (physical degrees of freedom) at each vertex.
 
 # Fields
-- `tensornetwork::TensorNetwork{V}`: The underlying tensor network.
-- `siteinds::Dictionary{V, Vector{Index}}`: A dictionary mapping each vertex to its physical (site) indices.
+- `tensornetwork` holds the tensors and the graph.
+- `siteinds` maps each vertex to a vector of physical indices.
 """
-struct TensorNetworkState{V} <: AbstractTensorNetwork{V}
+struct TensorNetworkState{V, S <: AbstractVector{<:Index}} <: AbstractTensorNetwork{V}
     tensornetwork::TensorNetwork{V}
-    siteinds::Dictionary{V, Vector{Index}}
+    siteinds::Dictionary{V, S}
 end
+TensorNetworkState{V}(tn::TensorNetwork{V}, s::Dictionary{V}) where {V} = TensorNetworkState(tn, s)
 
 tensornetwork(tns::TensorNetworkState) = tns.tensornetwork
 siteinds(tns::TensorNetworkState) = tns.siteinds
@@ -88,7 +89,7 @@ function random_tensornetworkstate(eltype, g::AbstractGraph, siteinds::Dictionar
 end
 
 """
-    random_tensornetworkstate(eltype, g::AbstractGraph, sitetype::String, d::Integer = site_dimension(sitetype); bond_dimension::Integer = 1)
+    random_tensornetworkstate(eltype, g::AbstractGraph, sitetype::String, d::Union{Nothing, Integer} = nothing; bond_dimension::Integer = 1, kwargs...)
 
 Generate a random `TensorNetworkState` on graph `g` with local state indices generated from the `sitetype` string (e.g. `"S=1/2"`, `"S=1"`) and the local dimension `d`.
 
@@ -96,7 +97,7 @@ Generate a random `TensorNetworkState` on graph `g` with local state indices gen
 - `eltype`: The number type of the tensor elements (e.g. `Float64`, `ComplexF32`). Default is `Float64`.
 - `g::AbstractGraph`: The underlying graph of the tensor network.
 - `sitetype::String`: A string representing the type of local site (e.g. `"S=1/2"`, `"S=1"`).
-- `d::Integer`: The local dimension of the site (default is determined by `sitetype`).
+- `d`: Optional local dimension. Site parameters such as `nmax` may be passed as keywords instead.
 
 # Keyword Arguments
 - `bond_dimension::Integer`: The bond dimension of the virtual indices connecting neighboring tensors (default is `1`).
@@ -104,8 +105,8 @@ Generate a random `TensorNetworkState` on graph `g` with local state indices gen
 # Returns
 - A `TensorNetworkState` representing the random tensor network state.
 """
-function random_tensornetworkstate(eltype, g::AbstractGraph, sitetype::String, d::Integer = site_dimension(sitetype); bond_dimension::Integer = 1)
-    return random_tensornetworkstate(eltype, g, siteinds(sitetype, g, d); bond_dimension)
+function random_tensornetworkstate(eltype, g::AbstractGraph, sitetype::String, d::Union{Nothing, Integer} = nothing; bond_dimension::Integer = 1, kwargs...)
+    return random_tensornetworkstate(eltype, g, siteinds(sitetype, g, d; kwargs...); bond_dimension)
 end
 
 """
@@ -147,7 +148,7 @@ function tensornetworkstate(eltype, f::Function, g::AbstractGraph, siteinds::Dic
 end
 
 """
-    tensornetworkstate(eltype, f::Function, g::AbstractGraph, sitetype::String, d::Integer = site_dimension(sitetype))
+    tensornetworkstate(eltype, f::Function, g::AbstractGraph, sitetype::String, d::Union{Nothing, Integer} = nothing; kwargs...)
 
 Construct a `TensorNetworkState` on graph `g` where the function `f` maps vertices to local states.
 The local states can be given as strings (e.g. `"↑"`, `"↓"`, `"0"`, `"1"`) or as vectors of numbers (e.g. `[1,0]`, `[0,1]`).
@@ -157,24 +158,34 @@ The local states can be given as strings (e.g. `"↑"`, `"↓"`, `"0"`, `"1"`) o
 - `f::Function`: A function mapping vertices of the graph to local states.
 - `g::AbstractGraph`: The underlying graph of the tensor network.
 - `sitetype::String`: A string representing the type of local site (e.g. `"S=1/2"`, `"S=1"`).
-- `d::Integer`: The local dimension of the site (default is determined by `sitetype`).
+- `d`: Optional local dimension. Site parameters such as `nmax` may be passed as keywords instead.
 
 # Returns
 - A `TensorNetworkState` representing the constructed tensor network state.
 """
-function tensornetworkstate(eltype, f::Function, g::AbstractGraph, sitetype::String, d::Integer = site_dimension(sitetype))
-    return tensornetworkstate(eltype, f, g, siteinds(sitetype, g, d))
+function tensornetworkstate(eltype, f::Function, g::AbstractGraph, sitetype::String, d::Union{Nothing, Integer} = nothing; kwargs...)
+    return tensornetworkstate(eltype, f, g, siteinds(sitetype, g, d; kwargs...))
 end
 
 function random_tensornetworkstate(g::AbstractGraph, args...; kwargs...)
     return random_tensornetworkstate(Float64, g, args...; kwargs...)
 end
 
-function tensornetworkstate(f::Function, args...)
-    return tensornetworkstate(Float64, f, args...)
+function tensornetworkstate(f::Function, args...; kwargs...)
+    return tensornetworkstate(Float64, f, args...; kwargs...)
 end
 
 function NamedGraphs.vertices(t::Tensor, tns::TensorNetworkState)
     t_inds = inds(t)
     return filter(v -> !isempty(intersect(t_inds, siteinds(tns, v))), collect(vertices(tns)))
+end
+
+# Look up all gates in one pass over the sites. Return each vertex once, in network order.
+function NamedGraphs.vertices(gates::AbstractVector{<:Tensor}, tns::TensorNetworkState)
+    vs = collect(vertices(tns))
+    position = Dict(i => k for (k, v) in enumerate(vs) for i in siteinds(tns, v))
+    return map(gates) do gate
+        ks = [position[i] for i in inds(gate) if haskey(position, i)]
+        vs[unique!(sort!(ks))]
+    end
 end

@@ -3,6 +3,8 @@ using Test
 
 @testset "TensorNetworkQuantumSimulator.jl" begin
     include("test_constructors.jl")
+    include("test_tensor_interface.jl")
+    include("test_sites.jl")
     include("test_forms.jl")
     include("test_expect.jl")
     include("test_boundarymps.jl")

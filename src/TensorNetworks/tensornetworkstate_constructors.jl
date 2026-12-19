@@ -1,10 +1,10 @@
 """
-    zerostate(g::NamedGraph)
+    zerostate(g::NamedGraph[, s])
 
-Tensor network for vacuum state on given graph, i.e all spins up
+Product of the first local basis vector at each vertex (spin up or bosonic vacuum).
 """
 function zerostate(eltype, g::NamedGraph, s::Dictionary = siteinds("S=1/2", g))
-    return tensornetworkstate(eltype, v -> "↑", g, s)
+    return tensornetworkstate(eltype, v -> basis_vector(dim(only(s[v])), 1), g, s)
 end
 
 zerostate(g::NamedGraph, s::Dictionary = siteinds("S=1/2", g)) = zerostate(Float64, g, s)

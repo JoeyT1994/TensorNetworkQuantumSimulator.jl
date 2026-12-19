@@ -6,7 +6,7 @@ using Dictionaries: Dictionary, set!
 using Graphs: has_edge, center, steiner_tree, is_tree, vertices, nv, ne
 
 using SimpleGraphConverter
-using SimpleGraphAlgorithms: edge_color
+import SimpleGraphAlgorithms
 
 using NamedGraphs
 using NamedGraphs:
@@ -41,11 +41,11 @@ using NamedGraphs: named_grid, named_hexagonal_lattice_graph, named_triangular_l
 # `import` for the names this package extends with its own methods.
 using .TensorInterface: Algorithm, @Algorithm_str
 using .TensorInterface: inds, commonind, commoninds, unioninds, noncommonind, noncommoninds,
-    hascommoninds, dim, plev, tags, isgraded,
+    hascommoninds, dim, plev, tags, isgraded, same_space,
     dag, prime, noprime, sim, replaceind, replaceinds,
     new_index, from_array, random_tensor, onehot, delta, dense, combiner, combinedind, directsum,
     scalar, apply, map_diag, factorize_svd, truncated_svd, truncation_strategy,
-    array, fused_norm_message, fused_norm_scalar, with_kernel_workspace
+    to_cpu, matrix, diagonal, fused_norm_message, fused_norm_scalar, with_kernel_workspace
 import .TensorInterface: contract, truncate, inner, uniqueinds, datatype, scalartype
 
 using Adapt: adapt

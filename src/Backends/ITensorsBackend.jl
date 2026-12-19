@@ -1,10 +1,9 @@
-# The TensorInterface seam on ITensors (dense storage only). Most verbs forward to their
-# ITensors namesake.
+# ITensors implementation of TensorInterface for dense simulations.
 module ITensorsBackend
 
 using ITensors: ITensors, ITensor, Index
 using ITensors.NDTensors: NDTensors
-using LinearAlgebra: LinearAlgebra, I, diag
+using LinearAlgebra: LinearAlgebra, I, diag, diagind
 using Random: Random
 using Adapt: adapt
 
@@ -29,9 +28,10 @@ TI.dim(x::TensorOrIndex) = ITensors.dim(x)
 TI.plev(i::Index) = ITensors.plev(i)
 TI.tags(x::Union{ITensor, Index}) = ITensors.tags(x)
 TI.isgraded(x::Union{ITensor, Index}) = ITensors.hasqns(x)
+TI.same_space(i::Index, j::Index) = ITensors.space(i) == ITensors.space(j) && ITensors.dir(i) == ITensors.dir(j)
 
 TI.dag(x::TensorOrIndex) = ITensors.dag(x)
-TI.dag(t::ITensor, cod) = ITensors.dag(t)          # dense: the map adjoint is the bra (rule 5)
+TI.dag(t::ITensor, cod) = ITensors.dag(t)  # The map adjoint and bra coincide for dense tensors.
 TI.prime(x::TensorOrIndex, args...; kwargs...) = ITensors.prime(x, args...; kwargs...)
 TI.noprime(x::TensorOrIndex, args...; kwargs...) = ITensors.noprime(x, args...; kwargs...)
 TI.sim(i::Index; kwargs...) = ITensors.sim(i; kwargs...)
@@ -60,6 +60,10 @@ TI.dense(t::ITensor) = ITensors.denseblocks(t)
 # collections may nest (a vector of index tuples); ITensors flattens them
 TI.combiner(is::Union{Index, AbstractVector, Tuple}...; kwargs...) = ITensors.combiner(is...; kwargs...)
 TI.combinedind(C::ITensor) = ITensors.combinedind(C)
+function TI.directsum(i::Index, j::Index; tags = "")
+    TI.isgraded(i) == TI.isgraded(j) || throw(ArgumentError("Cannot sum graded and ungraded bonds."))
+    return ITensors.directsum(i, j; tags)
+end
 TI.directsum(p1::Pair{ITensor, <:Index}, p2::Pair{ITensor, <:Index}; tags = "sum") = ITensors.directsum(p1, p2; tags)
 TI.directsum(news, p1::Pair{ITensor}, p2::Pair{ITensor}; kwargs...) =
     ITensors.directsum(news, p1, p2; kwargs...)
@@ -75,20 +79,26 @@ TI.apply(o::ITensor, t::ITensor; kwargs...) = ITensors.apply(o, t; kwargs...)
 
 # Diagonal ops, factorizations
 TI.map_diag(f::Function, t::ITensor) = ITensors.map_diag(f, t)
-TI.factorize_svd(t::ITensor, args...; kwargs...) = ITensors.factorize_svd(t, args...; kwargs...)
+function TI.factorize_svd(t::ITensor, linds; kwargs...)
+    singular_values! = Ref{ITensor}()
+    L, R, spec = ITensors.factorize_svd(t, linds; kwargs..., singular_values!)
+    return L, R, singular_values![], spec.truncerr
+end
 
 # Full SVD, then restrict U, S, V to the kept singular triplets on fresh bonds.
 function TI.truncated_svd(t::ITensor, linds; trunc::TI.TruncationStrategy)
+    ITensors.hasqns(t) && throw(ArgumentError("truncated_svd cannot preserve symmetry sectors on the new bonds."))
     U, S, V = LinearAlgebra.svd(t, linds)
     u = ITensors.commonind(U, S)
     v = ITensors.commonind(S, V)
-    s = Array(abs.(diag(ITensors.array(S, u, v))))       # the rule runs on the host
-    k = TI.kept_count(s, trunc)
+    s = abs.(TI.diagonal(S))
+    k = TI.kept_count(TI.to_cpu(s), trunc)
     k == length(s) && return U, S, V
     uk, vk = Index(k, ITensors.tags(u)), Index(k, ITensors.tags(v))
-    on_device(t) = adapt(ITensors.datatype(S))(t)
-    Pu = on_device(ITensor(Matrix{real(eltype(S))}(I, length(s), k), u, uk))
-    Pv = on_device(ITensor(Matrix{real(eltype(S))}(I, length(s), k), v, vk))
+    P = similar(s, length(s), k)
+    fill!(P, zero(eltype(P)))
+    P[diagind(P)] .= one(eltype(P))
+    Pu, Pv = ITensors.itensor(P, u, uk), ITensors.itensor(P, v, vk)
     return U * Pu, Pu * ITensors.denseblocks(S) * Pv, V * Pv
 end
 
@@ -96,6 +106,18 @@ end
 TI.datatype(t::ITensor) = ITensors.datatype(t)
 TI.scalartype(t::ITensor) = NDTensors.scalartype(t)
 TI.array(t::ITensor, is::Index...) = ITensors.array(t, is...)
+
+TI.to_cpu(t::ITensor, ::Type{T} = TI.scalartype(t)) where {T} = adapt(Vector{T}, t)
+
+function TI.matrix(t::ITensor, rows::IndexCollection, cols::IndexCollection)
+    data = ITensors.array(t, rows..., cols...)
+    return reshape(data, TI.dim(rows), TI.dim(cols))
+end
+
+function TI.diagonal(t::ITensor)
+    ndims(t) == 2 || throw(ArgumentError("Expected a two-index tensor."))
+    return NDTensors.array(diag(t))
+end
 
 include("ITensorsKernels.jl")
 

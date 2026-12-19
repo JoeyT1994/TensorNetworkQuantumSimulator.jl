@@ -4,8 +4,10 @@ include("tensor_interface.jl")
 include("Backends/Backends.jl")
 include("imports.jl")
 
-include("operators.jl")
 include("siteinds.jl")
+include("operators.jl")
+include("SiteTypes/spin.jl")
+include("SiteTypes/boson.jl")
 include("TensorNetworks/abstracttensornetwork.jl")
 include("TensorNetworks/tensornetwork.jl")
 include("TensorNetworks/tensornetworkstate.jl")
@@ -19,7 +21,9 @@ include("MessagePassing/abstractbeliefpropagationcache.jl")
 include("MessagePassing/beliefpropagationcache.jl")
 include("MessagePassing/boundarympscache.jl")
 include("MessagePassing/loopcorrection.jl")
-include("graph_ops.jl")
+include("GraphExtensions/graph_utils.jl")
+include("GraphExtensions/constructors.jl")
+include("GraphExtensions/edge_coloring.jl")
 include("Planar/planar_embedding.jl")
 include("MessagePassing/ctmrg_rules.jl")
 include("MessagePassing/ctmrg.jl")
@@ -33,6 +37,7 @@ include("Apply/gate_definitions.jl")
 include("circuit_import.jl")
 include("qasm.jl")
 include("expect.jl")
+include("hamiltonian.jl")
 include("norm_sqr.jl")
 include("inner.jl")
 include("normalize.jl")
@@ -43,7 +48,7 @@ include("truncate.jl")
 include("rdm.jl")
 
 # extends the backend library's own functions for package types, so it comes last
-include("Backends/ITensorsCompat.jl")
+include(BACKEND_COMPAT)
 
 
 export
@@ -60,6 +65,8 @@ export
     rem_vertex!,
     truncate,
     expect,
+    Hamiltonian,
+    trotter_gates,
     is_tree,
     maxvirtualdim,
     siteinds,
@@ -94,6 +101,8 @@ export
     scalartype,
     BoundaryMPSCache,
     CTMRGCache,
+    register_site!,
+    register_state!,
     register_op!,
     op,
     state,
