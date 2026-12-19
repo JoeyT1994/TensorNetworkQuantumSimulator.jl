@@ -9,14 +9,15 @@ function pseudo_sqrt_inv_sqrt(M::Tensor; cutoff = 10 * eps(real(scalartype(M))))
     return root(sqrt), root(inv ∘ sqrt)
 end
 
-# Adapt `t` to the storage datatype (eltype + device) of `ref`.
-adapt_like(ref, t) = adapt(datatype(ref))(t)
-
-# Match the state's precision and device, retaining complex operators on real states.
-function adapt_operator(ref, o::Tensor)
-    T = scalartype(o) <: Complex ? complex(scalartype(ref)) : scalartype(ref)
-    return adapt(unspecify_type_parameters(datatype(ref)), adapt(T, o))
+# Match precision and device, preserving imaginary parts even when the state is real.
+# For a circuit, compute the network-wide types once before the first gate.
+function tensor_adapter(ref)
+    T = scalartype(ref)
+    storage = unspecify_type_parameters(datatype(ref))
+    return t -> adapt(storage, adapt(scalartype(t) <: Complex ? complex(T) : T, t))
 end
+
+adapt_like(ref, t) = tensor_adapter(ref)(t)
 
 function identity_tensor(eltype, row_inds::Vector{<:Index}, col_inds::Vector{<:Index})
     c_row, c_col = combiner(row_inds), combiner(col_inds)

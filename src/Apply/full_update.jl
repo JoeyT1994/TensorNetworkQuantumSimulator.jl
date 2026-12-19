@@ -295,8 +295,9 @@ function full_update_sequence(
     affected = Set{eltype(vertices(g))}(built ? vertices(g) : [])
     sequences = Dict{Any, Any}()
     diagnostics = NamedTuple[]
+    adapt_gate = tensor_adapter(network(cache))
     for (o, vs) in gates
-        o = adapt_operator(network(cache), o)
+        o = adapt_gate(o)
         if length(vs) == 1
             v = only(vs)
             t = apply(o, network(cache)[v])

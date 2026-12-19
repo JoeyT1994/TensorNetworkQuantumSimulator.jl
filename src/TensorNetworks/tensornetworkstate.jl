@@ -49,7 +49,7 @@ function norm_factors(tns::TensorNetworkState, verts::Vector; op_strings::Functi
             tnv_dag = replaceinds(tnv_dag, prime.(sinds), sinds)
             append!(factors, Tensor[tnv, tnv_dag])
         else
-            o = adapt_operator(tnv, op(op_strings(v), only(sinds)))
+            o = adapt_like(tnv, op(op_strings(v), only(sinds)))
             append!(factors, Tensor[tnv, tnv_dag, o])
         end
     end

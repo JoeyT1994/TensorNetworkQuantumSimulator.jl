@@ -48,6 +48,7 @@ function apply_gates(
     # The vertices gates have acted on since the last cache update: a two-site gate touching one of
     # them needs the cache updated first.
     affected = Set{eltype(vertices(network(ψ_bpc)))}()
+    adapt_gate = tensor_adapter(network(ψ_bpc))
     truncation_errors = zeros(length(circuit))
     for (ii, (gate, vs)) in enumerate(zip(circuit, gate_vertices))
         if update_cache && length(vs) >= 2 && any(in(affected), vs)
@@ -56,7 +57,7 @@ function apply_gates(
             verbose && println("Done in $t secs")
             empty!(affected)
         end
-        ψ_bpc, truncation_errors[ii] = apply_gate!(adapt_operator(network(ψ_bpc), gate), ψ_bpc; v⃗ = vs, apply_kwargs)
+        ψ_bpc, truncation_errors[ii] = apply_gate!(adapt_gate(gate), ψ_bpc; v⃗ = vs, apply_kwargs)
         union!(affected, vs)
     end
 

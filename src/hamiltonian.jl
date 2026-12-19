@@ -3,6 +3,7 @@ const ObservableTerm{V} = Tuple{Vector{String}, Vector{V}, Number}
 struct HamiltonianTerm{V}
     observable::ObservableTerm{V}
     previous::Union{Nothing, HamiltonianTerm{V}}
+    position::Int
 end
 
 """
@@ -31,7 +32,9 @@ mutable struct Hamiltonian{V}
 end
 Hamiltonian(g::NamedGraph) = Hamiltonian(g, nothing)
 graph(H::Hamiltonian) = H.graph
-Base.show(io::IO, H::Hamiltonian) = print(io, "Hamiltonian with ", length(H.terms), " terms on ", nv(graph(H)), " sites")
+Base.length(H::Hamiltonian) = isnothing(H.tail) ? 0 : H.tail.position
+Base.isempty(H::Hamiltonian) = isnothing(H.tail)
+Base.show(io::IO, H::Hamiltonian) = print(io, "Hamiltonian with ", length(H), " terms on ", nv(graph(H)), " sites")
 
 function Base.push!(H::Hamiltonian{V}, term::Tuple) where {V}
     length(term) in (2, 3) || throw(ArgumentError("Expected (operators, vertices[, coefficient])."))
@@ -39,25 +42,28 @@ function Base.push!(H::Hamiltonian{V}, term::Tuple) where {V}
     isempty(vs) && throw(ArgumentError("A Hamiltonian term needs at least one vertex."))
     c isa Number || throw(ArgumentError("Expected a numerical coefficient."))
     iszero(c) && return H
-    H.tail = HamiltonianTerm{V}((copy(names), vs, c), H.tail)
+    H.tail = HamiltonianTerm{V}((copy(names), vs, c), H.tail, length(H) + 1)
     return H
 end
 
 Base.copy(H::Hamiltonian) = Hamiltonian(graph(H), H.tail)
 Base.:+(H::Hamiltonian, term::Tuple) = push!(copy(H), term)
 
-# Materialize the observable vector only when needed, in insertion order.
-Base.propertynames(::Hamiltonian, private::Bool = false) = private ? (:graph, :terms, :tail) : (:graph, :terms)
-function Base.getproperty(H::Hamiltonian{V}, name::Symbol) where {V}
-    name === :terms || return getfield(H, name)
-    out = ObservableTerm{V}[]
+# Internal batches can reuse the stored vectors. A public snapshot must not let
+# edits to an operator name or vertex change H or a sum built from it.
+function observables(H::Hamiltonian{V}; snapshot = false) where {V}
+    out = Vector{ObservableTerm{V}}(undef, length(H))
     t = H.tail
     while !isnothing(t)
-        push!(out, t.observable)
+        names, vs, c = t.observable
+        out[t.position] = snapshot ? (copy(names), copy(vs), c) : t.observable
         t = t.previous
     end
-    return reverse!(out)
+    return out
 end
+
+Base.propertynames(::Hamiltonian, private::Bool = false) = private ? (:graph, :terms, :tail) : (:graph, :terms)
+Base.getproperty(H::Hamiltonian, name::Symbol) = name === :terms ? observables(H; snapshot = true) : getfield(H, name)
 
 function Hamiltonian(model::AbstractString, g::NamedGraph; kwargs...)
     name = lowercase(model)
@@ -120,14 +126,14 @@ function bose_hubbard_hamiltonian(g; J = 1, U = 0, μ = 0)
 end
 
 function expect(alg::Algorithm, ψ::Union{TensorNetworkState, AbstractBeliefPropagationCache}, H::Hamiltonian; kwargs...)
-    isnothing(H.tail) && return zero(scalartype(ψ))
-    return sum(expect(alg, ψ, H.terms; kwargs...))
+    isempty(H) && return zero(scalartype(ψ))
+    return sum(expect(alg, ψ, observables(H); kwargs...))
 end
 
 # A boundary MPS can only measure terms within one partition. Use the first
 # bond's direction for single-site terms so a chain needs just one sweep.
 function expect(alg::Algorithm"boundarymps", ψ::TensorNetworkState, H::Hamiltonian; partition_by = nothing, kwargs...)
-    obs = H.terms
+    obs = observables(H)
     isempty(obs) && return zero(scalartype(ψ))
     if isnothing(partition_by)
         firstbond = findfirst(o -> length(o[2]) > 1, obs)
@@ -143,8 +149,8 @@ end
 
 # Reuse a supplied cache for every term it covers. Build the other direction only if needed.
 function expect(alg::Algorithm"boundarymps", cache::BoundaryMPSCache, H::Hamiltonian; kwargs...)
-    isnothing(H.tail) && return zero(scalartype(cache))
-    batches = group(o -> allequal(quotientvertices(cache, o[2])), H.terms)
+    isempty(H) && return zero(scalartype(cache))
+    batches = group(o -> allequal(quotientvertices(cache, o[2])), observables(H))
     return sum(pairs(batches)) do (covered, batch)
         covered && return sum(expect(alg, cache, batch; kwargs...))
         sum(expect(alg, network(cache), batch; env_maxdim = env_maxdim(cache), gauge_state = false, kwargs...))
@@ -211,7 +217,7 @@ vertex must have one physical index.
 function trotter_gates(H::Hamiltonian, s, z::Number; order::Integer = 2, edge_groups = nothing)
     order in (1, 2) || throw(ArgumentError("Trotter order must be 1 or 2."))
     iszero(z) && return Tensor[]
-    obs = H.terms
+    obs = observables(H)
     onsite, bonds = local_hamiltonians(graph(H), obs, s)
     layers = trotter_layers(graph(H), onsite, bonds, edge_groups)
     if order == 1 || length(layers) <= 1
