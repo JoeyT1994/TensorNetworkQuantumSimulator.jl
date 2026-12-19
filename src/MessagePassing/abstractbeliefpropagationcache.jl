@@ -149,21 +149,32 @@ function scalar_factors_quotient(bp_cache::AbstractBeliefPropagationCache)
     return vertex_scalars(bp_cache), edge_scalars(bp_cache)
 end
 
-function incoming_messages(
-        bp_cache::AbstractBeliefPropagationCache, vertices::Vector{<:Any}; ignore_edges = []
-    )
-    b_edges = NamedGraphs.boundary_edges(bp_cache, vertices; dir = :in)
-    b_edges = !isempty(ignore_edges) ? setdiff(b_edges, ignore_edges) : b_edges
-    return messages(bp_cache, b_edges)
+# A message update needs only the neighbours of the sending vertex. Avoid
+# constructing the complement of the region in the entire graph.
+function incoming_messages(bp_cache::AbstractBeliefPropagationCache, vs::Vector; ignore_edges = ())
+    if length(vs) == 1
+        v = only(vs)
+        incoming = incident_edges(bp_cache, v; dir = :in)
+        filter!(e -> src(e) != v && e ∉ ignore_edges, incoming)
+        return messages(bp_cache, incoming)
+    end
+    region = Set(vs)
+    incoming = NamedGraphs.edgetype(bp_cache)[]
+    for v in region, e in incident_edges(bp_cache, v; dir = :in)
+        src(e) ∉ region && e ∉ ignore_edges && push!(incoming, e)
+    end
+    return messages(bp_cache, incoming)
 end
 
 function incoming_messages(bp_cache::AbstractBeliefPropagationCache, vertex; kwargs...)
     return incoming_messages(bp_cache, [vertex]; kwargs...)
 end
 
-# The vertices an observable on `vs` is closed on: `vs` joined by a Steiner tree.
+# Only separated sites need a Steiner tree to connect them.
 function observable_region(bp_cache::AbstractBeliefPropagationCache, vs)
-    return length(vs) == 1 ? vs : collect(vertices(steiner_tree(network(bp_cache), vs)))
+    length(vs) == 1 && return vs
+    length(vs) == 2 && has_edge(graph(bp_cache), vs...) && return vs
+    return collect(vertices(steiner_tree(network(bp_cache), vs)))
 end
 
 # The norm network on `region`, with operators from `op_strings`, contracted against its environment.
@@ -230,6 +241,15 @@ Update the messages on `edges` in sequence. Returns the summed change of the mes
 otherwise `nothing`.
 """
 function update_iteration!(alg::Algorithm"bp", bpc::AbstractBeliefPropagationCache, edges::Vector; diff::Bool = false)
+    # On a fresh loopy network, many neighbours need the same initial message
+    # before its first update. Resolve precision and device just once per network.
+    if bpc isa BeliefPropagationCache && isempty(messages(bpc)) && !is_tree(graph(bpc))
+        tn = network(bpc)
+        adapt_message = tensor_adapter(tn)
+        for e in edges
+            setmessage!(bpc, e, default_message(tn, e, adapt_message))
+        end
+    end
     total = 0.0
     for e in edges
         previous = diff ? message(bpc, e) : nothing

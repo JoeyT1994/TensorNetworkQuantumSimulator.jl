@@ -16,28 +16,22 @@ function fused_data(ψ::ITensor)
 end
 
 # The sizes (pre, D, post) of the legs before, at and after position k.
-split_dims(dims, k) = (prod(dims[1:(k - 1)]; init = 1), dims[k], prod(dims[(k + 1):end]; init = 1))
+@views split_dims(dims, k) = (prod(dims[1:(k - 1)]; init = 1), dims[k], prod(dims[(k + 1):end]; init = 1))
 
-# The legs (x, x′) of a dense two-leg tensor on x and x′ = prime(x), or nothing.
-function primed_pair(t::ITensor)
-    (ndims(t) == 2 && !ITensors.hasqns(t)) || return nothing
-    i1, i2 = ITensors.inds(t)
-    x, xp = ITensors.plev(i1) == 0 ? (i1, i2) : (i2, i1)
-    (ITensors.plev(x) == 0 && xp == ITensors.prime(x)) || return nothing
-    return x, xp
-end
-
-# For a doubled message on bond `b` of ψ (legs (b, b′)), the position of `b` among ψ's legs and the
-# message matrix M[b, b′]; nothing otherwise.
+# A message (b, b′) or site operator (s′, s) acts on a single leg of ψ.
 function fused_message_slot(m::ITensor, ψinds::Vector{<:Index})
-    legs = primed_pair(m)
-    isnothing(legs) && return nothing
-    b, bp = legs
+    (ndims(m) == 2 && !ITensors.hasqns(m)) || return nothing
+    i, j = ITensors.inds(m)
+    reversed = ITensors.plev(i) != 0
+    b, bp = reversed ? (j, i) : (i, j)
+    (ITensors.plev(b) == 0 && bp == ITensors.prime(b)) || return nothing
     k = findfirst(==(b), ψinds)
     k === nothing && return nothing
-    M = ITensors.array(m, b, bp)
+    # Read the stored order directly. BP usually returns (b′, b), so asking
+    # for (b, b′) would copy the matrix each time the message is used.
+    M = ITensors.matrix(m)
     M isa StridedArray || return nothing
-    return k, M
+    return k, reversed ? transpose(M) : M
 end
 
 # Two buffers for the chain intermediates, pooled in the kernel workspace if one is open (see
@@ -64,7 +58,7 @@ function absorb_dim!(out::AbstractVector, cur::AbstractVector, M::AbstractMatrix
         LinearAlgebra.mul!(reshape(O, D, post), transpose(M), reshape(C, D, post))
     elseif post == 1
         LinearAlgebra.mul!(reshape(O, pre, D), reshape(C, pre, D), M)
-    elseif pre <= 8 && post > 8
+    elseif pre <= 4 && post > 8
         K = kron(transpose(M), Matrix{eltype(M)}(I, pre, pre))
         LinearAlgebra.mul!(reshape(O, pre * D, post), K, reshape(C, pre * D, post))
     else
@@ -158,7 +152,7 @@ end
 # The (k, M) slots of `incoming` on ψ's legs and the covered positions; nothing when a message is
 # not a doubled one or two messages share a bond.
 function fused_slots(ψinds::Vector{<:Index}, incoming::Vector)
-    slots = Tuple{Int, StridedArray}[]
+    slots = Tuple{Int, AbstractMatrix}[]
     covered = falses(length(ψinds))
     for m in incoming
         m isa ITensor || return nothing
@@ -208,13 +202,12 @@ function TI.fused_norm_scalar(ψ::ITensor, sinds, incoming::Vector, ops::Vector)
     isnothing(setup) && return nothing
     a, dims, ψinds, slots, covered = setup
     for o in ops
-        legs = o isa ITensor ? primed_pair(o) : nothing
-        isnothing(legs) && return nothing
-        s, sp = legs
-        k = findfirst(==(s), ψinds)
-        (s in sinds && !isnothing(k) && !covered[k]) || return nothing
+        slot = o isa ITensor ? fused_message_slot(o, ψinds) : nothing
+        isnothing(slot) && return nothing
+        k, _ = slot
+        (ψinds[k] in sinds && !covered[k]) || return nothing
         covered[k] = true
-        push!(slots, (k, ITensors.array(o, s, sp)))   # M[s, s′] = O[s′, s]
+        push!(slots, slot)
     end
     all(k -> covered[k] || ψinds[k] in sinds, eachindex(ψinds)) || return nothing
     Tm, Ψ = a isa Array ? (fused_chain(a, dims, slots), a) : rotated_chain(a, dims, slots, nothing)

@@ -33,7 +33,9 @@ virtualind(tn::AbstractTensorNetwork, e::NamedEdge) = only(virtualinds(tn, e))
 message_legs(tn::AbstractTensorNetwork, l) = l
 message_inds(tn::AbstractTensorNetwork, e) = message_legs(tn, virtualinds(tn, e))
 
-default_message(tn::AbstractTensorNetwork, e::AbstractEdge) = adapt_like(tn, dense(delta(message_inds(tn, e))))
+function default_message(tn::AbstractTensorNetwork, e::AbstractEdge, adapt_message = tensor_adapter(tn))
+    return adapt_message(dense(delta(message_inds(tn, e))))
+end
 
 maxvirtualdim(tn::AbstractTensorNetwork) = maximum(e -> maximum(dim, virtualinds(tn, e)), edges(tn))
 
