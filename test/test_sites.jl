@@ -29,7 +29,7 @@ const g = named_path_graph(2)
     @test array(state("0", only(siteinds("Qubit", g, 3)[1]))) == [0, 1, 0]
 end
 
-@testset "Boson occupation cutoff" begin
+@testset "Boson occupation numbers" begin
     s = siteinds("Boson", g; nmax = 2)
     i = only(s[1])
     @test apply(op("A", i), state("2", i)) ≈ sqrt(2) * state("1", i)

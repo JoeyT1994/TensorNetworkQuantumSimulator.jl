@@ -25,20 +25,25 @@ Vertices are typically integers or tuples. For instance, `named_grid((5, 5))` pr
 
 ## Custom Graphs
 
-You can construct arbitrary graph topologies using [NamedGraphs.jl](https://github.com/ITensor/NamedGraphs.jl) directly:
+Start with the vertex labels and connect them with `add_edge`. Each call
+returns a new graph. This four-site ring needs two groups of disjoint bonds.
 
-```julia
-using NamedGraphs
+```jldoctest
+julia> using TensorNetworkQuantumSimulator
 
-# Build a custom graph from an edge list
-g = NamedGraph(["a", "b", "c", "d"])
-add_edge(g, "a" => "b")
-add_edge(g, "b" => "c")
-add_edge(g, "c" => "d")
-add_edge(g, "d" => "a")
+julia> g = NamedGraph(["a", "b", "c", "d"]);
+
+julia> g = add_edge(g, "a" => "b");
+
+julia> g = add_edge(g, "b" => "c");
+
+julia> g = add_edge(g, "c" => "d");
+
+julia> g = add_edge(g, "d" => "a");
+
+julia> length(edges(g)), length(edge_color(g))
+(4, 2)
 ```
-
-Any graph that [NamedGraphs.jl](https://github.com/ITensor/NamedGraphs.jl) can represent can be used as the basis for a tensor network state.
 
 ## Graph Utilities
 

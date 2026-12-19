@@ -1,35 +1,23 @@
 # Getting Started
 
-This tutorial walks through a complete simulation: defining a lattice, preparing a state, building and applying a circuit, measuring observables, and drawing samples.
-
 ## Quick Start
+
+Evolve a 5×5 transverse-field Ising model for 50 time steps, then measure its
+energy and the magnetization at the center of the lattice.
 
 ```julia
 using TensorNetworkQuantumSimulator
 
-# 1. Define a graph (5x5 square lattice)
 g = named_grid((5, 5))
-
-# 2. Create an initial state (all spins up, ComplexF32 precision)
 ψ = tensornetworkstate(ComplexF32, v -> "↑", g, "S=1/2")
+H = Hamiltonian("TFI", g; J = 1.0, hx = 2.5)
 
-# 3. Build a circuit layer (1st-order Trotter step of the transverse-field Ising model)
-J, hx, dt = 1.0, 2.5, 0.01
-layer = []
-append!(layer, ("Rx", [v], 2 * hx * dt) for v in vertices(g))
-ec = edge_color(g, 4)
-for colored_edges in ec
-    append!(layer, ("Rzz", pair, 2 * J * dt) for pair in colored_edges)
-end
+dt = 0.01
+gates = trotter_gates(H, siteinds(ψ), -im * dt)
+ψ, errors = apply_gates(repeat(gates, 50), ψ; apply_kwargs = (; maxdim = 10))
 
-# 4. Apply 50 layers of the circuit
-apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
-circuit = reduce(vcat, [layer for _ in 1:50])
-ψ, errors = apply_gates(circuit, ψ; apply_kwargs)
-
-# 5. Measure an expectation value
-sz_bp = expect(ψ, ("Z", (3, 3)); alg = "bp")
-sz_bmps = expect(ψ, ("Z", (3, 3)); alg = "boundarymps", env_maxdim = 10)
+energy = expect(ψ, H; alg = "bp")
+mz = expect(ψ, ("Z", (3, 3)); alg = "bp")
 ```
 
 ## Step-by-step Walkthrough
@@ -54,28 +42,33 @@ A `TensorNetworkState` is a tensor network representation of your wavefunction o
 
 The first argument sets the element type. The function `v -> "↑"` maps each vertex to a local state label. `"S=1/2"` specifies the site type, which determines the local Hilbert space dimension (2 for spin-1/2).
 
-### 3. Build a Circuit
+### 3. Define the Hamiltonian
 
-Gates are specified as tuples `(gate_name, vertices, parameter)`. The `edge_color` function groups non-overlapping edges so that gates within each group can be applied without intermediate cache updates:
+The transverse-field Ising Hamiltonian adds `J ZᵢZⱼ` on every edge and `hx Xᵢ`
+on every site. The signs of `J` and `hx` set the signs of those terms.
 
 ```julia
-layer = []
-append!(layer, ("Rx", [v], 2 * hx * dt) for v in vertices(g))
-ec = edge_color(g, 4)
-for colored_edges in ec
-    append!(layer, ("Rzz", pair, 2 * J * dt) for pair in colored_edges)
-end
+H = Hamiltonian("TFI", g; J = 1.0, hx = 2.5)
+dt = 0.01
+gates = trotter_gates(H, siteinds(ψ), -im * dt)
 ```
 
-See [Gate Application](gates.md) for the full list of supported gates and details on edge coloring.
+The default second-order step applies half of the field rotation, each ZZ
+interaction once, then the remaining half of the field rotation. The ZZ
+interactions commute. TNQS groups them by [edge color](graphs.md#Edge-Coloring)
+so disjoint gates can share a BP environment.
+
+See [Gate Application](gates.md) for custom Hamiltonians and circuits built
+from individual gate tuples.
 
 ### 4. Apply Gates
 
-The `apply_gates` function applies a sequence of gates using the simple update algorithm with SVD truncation. The `maxdim` parameter controls the maximum bond dimension:
+The gates use the physical indices of `ψ`. Reuse them as long as those indices
+stay the same. Here `maxdim` limits each virtual bond to dimension 10.
 
 ```julia
-apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
-circuit = reduce(vcat, [layer for _ in 1:50])
+circuit = repeat(gates, 50)
+apply_kwargs = (; maxdim = 10)
 ψ, errors = apply_gates(circuit, ψ; apply_kwargs)
 ```
 
@@ -83,11 +76,12 @@ The returned `errors` vector contains the truncation error for each gate applica
 
 ### 5. Measure Observables
 
-Use `expect` to compute expectation values. Several contraction algorithms are available:
+Pass the Hamiltonian to `expect` for the total energy, or a tuple for a local observable.
 
 ```julia
 # Belief propagation (fast, works on any graph)
-sz_bp = expect(ψ, ("Z", (3, 3)); alg = "bp")
+energy = expect(ψ, H; alg = "bp")
+mz = expect(ψ, ("Z", (3, 3)); alg = "bp")
 
 # Boundary MPS (more accurate, planar grid-like graphs)
 sz_bmps = expect(ψ, ("Z", (3, 3)); alg = "boundarymps", env_maxdim = 10)
@@ -113,11 +107,11 @@ See [Sampling](sampling.md) for certified and directly certified sampling varian
 For repeated operations (e.g. many Trotter steps), it is more efficient to wrap the state in a `BeliefPropagationCache` and reuse it:
 
 ```julia
-ψ_bpc = BeliefPropagationCache(ψ)
+ψ_bpc = update(BeliefPropagationCache(ψ))
 ψ_bpc, errors = apply_gates(circuit, ψ_bpc; apply_kwargs)
 
 # The cache already has messages — use them directly for expectations
-sz = expect(ψ_bpc, [("Z", [(3, 3)])])
+mz = expect(ψ_bpc, ("Z", (3, 3)))
 
 # Extract the underlying state when needed
 ψ = network(ψ_bpc)

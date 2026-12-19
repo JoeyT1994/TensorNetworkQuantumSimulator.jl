@@ -2,19 +2,21 @@
 
 ## Building Circuits
 
-A circuit is a `Vector` of gates to be applied sequentially. Each gate is specified as a tuple `(gate_string, vertices, parameter)` or `(gate_string, vertices)` if no parameter is associated with that gate. For gates that take more than one parameter (e.g. `"xx_plus_yy"`), pass a tuple: `(gate_string, vertices, (θ, β))`.
+A circuit is a vector of gate tensors or tuples. Use `(name, vertices)` for a
+fixed gate and `(name, vertices, parameter)` for a rotation. For a gate with
+several parameters, pass a tuple, e.g. `("xx_plus_yy", edge, (θ, β))`.
+
+Here is one transverse-field Ising step written out by hand. Each `Rx` applies
+half the field rotation. Each `Rzz` applies one full bond rotation.
 
 ```julia
-layer = []
-# Single-site rotations
-append!(layer, ("Rx", [v], 2 * hx * dt) for v in vertices(g))
-append!(layer, ("Rz", [v], 2 * hz * dt) for v in vertices(g))
+using TensorNetworkQuantumSimulator
 
-# Two-site gates, grouped by edge coloring for maximum BP update efficiency when using `apply_gates`
-ec = edge_color(g)
-for colored_edges in ec
-    append!(layer, ("Rzz", pair, 2 * J * dt) for pair in colored_edges)
-end
+g = named_grid((5, 5))
+J, hx, dt = -1, 0.5, 0.02
+field = [("Rx", [v], hx * dt) for v in vertices(g)]
+bonds = [("Rzz", e, 2 * J * dt) for group in edge_color(g) for e in group]
+circuit = [field; bonds; field]
 ```
 
 ### Circuits from qiskit (OpenQASM)
@@ -29,7 +31,7 @@ Pass a second argument to request a particular number of groups. See
 
 ## Hamiltonians and time evolution
 
-Use the same Hamiltonian to evolve a state and measure its energy.
+Build the same step directly from a Hamiltonian, then reuse it to measure the energy.
 
 ```julia
 using TensorNetworkQuantumSimulator
@@ -95,7 +97,7 @@ apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
 ψ, errors = apply_gates(circuit, ψ; apply_kwargs)
 
 # Apply to a BeliefPropagationCache (reuses existing messages)
-ψ_bpc = BeliefPropagationCache(ψ)
+ψ_bpc = update(BeliefPropagationCache(ψ))
 ψ_bpc, errors = apply_gates(circuit, ψ_bpc; apply_kwargs)
 ```
 

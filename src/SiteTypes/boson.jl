@@ -1,4 +1,4 @@
-# Occupations 0, ..., nmax. Different cutoffs can coexist in one network.
+# Each site can have its own maximum occupation number nmax.
 function boson_dimension(; nmax = nothing)
     nmax isa Integer && nmax >= 0 || throw(ArgumentError("Boson sites require an integer nmax ≥ 0."))
     return nmax + 1
