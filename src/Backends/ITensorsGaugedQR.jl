@@ -12,18 +12,18 @@ function message_eigen(M::Matrix{T}, cutoff) where {T}
     return real(T).(values), convert(Matrix{T}, vectors)
 end
 
-# A PSD message has the same eigenvalues and singular values. Test each
-# candidate eigenvector against the signed matrix, relative to its distance
-# from the cutoff. A large residual can change the rank or the inverse root.
+# On the device, take single-precision eigenpairs as candidates and test each
+# against the original matrix, relative to its distance from the cutoff. A large
+# residual can change the rank or the inverse root.
 function message_eigen(M::AbstractMatrix{T}, cutoff) where {T}
     real(T) === Float32 || return LinearAlgebra.eigen(LinearAlgebra.Hermitian(M))
     A = similar(M)
     A .= LinearAlgebra.Hermitian(M)
-    U, s, _ = LinearAlgebra.svd(A)
-    gap = abs.(s .- Float32(cutoff))
+    s, U = LinearAlgebra.eigen(LinearAlgebra.Hermitian(A))
+    gap = abs.(abs.(s) .- Float32(cutoff))
     # Target roughly two thirds of the working precision in the scaled residual.
     tol = cbrt(eps(Float32))^2
-    if all(gap .> tol .* s)
+    if all(gap .> tol .* abs.(s))
         residual = A * U
         residual .= (residual .- U .* transpose(s)) ./ transpose(gap)
         LinearAlgebra.norm(residual) < tol && return s, U
@@ -35,16 +35,29 @@ function message_eigen(M::AbstractMatrix{T}, cutoff) where {T}
     return Float32.(values), T.(vectors)
 end
 
+on_device(ref, x::AbstractArray) = copyto!(similar(ref, eltype(x), size(x)), x)
+on_device(ref, x::LinearAlgebra.Diagonal) = LinearAlgebra.Diagonal(on_device(ref, x.diag))
+
 # Read the same Hermitian triangle as safe_eigen, including for (b′, b) storage.
-function environment_roots(M::AbstractMatrix{T}, cutoff) where {T}
+# The roots take the scalar type `T` of the site tensor: a gate leaves real
+# singular values as the message on its bond, even in a complex state.
+function environment_roots(M::AbstractMatrix, cutoff, ::Type{T} = eltype(M)) where {T}
     reversed = M isa LinearAlgebra.Transpose
     stored = reversed ? parent(M) : M
+    if !(stored isa Matrix) && size(stored, 1) < DEVICE_EIGEN_MINDIM
+        # Each device call has a fixed cost. Compute small roots on the CPU.
+        host = Array(stored)
+        w = environment_roots(reversed ? transpose(host) : host, cutoff, T)
+        isnothing(w) && return nothing
+        return (; forward = on_device(stored, w.forward), inverse = on_device(stored, w.inverse), w.invertible)
+    end
     if diagonal_message(stored)
         λ = real.(diag(stored))
         U = I
     else
         λ, U = message_eigen(stored, cutoff)
         reversed && (U .= conj.(U))
+        eltype(U) == T || (U = T.(U))
     end
     lo, hi = extrema(λ)
     isfinite(lo) && isfinite(hi) && lo >= -cutoff || return nothing
@@ -91,10 +104,11 @@ function TI.fused_gauged_qr(ψ::ITensor, right, envs::Vector, cutoff)
     (data isa Vector || NDTensors.iscu(data)) || return nothing
     rest = legs[.!covered]
     issetequal(rest, right) || return nothing
-    compatible(M) = eltype(M) == eltype(data) && NDTensors.iscu(M) == NDTensors.iscu(data)
+    T = eltype(data)
+    compatible(M) = promote_type(eltype(M), T) == T && NDTensors.iscu(M) == NDTensors.iscu(data)
     all(slot -> compatible(last(slot)), slots) || return nothing
 
-    weights = [environment_roots(M, cutoff) for (_, M) in slots]
+    weights = [environment_roots(M, cutoff, T) for (_, M) in slots]
     any(isnothing, weights) && return nothing
     left = first.(slots)
     order = [left; findall(!, covered)]

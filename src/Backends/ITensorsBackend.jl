@@ -78,8 +78,13 @@ TI.scalar(t::ITensor) = ITensors.scalar(t)
 TI.apply(o::ITensor, t::ITensor; kwargs...) = ITensors.apply(o, t; kwargs...)
 
 # Diagonal ops, factorizations
+# A device eigensolve has a fixed cost that exceeds a double-precision LAPACK
+# solve, transfers included, until the matrix dimension reaches the hundreds.
+const DEVICE_EIGEN_MINDIM = 128
+
 function TI.eigen_input(t::ITensor, T)
-    if ITensors.storage(t) isa NDTensors.Dense && NDTensors.iscu(ITensors.data(t))
+    if ITensors.storage(t) isa NDTensors.Dense && NDTensors.iscu(ITensors.data(t)) &&
+            maximum(ITensors.dims(t)) >= DEVICE_EIGEN_MINDIM
         return adapt(T, t)
     end
     return TI.to_cpu(t, T)
