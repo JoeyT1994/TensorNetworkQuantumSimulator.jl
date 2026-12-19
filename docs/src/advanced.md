@@ -18,6 +18,13 @@ g = named_grid((8, 8))
 
 TNQS keeps tensors on their original device. Some routines explicitly transfer reduced data to the CPU. For example, full update solves the reduced problem on the CPU and returns the updated tensors to the GPU.
 
+For dense CUDA tensors, two-site simple updates keep the site tensors and QR
+buffers on the GPU. The CPU computes the environment square roots and checks
+the conditioning of the small triangular factor R. When the weights are
+invertible and R is well conditioned, a GPU triangular solve avoids forming Q.
+Otherwise the GPU forms Q and applies the pseudo-inverses explicitly.
+Other GPU backends use the generic tensor operations.
+
 To transfer a cache directly, use the same conversion.
 
 ```julia
