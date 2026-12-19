@@ -120,5 +120,6 @@ function TI.diagonal(t::ITensor)
 end
 
 include("ITensorsKernels.jl")
+include("ITensorsGaugedQR.jl")
 
 end

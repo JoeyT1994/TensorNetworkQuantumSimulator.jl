@@ -152,7 +152,17 @@ function kept_count(s::AbstractVector{<:Real}, st::TruncationStrategy)
     return k
 end
 
-# Optional BP kernels
+# Optional kernels
+"""
+    fused_gauged_qr(ψ, right, envs, cutoff)
+
+Weight the external legs of `ψ` by the square roots of their environments
+and split by QR with `right` on R. Undo the weights on Q using pseudo-inverses,
+discarding environment eigenvalues at or below `cutoff` in magnitude.
+Return `(Q, R)` or `nothing` for the generic tensor implementation.
+"""
+fused_gauged_qr(ψ, right, envs, cutoff) = nothing
+
 """
     fused_norm_message(ψ, sinds, incoming)
 

@@ -94,15 +94,17 @@ matrix
 diagonal
 ```
 
-## Optional BP kernels
+## Optional kernels
 
-A backend can fuse the contraction of a ket, its bra and the incoming messages.
-Return `nothing` for an unsupported layout so BP uses its ordinary contraction.
+A backend can fuse the contraction of a ket, its bra and the incoming messages
+or the environment and QR steps of a simple update. Return `nothing` for an
+unsupported layout to use the generic tensor operations.
 The workspace belongs to the current scope. Returned tensors must remain valid
 after the next kernel call.
 
 ```@docs
 fused_norm_message
 fused_norm_scalar
+fused_gauged_qr
 with_kernel_workspace
 ```
