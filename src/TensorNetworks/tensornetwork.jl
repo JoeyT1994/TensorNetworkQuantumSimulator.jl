@@ -1,12 +1,10 @@
 using Dictionaries: Dictionary
-using Graphs: Graphs
-using NamedGraphs: NamedGraphs, add_edge!, incident_edges, rem_edges!
 using Adapt
 
 #TODO: Make this show() nicely.
 struct TensorNetwork{V} <: AbstractTensorNetwork{V}
     tensors::Dictionary{V, Tensor}
-    graph::NamedGraph{V}
+    graph::Graph{V}
 end
 
 graph(tn::TensorNetwork) = tn.graph
@@ -15,12 +13,12 @@ tensors(tn::TensorNetwork) = tn.tensors
 Base.getindex(tn::TensorNetwork, v) = getindex(tensors(tn), v)
 
 function TensorNetwork(tensors::Dictionary)
-    g = NamedGraph(keys(tensors))
+    g = Graph(keys(tensors))
     vs = collect(vertices(g))
     for (i, v) in enumerate(vs)
         for vp in vs[(i + 1):length(vs)]
             if !isempty(commoninds(tensors[v], tensors[vp]))
-                add_edge!(g, NamedEdge(v => vp))
+                add_edge!(g, Edge(v => vp))
             end
         end
     end
@@ -33,8 +31,8 @@ function TensorNetwork(tensors::Vector{<:Tensor})
     return TensorNetwork(Dictionary([i for i in 1:length(tensors)], tensors))
 end
 
-function NamedGraphs.rem_vertex!(tn::TensorNetwork, v)
-    NamedGraphs.rem_vertex!(graph(tn), v)
+function remove_vertex!(tn::TensorNetwork, v)
+    remove_vertex!(graph(tn), v)
     delete!(tensors(tn), v)
     return tn
 end
@@ -45,13 +43,13 @@ function add_tensor!(tn::TensorNetwork, tensor::Tensor, v)
     if !has_vertex(g, v)
         add_vertex!(g, v)
     else
-        rem_edges!(g, incident_edges(g, v; dir = :in))
+        remove_edges!(g, incident_edges(g, v; dir = :in))
     end
     ts = tensors(tn)
     set!(ts, v, tensor)
     for vp in vs
         if !isempty(commoninds(ts[v], ts[vp])) && v != vp
-            add_edge!(g, NamedEdge(v => vp))
+            add_edge!(g, Edge(v => vp))
         end
     end
     return tn
@@ -70,7 +68,7 @@ function random_tensornetwork(eltype, g::AbstractGraph; bond_dimension::Integer 
     l = edge_indices(g, bond_dimension)
     tensors = Dictionary{vertextype(g), Tensor}()
     for v in vs
-        is = [l[NamedEdge(v => vn)] for vn in neighbors(g, v)]
+        is = [l[Edge(v => vn)] for vn in neighbors(g, v)]
         set!(tensors, v, random_tensor(eltype, is))
     end
     return TensorNetwork(tensors, g)

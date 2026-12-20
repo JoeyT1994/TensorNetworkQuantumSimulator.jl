@@ -21,7 +21,7 @@ function eagle_graph()
         (90, 75, 94), (91, 79, 98), (92, 83, 102), (93, 87, 106),
         (109, 96, 114), (110, 100, 118), (111, 104, 122), (112, 108, 126),
     ]
-    g = NamedGraph(collect(0:126))
+    g = Graph(collect(0:126))
     for row in rows, q in row[1:(end - 1)]
         g = add_edge(g, q => q + 1)
     end
@@ -36,12 +36,12 @@ g = eagle_graph()
 
 ## The circuit
 
-Starting from every qubit in ``|0\rangle``, each Trotter step of the experiment applies ``R_X(\theta_h)`` to every qubit followed by ``R_{ZZ}(-\pi/2)`` on every coupled pair. The couplings are split into three layers of non-overlapping pairs with `edge_color`, as on the device. The gate registry follows qiskit's conventions, ``R_{ZZ}(\theta) = e^{-i\theta Z \otimes Z / 2}``, so the angles are the experiment's.
+Starting from every qubit in ``|0\rangle``, each Trotter step of the experiment applies ``R_X(\theta_h)`` to every qubit followed by ``R_{ZZ}(-\pi/2)`` on every coupled pair. The couplings are split into three layers of non-overlapping pairs with `edge_coloring`, as on the device. The gate registry follows qiskit's conventions, ``R_{ZZ}(\theta) = e^{-i\theta Z \otimes Z / 2}``, so the angles are the experiment's.
 
 ```julia
 function kicked_ising_layer(g, θh)
     layer = [("Rx", [v], θh) for v in vertices(g)]
-    for colored_edges in edge_color(g, 3)
+    for colored_edges in edge_coloring(g, 3)
         append!(layer, ("Rzz", [src(e), dst(e)], -π / 2) for e in colored_edges)
     end
     return layer

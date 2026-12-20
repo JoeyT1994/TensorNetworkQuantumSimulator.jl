@@ -3,39 +3,8 @@ using StatsBase
 
 using Dictionaries: Dictionary, set!
 
-using Graphs: has_edge, center, steiner_tree, is_tree, vertices, nv, ne
-
-using SimpleGraphConverter
-import SimpleGraphAlgorithms
-
-using NamedGraphs
-using NamedGraphs:
-    AbstractNamedGraph,
-    AbstractGraph,
-    AbstractEdge,
-    rename_vertices,
-    edges,
-    vertextype,
-    add_vertex!,
-    neighbors,
-    leafless_edge_induced_subgraphs,
-    src,
-    dst,
-    subgraph,
-    is_connected,
-    degree,
-    add_edge,
-    a_star,
-    add_edge!,
-    leaf_vertices,
-    post_order_dfs_edges,
-    add_vertex,
-    rem_edge,
-    rem_vertex,
-    add_edges,
-    rem_vertex!
-
-using NamedGraphs: named_grid, named_hexagonal_lattice_graph, named_triangular_lattice_graph, named_comb_tree, named_path_graph
+using FastGraphs
+import FastGraphs: graph, vertices, edges, remove_vertex!
 
 # Tensor-level functions come from TensorInterface, never from a tensor library directly.
 # `import` for the names this package extends with its own methods.

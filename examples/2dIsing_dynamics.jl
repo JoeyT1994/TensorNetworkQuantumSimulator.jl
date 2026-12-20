@@ -7,7 +7,7 @@ function main()
     ny = 5
 
     # the graph is your main friend. This will be the geometry of the TN you wull work with
-    g = named_grid((nx, ny))
+    g = grid((nx, ny))
     nq = length(vertices(g))
 
     dt = 0.25
@@ -22,7 +22,7 @@ function main()
     append!(layer, ("Rz", [v], 2 * hz * dt) for v in vertices(g))
 
     #For two site gates do an edge coloring to Trotterise the circuit
-    ec = edge_color(g, 4)
+    ec = edge_coloring(g, 4)
     for colored_edges in ec
         append!(layer, ("Rzz", pair, 2 * J * dt) for pair in colored_edges)
     end

@@ -32,7 +32,7 @@ struct CTMRGCache{V, N <: AbstractTensorNetwork{V}} <: AbstractBeliefPropagation
     projector::Symbol
     bonds::Dict{Tuple{V, V}, Vector{Index}}    # dart → the network's legs on that edge
     sides::Dict{Tuple{V, V}, Index}            # interface → its current truncated leg
-    messages::Dictionary{NamedEdge, Tensor}    # u => v → the message from u into v
+    messages::Dictionary{Edge, Tensor}    # u => v → the message from u into v
     corners::Dict{Tuple{V, Int}, Tensor}       # (p, f) → the corner at p in face f
     projectors::Dict{Tuple{V, V}, Tuple{Tensor, Tensor, Index}}  # interface → (P_A, P_B, its truncated leg)
     sequences::Dict{Any, Any}                  # contraction orders, by the structure of the tensor list
@@ -53,7 +53,7 @@ end
 
 function CTMRGCache(
         network, env_maxdim::Integer;
-        positions = default_positions(graph(network)),
+        positions = FastGraphs.default_positions(graph(network)),
         projector::Symbol = :svd,
     )
     projector in (:svd, :eig) || throw(ArgumentError("projector must be :svd or :eig, got $(repr(projector))"))
@@ -76,7 +76,7 @@ function fresh_cache(network, emb::PlanarEmbedding{V}, rules::CTMRGRules{V}, env
     sides = Dict{Tuple{V, V}, Index}(I => new_index(1; tags = "Link,ctm") for I in rules.interfaces)
     cache = CTMRGCache(
         network, emb, rules, Int(env_maxdim), projector,
-        bonds, sides, Dictionary{NamedEdge, Tensor}(), Dict{Tuple{V, Int}, Tensor}(),
+        bonds, sides, Dictionary{Edge, Tensor}(), Dict{Tuple{V, Int}, Tensor}(),
         Dict{Tuple{V, V}, Tuple{Tensor, Tensor, Index}}(), sequences
     )
     initialize_blocks!(cache)
@@ -89,9 +89,9 @@ stale_bonds(cache::CTMRGCache) =
     any(e -> cache.bonds[(src(e), dst(e))] != shared_legs(network(cache), src(e), dst(e)), edges(graph(cache)))
 
 # A message or corner by its recipe part, (:message, (u, v)) or (:corner, (p, f)).
-block_tensor(cache::CTMRGCache, (kind, key)) = kind === :message ? cache.messages[NamedEdge(key[1] => key[2])] : cache.corners[key]
+block_tensor(cache::CTMRGCache, (kind, key)) = kind === :message ? cache.messages[Edge(key[1] => key[2])] : cache.corners[key]
 function set_block!(cache::CTMRGCache, (kind, key), t)
-    kind === :message ? set!(cache.messages, NamedEdge(key[1] => key[2]), t) : (cache.corners[key] = t)
+    kind === :message ? set!(cache.messages, Edge(key[1] => key[2]), t) : (cache.corners[key] = t)
     return cache
 end
 
@@ -111,7 +111,7 @@ function initialize_blocks!(cache::CTMRGCache)
         for h in (face_of_dart(emb, u, v), face_of_dart(emb, v, u))
             isinner(h) && push!(legs, cache.sides[interface_dart(emb, h, u, other_neighbor(emb, h, u, v))])
         end
-        set!(cache.messages, NamedEdge(u => v), ones_on(legs))
+        set!(cache.messages, Edge(u => v), ones_on(legs))
     end
     for (p, f) in corner_keys(emb)
         w = face_walk(emb, f, p)

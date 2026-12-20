@@ -5,11 +5,11 @@ using Test: @testset, @test
 @testset "Full update" begin
     # a few Trotter steps of a transverse-field Ising quench on a 3x3 grid, truncated to bond
     # dimension 2: full update beats simple update (fidelities about 0.96 and 0.93)
-    g = named_grid((3, 3))
+    g = grid((3, 3))
     ψ0 = tensornetworkstate(ComplexF64, v -> "↓", g, "S=1/2")
     layer = vcat(
         [("Rx", [v], 0.5) for v in vertices(g)],
-        [("Rzz", [src(e), dst(e)], 0.5) for c in edge_color(g, 4) for e in c],
+        [("Rzz", [src(e), dst(e)], 0.5) for c in edge_coloring(g, 4) for e in c],
     )
     circuit = reduce(vcat, fill(layer, 4))
     ψ_exact, _ = apply_gates(circuit, ψ0; apply_kwargs = (; maxdim = 64, cutoff = 1.0e-14))

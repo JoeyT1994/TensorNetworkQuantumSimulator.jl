@@ -1,10 +1,10 @@
 using TensorNetworkQuantumSimulator
-using Graphs: center
+
 using TensorNetworkQuantumSimulator: setindex_preserve!, noprime, Tensor
 
 function main()
     nx, ny = 4, 4
-    g = named_grid((nx, ny))
+    g = grid((nx, ny))
 
     nqubits = length(vertices(g))
     #Two indices per site: s[v][1] is the ket leg, s[v][2] is the bra leg of the operator
@@ -30,7 +30,7 @@ function main()
 
     #Do a 4-way edge coloring then Trotterise the Hamiltonian into commuting groups. Lets do Ising with the designated parameters
     layer = Tensor[]
-    ec = edge_color(g, 4)
+    ec = edge_coloring(g, 4)
     
     #Ket leg (s[v][1]) gets U† (angle negated), bra leg (s[v][2]) gets U (angle unchanged) so that O -> U'OU
     append!(layer, [op("Rz", s[v][1]; θ = -h * δt) * op("Rz", s[v][2]; θ = h * δt) for v in vertices(g)])

@@ -12,10 +12,10 @@ half the field rotation. Each `Rzz` applies one full bond rotation.
 ```julia
 using TensorNetworkQuantumSimulator
 
-g = named_grid((5, 5))
+g = grid((5, 5))
 J, hx, dt = -1, 0.5, 0.02
 field = [("Rx", [v], hx * dt) for v in vertices(g)]
-bonds = [("Rzz", e, 2 * J * dt) for group in edge_color(g) for e in group]
+bonds = [("Rzz", e, 2 * J * dt) for group in edge_coloring(g) for e in group]
 circuit = [field; bonds; field]
 ```
 
@@ -25,7 +25,7 @@ Circuits written in qiskit or exported as OpenQASM 2 convert to a `Circuit` cont
 
 ### Edge Coloring
 
-Use [`edge_color(g)`](@ref edge_color) to group gates on disjoint bonds.
+Use [`edge_coloring(g)`](@ref edge_coloring) to group gates on disjoint bonds.
 Pass a second argument to request a particular number of groups. See
 [Edge Coloring](graphs.md#Edge-Coloring) for how the groups are chosen.
 
@@ -38,7 +38,7 @@ the state you plan to evolve.
 ```julia
 using TensorNetworkQuantumSimulator
 
-g = named_grid((5, 5))
+g = grid((5, 5))
 ψ = zerostate(g)
 H = Hamiltonian("TFI", g; J = -1, hx = 0.5)
 gates = trotter_gates(H, siteinds(ψ), -0.02im)
@@ -51,7 +51,7 @@ second-order step applies half the field, each ZZ gate once, then the other half
 of the field. The ZZ terms commute even when they share a site.
 
 `trotter_gates` automatically colors just the bonds in the Hamiltonian.
-To reuse a coloring, set `groups = edge_color(g)` once and pass
+To reuse a coloring, set `groups = edge_coloring(g)` once and pass
 `edge_groups = groups` to `trotter_gates` or [`truncate`](@ref TensorNetworkQuantumSimulator.truncate).
 For noncommuting bonds the group order affects the Trotter approximation.
 

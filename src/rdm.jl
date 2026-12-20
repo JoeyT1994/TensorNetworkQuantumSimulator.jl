@@ -26,7 +26,7 @@ function reduced_density_matrix(
         alg::Union{String, Nothing} = default_alg(ψ), normalize::Bool = true, kwargs...
     )
     algorithm_check(ψ, "rdm", alg)
-    ρ = reduced_density_matrix(Algorithm(alg), ψ, collect_vertices(verts, graph(ψ)); kwargs...)
+    ρ = reduced_density_matrix(Algorithm(alg), ψ, collect_vertices(graph(ψ), verts); kwargs...)
     return normalize ? normalize_rdm(ρ) : ρ
 end
 

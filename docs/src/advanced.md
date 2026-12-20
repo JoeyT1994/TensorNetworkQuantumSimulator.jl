@@ -8,7 +8,7 @@ To run contractions on a GPU, load the relevant Julia package (e.g. CUDA.jl or M
 using TensorNetworkQuantumSimulator
 import CUDA
 
-g = named_grid((8, 8))
+g = grid((8, 8))
 ψ_cpu = random_tensornetworkstate(ComplexF32, g; bond_dimension = 8)
 ψ_gpu = CUDA.cu(ψ_cpu)
 
@@ -53,7 +53,7 @@ on the CPU and returns the updated tensors to the GPU.
 On loopy graphs, belief propagation provides approximate results. Loop corrections can be used to systematically improve the BP estimate of the norm by accounting for the loops up to size `max_configuration_size` in the graph [[Evenbly2026]](index.md#references):
 
 ```julia
-g = named_grid((4, 4))
+g = grid((4, 4))
 ψ = random_tensornetworkstate(ComplexF64, g; bond_dimension = 2)
 norm_bp = norm_sqr(ψ; alg = "bp")
 norm_lc = norm_sqr(ψ; alg = "loopcorrections", max_configuration_size = 4)

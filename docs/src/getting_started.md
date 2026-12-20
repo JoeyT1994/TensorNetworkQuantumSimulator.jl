@@ -8,7 +8,7 @@ energy and the magnetization at the center of the lattice.
 ```julia
 using TensorNetworkQuantumSimulator
 
-g = named_grid((5, 5))
+g = grid((5, 5))
 ψ = tensornetworkstate(ComplexF32, v -> "↑", g, "S=1/2")
 H = Hamiltonian("TFI", g; J = 1.0, hx = 2.5)
 
@@ -27,7 +27,7 @@ mz = expect(ψ, ("Z", (3, 3)); alg = "bp")
 Every simulation starts with a graph. Vertices represent qubits (or other local degrees of freedom) and edges represent pairs of sites that directly interact:
 
 ```julia
-g = named_grid((5, 5))  # 5x5 square lattice
+g = grid((5, 5))  # 5x5 square lattice
 ```
 
 See [Graphs](graphs.md) for the full list of built-in lattice constructors.

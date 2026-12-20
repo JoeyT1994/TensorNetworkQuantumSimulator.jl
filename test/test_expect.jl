@@ -12,9 +12,9 @@ using Test: @testset, @test
     χ = 2
 
     gs = [
-        (named_grid((nx, 1)), "line"),
-        (named_hexagonal_lattice_graph(nx - 2, ny - 2), "hexagonal"),
-        (named_grid((nx, ny)), "square"),
+        (grid((nx, 1)), "line"),
+        (hexagonal_lattice(nx - 2, ny - 2), "hexagonal"),
+        (grid((nx, ny)), "square"),
     ]
     for (g, g_str) in gs
         ψ = random_tensornetworkstate(ComplexF32, g, "S=1/2"; bond_dimension = χ)

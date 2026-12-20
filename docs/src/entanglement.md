@@ -9,7 +9,7 @@ The von Neumann and Rényi entanglement entropies can be computed via several ba
 For a single bond, the BP messages provide a cheap estimate of the entanglement spectrum without constructing a full reduced density matrix. This is the recommended approach when computing entanglement across many bonds iteratively, as it is fast and scales linearly in system size:
 
 ```julia
-e = NamedEdge((2, 3) => (3, 3))
+e = Edge((2, 3) => (3, 3))
 
 # Von Neumann entropy across the bond
 s = von_neumann_entanglement_entropy(ψ, e; alg = "bp")

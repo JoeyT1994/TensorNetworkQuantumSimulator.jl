@@ -6,7 +6,7 @@ function main()
     g = heavy_hexagonal_lattice(5, 5)
 
     #Define an edge coloring
-    ec = edge_color(g, 3)
+    ec = edge_coloring(g, 3)
 
     #Define the gate parametrs
     J = pi / 4

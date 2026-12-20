@@ -9,7 +9,7 @@ stored_layers(qf::QuadraticForm) = (ket(qf), operator(qf))
 #No whole-network `bra`: the dual is taken lazily per vertex/edge below, and there is no
 #`prime`/`dag` for a TensorNetworkState to build one with.
 bra_tensor(qf::QuadraticForm, v) = dag(prime(ket(qf)[v]))
-bra_virtualinds(qf::QuadraticForm, edge::NamedEdge) = dag.(prime.(virtualinds(ket(qf), edge)))
+bra_virtualinds(qf::QuadraticForm, edge::Edge) = dag.(prime.(virtualinds(ket(qf), edge)))
 
 Base.copy(qf::QuadraticForm) = QuadraticForm(copy(qf.ket), copy(qf.operator))
 

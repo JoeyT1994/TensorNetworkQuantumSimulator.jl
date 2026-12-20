@@ -17,6 +17,12 @@ end
 
 build_graph_from_circuit(circuit::Circuit) = build_graph_from_circuit(circuit.gates; qubits = circuit.qubits)
 
+# The graph induced by a circuit whose entries are (gate, vertices, optional parameter):
+# one vertex per qubit and an edge for every pair that a two-site gate couples.
+function build_graph_from_circuit(circ::Vector; qubits = unique(Iterators.flatten(gate[2] for gate in circ)))
+    return interaction_graph((gate[2] for gate in circ); vertices = qubits)
+end
+
 function apply_gates(circuit::Circuit, ψ::Union{TensorNetworkState, BeliefPropagationCache}; kwargs...)
     all(v -> has_vertex(graph(ψ), v), circuit.qubits) ||
         throw(ArgumentError("the state must contain every declared qubit of the circuit"))

@@ -22,7 +22,7 @@ tn = TensorNetwork(Dictionary(["a", "b", "c"], [t_a, t_b, t_c]))
 z = contract(tn; alg = "exact")
 
 # Random tensor network with graph-specified connectivity and given bond dimension
-g = named_grid((3, 3))
+g = grid((3, 3))
 tn = random_tensornetwork(Float64, g; bond_dimension = 4)
 
 # Should return a scalar
@@ -34,7 +34,7 @@ z = contract(tn; alg = "exact")
 The library ships with a built-in constructor for the classical Ising-model partition function on an arbitrary graph. Contracting it yields ``Z(β) = \sum_{\{σ\}} \exp(β \sum_{(u,v)} J_{uv}\, σ_u σ_v)``:
 
 ```julia
-g = named_grid((4, 4))
+g = grid((4, 4))
 β = 0.4
 Z_tn = ising_partitionfunction(g, β)              # uniform J = 1
 Z = contract(Z_tn; alg = "bp")                    # approximate via belief propagation
@@ -88,7 +88,7 @@ For benchmarking and exploration of topologically ordered states, the library pr
 ψ = toriccode_groundstate(4)                      # 4 × 4 torus, S=1/2 sites by default
 
 # Or supply your own site indices (one qubit per vertex of a periodic n × n grid)
-g = named_grid((4, 4); periodic = true)
+g = grid((4, 4); periodic = true)
 s = siteinds("S=1/2", g)
 ψ = toriccode_groundstate(4, s)
 ```
@@ -125,7 +125,7 @@ alternates spin-1/2 sites with bosons of maximum occupation 3.
 ```jldoctest
 julia> using TensorNetworkQuantumSimulator
 
-julia> g = named_path_graph(4);
+julia> g = chain(4);
 
 julia> s = siteinds("S=1/2", g);
 
@@ -162,7 +162,7 @@ with `nmax` bosons gives the zero vector.
 ```julia
 using TensorNetworkQuantumSimulator
 
-g = named_path_graph(4)
+g = chain(4)
 s = siteinds("Boson", g; nmax = 3)
 ψ = zerostate(g, s)
 ψ, _ = apply_gates([op("Adag", only(s[2]))], ψ)
@@ -216,7 +216,7 @@ register_op!
 Both `TensorNetwork` and `TensorNetworkState` support useful operations for accessing information about them:
 
 ```julia
-graph(tn)             # underlying NamedGraph
+graph(tn)             # underlying Graph
 vertices(tn)          # all vertices
 neighbors(tn, v)      # neighboring vertices of v
 edges(tn)             # all edges

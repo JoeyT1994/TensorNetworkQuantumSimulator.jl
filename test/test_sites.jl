@@ -4,7 +4,7 @@ using TensorNetworkQuantumSimulator
 using TensorNetworkQuantumSimulator: SITE_TYPES, SITE_TAGS, site_tag
 using TensorNetworkQuantumSimulator.TensorInterface: apply, array, new_index
 
-const g = named_path_graph(2)
+const g = chain(2)
 @testset "Sites with the same dimension" begin
     register_site!("Atom"; dimension = Int32(2), aliases = ("Emitter",))
     try

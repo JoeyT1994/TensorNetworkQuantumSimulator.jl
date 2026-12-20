@@ -8,7 +8,7 @@ const TNQS = TensorNetworkQuantumSimulator
 
 @testset "Test BoundaryMPS" begin
     Random.seed!(123)
-    g = named_grid((3, 3))
+    g = grid((3, 3))
 
     #BMPS Cache
     for eltype in [Float32, Float64, ComplexF32, ComplexF64]
@@ -42,7 +42,7 @@ const TNQS = TensorNetworkQuantumSimulator
         ψ_BMPS = update(ψ_BMPS)
         # contraction orders are memoised only while a cache updates: none are left behind
         @test isempty(TNQS.contraction_sequences(ψ_BMPS))
-        @test isempty(TNQS.contraction_sequences(TNQS.update_partition(ψ_BMPS, first(TNQS.quotientvertices(ψ_BMPS)))))
+        @test isempty(TNQS.contraction_sequences(TNQS.update_partition(ψ_BMPS, first(TNQS.partitions(ψ_BMPS)))))
         z_bmps = partitionfunction(ψ_BMPS)
         @test z_bmps ≈ norm_sqr(ψ; alg = "exact")
         @test z_bmps ≈ norm_sqr(ψ; alg = "boundarymps", env_maxdim = 4)

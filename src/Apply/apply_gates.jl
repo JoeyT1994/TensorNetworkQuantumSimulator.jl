@@ -86,7 +86,7 @@ function apply_gate!(
     )
 
     if nv == 2
-        has_edge(graph(ψ_bpc), NamedEdge(first(v⃗) => last(v⃗))) || error(
+        has_edge(graph(ψ_bpc), Edge(first(v⃗) => last(v⃗))) || error(
             "apply_gate!: cannot apply a two-site gate on the non-adjacent vertices " *
             "$(first(v⃗)) and $(last(v⃗)). Simple update requires the two sites to share an " *
             "edge of the tensor-network graph.",
@@ -99,7 +99,7 @@ function apply_gate!(
     updated_tensors, s_values, err = simple_update(gate, ψ⃗; envs, apply_kwargs...)
     if nv == 2
         v1, v2 = v⃗
-        e = NamedEdge(v1 => v2)
+        e = Edge(v1 => v2)
         ind2 = commonind(s_values, first(updated_tensors))
         δuv = map_diag(sign, replaceind(dag(s_values), ind2, prime(ind2)))
         s_values = dense(s_values) * dense(δuv)

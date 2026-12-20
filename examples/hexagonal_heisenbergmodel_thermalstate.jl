@@ -3,7 +3,7 @@ using TensorNetworkQuantumSimulator: scalar_factors_quotient, TensorNetworkQuant
 
 function main()
     χ = 32
-    g = named_hexagonal_lattice_graph(2,2; periodic = true)
+    g = hexagonal_lattice(2,2; periodic = true)
     s = siteinds("S=1/2", g; inds_per_site = 2)
     ψ = identity_tensornetworkstate(Float64, g, s)
     ψ_bpc = update(BeliefPropagationCache(ψ))
@@ -12,7 +12,7 @@ function main()
     dβ = 0.01
     J = 1.0
 
-    ec = edge_color(g, 3)
+    ec = edge_coloring(g, 3)
     apply_kwargs= (; maxdim = χ, cutoff = 1e-14, normalize_tensors = false)
     two_site_gates = Tensor[]
     for es in ec

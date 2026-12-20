@@ -6,7 +6,7 @@ using TensorNetworkQuantumSimulator: TensorInterface as TI, bp_factors, setmessa
 import ITensors as IT
 
 @testset "Converting a cache preserves the original" begin
-    ψ = zerostate(named_path_graph(2))
+    ψ = zerostate(chain(2))
     e = only(edges(ψ))
     for form in (QuadraticForm(ψ), BilinearForm(ψ, ψ))
         cache = BeliefPropagationCache(form)

@@ -9,7 +9,6 @@ for f in [
         :(graph),
         :datatype,
         :scalartype,
-        :(NamedGraphs.leafless_edge_induced_subgraphs),
     ]
     @eval begin
         function $f(form::AbstractForm, args...; kwargs...)
@@ -25,7 +24,7 @@ function map_tensors!(f::Function, form::AbstractForm, vs = vertices(form))
     return form
 end
 
-function virtualinds(form::AbstractForm, edge::NamedEdge)
+function virtualinds(form::AbstractForm, edge::Edge)
     return Index[virtualinds(ket(form), edge); virtualinds(operator(form), edge); bra_virtualinds(form, edge)]
 end
 

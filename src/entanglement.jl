@@ -56,7 +56,7 @@ function renyi_entropy(a::Tensor, row_inds = inds(a; plev = 0); normalize = true
 end
 
 """
-    renyi_entropy(bp_cache::BeliefPropagationCache, e::NamedEdge; α)
+    renyi_entropy(bp_cache::BeliefPropagationCache, e::Edge; α)
 
 Compute the Rényi entropy of order `α` across the bond `e` using the BP messages stored
 in `bp_cache`.
@@ -74,7 +74,7 @@ BP fixed point). Requires the cache to already be updated.
 """
 function renyi_entropy(
     bp_cache::BeliefPropagationCache,
-    e::NamedEdge;
+    e::Edge;
     α::Real
 )
     m1, m2 = message(bp_cache, e), message(bp_cache, reverse(e))
@@ -87,7 +87,7 @@ function renyi_entropy(
 end
 
 """
-    renyi_entropy(tns::TensorNetworkState, e::NamedEdge; alg, α)
+    renyi_entropy(tns::TensorNetworkState, e::Edge; alg, α)
 
 Compute the Rényi entropy of order `α` across the bond `e` of a `TensorNetworkState`.
 
@@ -104,13 +104,13 @@ updating the cache explicitly and calling `renyi_entropy(bp_cache, e; α)`.
 - `α`: Rényi index.
 - `cache_update_kwargs`: Keyword arguments for the BP `update` (default `default_bp_update_kwargs(tns)`).
 """
-function renyi_entropy(tns::TensorNetworkState, e::NamedEdge; alg, α::Real, kwargs...)
+function renyi_entropy(tns::TensorNetworkState, e::Edge; alg, α::Real, kwargs...)
     algorithm_check(tns, "edge_entropy", alg)
     return renyi_entropy(Algorithm(alg), tns, e; α, kwargs...)
 end
 
 function renyi_entropy(
-        alg::Algorithm"bp", tns::TensorNetworkState, e::NamedEdge;
+        alg::Algorithm"bp", tns::TensorNetworkState, e::Edge;
         α::Real, cache_update_kwargs = default_bp_update_kwargs(tns)
     )
     return renyi_entropy(converged_cache(alg, tns; cache_update_kwargs), e; α)

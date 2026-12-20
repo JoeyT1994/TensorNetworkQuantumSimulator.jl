@@ -148,7 +148,7 @@ function expect(
 end
 
 #Process an observable into more readable form
-function collectobservable(obs::Tuple, g::NamedGraph)
+function collectobservable(obs::Tuple, g::Graph)
 
     coeff = length(obs) == 2 ? 1 : last(obs)
     verts = observables_vertices(obs, g)
@@ -172,11 +172,11 @@ function op_string_function(op_strings, vs)
     return v -> get(op_dict, v, "I")
 end
 
-observables_vertices(observable::Tuple, g::NamedGraph) = collect_vertices(observable[2], g)
-observables_vertices(observables::Vector{<:Tuple}, g::NamedGraph) = unique(collect(Iterators.flatten(observables_vertices(obs, g) for obs in observables)))
+observables_vertices(observable::Tuple, g::Graph) = collect_vertices(g, observable[2])
+observables_vertices(observables::Vector{<:Tuple}, g::Graph) = unique(collect(Iterators.flatten(observables_vertices(obs, g) for obs in observables)))
 
-observable_groups(observable::Tuple, g::NamedGraph) = [observables_vertices(observable, g)]
-observable_groups(observables::Vector{<:Tuple}, g::NamedGraph) = [observables_vertices(o, g) for o in observables]
+observable_groups(observable::Tuple, g::Graph) = [observables_vertices(observable, g)]
+observable_groups(observables::Vector{<:Tuple}, g::Graph) = [observables_vertices(o, g) for o in observables]
 
 # The boundary MPS partitioning ("row" or "col") that keeps every group of vertices within one
 # partition. Single vertices sit in every row and column, so they constrain nothing; with no

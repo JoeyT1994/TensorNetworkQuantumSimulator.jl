@@ -3,7 +3,7 @@ using TensorNetworkQuantumSimulator
 function main()
     nx, ny, nz = 3, 3, 3
     #Build a qubit layout of a 3x3x3 periodic cube
-    g = named_grid((nx, ny, nz); periodic = true)
+    g = grid((nx, ny, nz); periodic = true)
 
     nqubits = length(vertices(g))
     ψ0 = tensornetworkstate(ComplexF32, v -> "↑", g, "S=1/2")
@@ -18,7 +18,7 @@ function main()
 
     #Do a 7-way edge coloring then Trotterise the Hamiltonian into commuting groups
     layer = []
-    ec = edge_color(g, 7)
+    ec = edge_coloring(g, 7)
     append!(layer, ("Rz", [v], h * δt) for v in vertices(g))
     for colored_edges in ec
         append!(layer, ("Rxx", pair, 2 * J * δt) for pair in colored_edges)

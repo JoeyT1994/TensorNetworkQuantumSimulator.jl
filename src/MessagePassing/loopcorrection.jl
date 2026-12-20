@@ -1,5 +1,3 @@
-using NamedGraphs: boundary_edges
-
 function loopcorrected_partitionfunction(
         bp_cache::BeliefPropagationCache,
         max_configuration_size::Integer,
@@ -7,7 +5,7 @@ function loopcorrected_partitionfunction(
     zbp = partitionfunction(bp_cache)
     bp_cache = rescale(bp_cache)
     egs =
-        leafless_edge_induced_subgraphs(graph(bp_cache), max_configuration_size)
+        generalized_loops(graph(bp_cache), max_configuration_size)
     isempty(egs) && return zbp
     ws = weights(bp_cache, egs)
     return zbp * (1 + sum(ws))
@@ -19,7 +17,7 @@ function sim_edgeinduced_subgraph(bpc::BeliefPropagationCache, eg)
     vs = collect(vertices(eg))
     es =
         unique(collect(Iterators.flatten(boundary_edges(bpc, [v]; dir = :out) for v in vs)))
-    updated_es = NamedEdge[]
+    updated_es = Edge[]
     antiprojectors = Tensor[]
     for e in es
         if reverse(e) ∉ updated_es
@@ -48,9 +46,9 @@ function sim_edgeinduced_subgraph(bpc::BeliefPropagationCache, eg)
 end
 
 # The edges into the region spanned by the edges `es`, from outside it.
-function incoming_edges(bpc::BeliefPropagationCache, es::Vector{<:NamedEdge})
+function incoming_edges(bpc::BeliefPropagationCache, es::Vector{<:Edge})
     vs = unique(vcat(src.(es), dst.(es)))
-    return NamedEdge[e for v in vs for e in boundary_edges(bpc, [v]; dir = :in) if e ∉ es && reverse(e) ∉ es]
+    return Edge[e for v in vs for e in boundary_edges(bpc, [v]; dir = :in) if e ∉ es && reverse(e) ∉ es]
 end
 
 #Compute the contraction of the bp configuration specified by the edge induced subgraph eg

@@ -30,7 +30,7 @@ function sample(
     probs_and_bitstrings = NamedTuple[]
     for j in 1:nsamples
         projected_bp_cache = copy(bp_cache)
-        bit_string = Dictionary{keytype(vertices(ψ)), Int}()
+        bit_string = Dictionary{vertextype(ψ), Int}()
         for v in vertices(ψ)
             k, _, _, P = sample_vertex(projected_bp_cache, v)
             # the sample itself is 0, …, d - 1
@@ -56,8 +56,8 @@ function sample(
         kwargs...,
     )
     norm_bmps_cache = BoundaryMPSCache(ψ, norm_env_maxdim; gauge_state, partition_by)
-    leaves = leaf_vertices(quotient_graph(supergraph(norm_bmps_cache)))
-    seq = QuotientEdge.(a_star(quotient_graph(supergraph(norm_bmps_cache)), last(leaves), first(leaves)))
+    ends = leaves(quotient(supergraph(norm_bmps_cache)))
+    seq = PartitionEdge.(shortest_path(quotient(supergraph(norm_bmps_cache)), last(ends), first(ends)))
     norm_cache_message_update_kwargs = (; norm_cache_message_update_kwargs..., normalize = false)
     norm_bmps_cache = update(norm_bmps_cache; alg = "bp", edge_sequence = seq, maxiter = 1, message_update_alg = Algorithm("fitting"; norm_cache_message_update_kwargs...))
 
@@ -169,14 +169,14 @@ end
 
 function get_one_sample(
         norm_bmps_cache::BoundaryMPSCache,
-        seq::Vector{<:QuotientEdge};
+        seq::Vector{<:PartitionEdge};
         projected_env_maxdim::Integer,
         kwargs...,
     )
     norm_bmps_cache = copy(norm_bmps_cache)
     cutoff, maxdim = 1.0e-10, projected_env_maxdim
 
-    bit_string = Dictionary{keytype(vertices(network(norm_bmps_cache))), Int}()
+    bit_string = Dictionary{vertextype(network(norm_bmps_cache)), Int}()
     p_over_q_approx = nothing
     logq = 0
     partitions = [dst.(reverse(seq)); src(first(seq))]
@@ -188,7 +188,7 @@ function get_one_sample(
 
         if i < length(partitions)
             next_partition = partitions[i + 1]
-            pe = QuotientEdge(parent(partition), parent(next_partition))
+            pe = PartitionEdge(parent(partition), parent(next_partition))
 
             # Apply the (already projected) ket row to the running single-layer boundary MPS. The
             # cache messages are doubled ket/bra, so we feed the ket-only `incoming_mps` explicitly.
@@ -204,7 +204,7 @@ function get_one_sample(
             incoming_mps = outgoing_mps
         end
 
-        i > 2 && delete_interpartition_messages!(norm_bmps_cache, QuotientEdge(parent(partitions[i - 2]) => parent(partitions[i - 1])))
+        i > 2 && delete_interpartition_messages!(norm_bmps_cache, PartitionEdge(parent(partitions[i - 2]) => parent(partitions[i - 1])))
     end
 
     return p_over_q_approx, logq, bit_string
@@ -213,19 +213,19 @@ end
 #Sample along the column/ row specified by pv with the left incoming MPS message input and the right extractable from the cache
 function sample_partition!(
         norm_bmps_cache::BoundaryMPSCache,
-        partition::QuotientVertex,
+        partition::Partition,
         bit_string::Dictionary;
         kwargs...,
     )
     g = partition_graph(norm_bmps_cache, partition)
-    leaves = leaf_vertices(g)
-    seq = a_star(g, last(leaves), first(leaves))
+    ends = leaves(g)
+    seq = shortest_path(g, last(ends), first(ends))
     !isempty(seq) && update_partition!(norm_bmps_cache, seq)
     logq = 0.0
     first_trace = nothing
-    vs = [dst.(reverse(seq)); last(leaves)]
+    vs = [dst.(reverse(seq)); last(ends)]
     for (i, v) in enumerate(vs)
-        i > 1 && update_partition!(norm_bmps_cache, [NamedEdge(vs[i - 1] => v)])
+        i > 1 && update_partition!(norm_bmps_cache, [Edge(vs[i - 1] => v)])
         k, q, ρ_tr, P = sample_vertex(norm_bmps_cache, v)
         i == 1 && (first_trace = ρ_tr)
         # the sample itself is 0, …, d - 1

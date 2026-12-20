@@ -6,7 +6,7 @@ using Test: @testset, @test
 
 @testset "Test forms" begin
     Random.seed!(123)
-    g = named_grid((3, 3))
+    g = grid((3, 3))
     s = siteinds("S=1/2", g)
 
     #Quadratic Form
@@ -27,7 +27,7 @@ using Test: @testset, @test
     end
 
     #BiLinear Form
-    g = named_comb_tree((3, 3))
+    g = comb_tree((3, 3))
     s = siteinds("S=1/2", g)
     for eltype in [Float32, Float64, ComplexF32, ComplexF64]
         ψ = random_tensornetworkstate(eltype, g, s; bond_dimension = 3)

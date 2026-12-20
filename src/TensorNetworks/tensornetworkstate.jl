@@ -21,7 +21,7 @@ tensors(tns::TensorNetworkState) = tensors(tensornetwork(tns))
 Base.copy(tns::TensorNetworkState) = TensorNetworkState(copy(tensornetwork(tns)), copy(siteinds(tns)))
 
 TensorNetworkState(tn::TensorNetwork) = TensorNetworkState(tn, siteinds(tn))
-TensorNetworkState(tensors::Dictionary, g::NamedGraph) = TensorNetworkState(TensorNetwork(tensors, g))
+TensorNetworkState(tensors::Dictionary, g::Graph) = TensorNetworkState(TensorNetwork(tensors, g))
 TensorNetworkState(tensors::Union{Dictionary, Vector{<:Tensor}}) = TensorNetworkState(TensorNetwork(tensors))
 
 Base.getindex(tns::TensorNetworkState, args...; kwargs...) = getindex(tensornetwork(tns), args...; kwargs...)
@@ -82,7 +82,7 @@ function random_tensornetworkstate(eltype, g::AbstractGraph, siteinds::Dictionar
     l = edge_indices(g, bond_dimension)
     tensors = Dictionary{vertextype(g), Tensor}()
     for v in vs
-        is = vcat(siteinds[v], [l[NamedEdge(v => vn)] for vn in neighbors(g, v)])
+        is = vcat(siteinds[v], [l[Edge(v => vn)] for vn in neighbors(g, v)])
         set!(tensors, v, random_tensor(eltype, is))
     end
     return TensorNetworkState(TensorNetwork(tensors, g), siteinds)
@@ -175,13 +175,13 @@ function tensornetworkstate(f::Function, args...; kwargs...)
     return tensornetworkstate(Float64, f, args...; kwargs...)
 end
 
-function NamedGraphs.vertices(t::Tensor, tns::TensorNetworkState)
+function vertices(t::Tensor, tns::TensorNetworkState)
     t_inds = inds(t)
     return filter(v -> !isempty(intersect(t_inds, siteinds(tns, v))), collect(vertices(tns)))
 end
 
 # Look up all gates in one pass over the sites. Return each vertex once, in network order.
-function NamedGraphs.vertices(gates::AbstractVector{<:Tensor}, tns::TensorNetworkState)
+function vertices(gates::AbstractVector{<:Tensor}, tns::TensorNetworkState)
     vs = collect(vertices(tns))
     position = Dict(i => k for (k, v) in enumerate(vs) for i in siteinds(tns, v))
     return map(gates) do gate

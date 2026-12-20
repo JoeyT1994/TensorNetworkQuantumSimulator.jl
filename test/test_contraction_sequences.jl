@@ -33,7 +33,7 @@ collect_leaves!(acc, x) = (for y in x; collect_leaves!(acc, y); end; acc)
     @test TNQS.to_contraction_sequence(node([node([L(1), L(3)]), L(2)])) == [[1, 3], 2]
 
     # --- backend output is a complete, well-formed contraction tree (for each optimizer).
-    g = named_grid((3, 3))
+    g = grid((3, 3))
     tn = random_tensornetwork(Float64, g; bond_dimension = 2)
     tensors = [tn[v] for v in vertices(tn)]
     n = length(tensors)

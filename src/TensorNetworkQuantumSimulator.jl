@@ -21,10 +21,6 @@ include("MessagePassing/abstractbeliefpropagationcache.jl")
 include("MessagePassing/beliefpropagationcache.jl")
 include("MessagePassing/boundarympscache.jl")
 include("MessagePassing/loopcorrection.jl")
-include("GraphExtensions/graph_utils.jl")
-include("GraphExtensions/constructors.jl")
-include("GraphExtensions/edge_coloring.jl")
-include("Planar/planar_embedding.jl")
 include("MessagePassing/ctmrg_rules.jl")
 include("MessagePassing/ctmrg.jl")
 include("utils.jl")
@@ -51,28 +47,25 @@ include("rdm.jl")
 include(BACKEND_COMPAT)
 
 
+# The graph layer is FastGraphs: its names are available from this package too.
+for name in names(FastGraphs)
+    name === :FastGraphs || @eval export $name
+end
+
 export
-    vertices,
-    edges,
-    add_edge,
-    degree,
     apply_gates,
     apply_gates_full_update,
     apply_circuit,
     register_gate!,
     register_alias!,
     unregister_gate!,
-    rem_vertex!,
     truncate,
     expect,
     Hamiltonian,
     trotter_gates,
-    is_tree,
     maxvirtualdim,
     siteinds,
-    edge_color,
     zerostate,
-    named_grid,
     sample,
     TensorNetworkState,
     tensornetworkstate,
@@ -89,14 +82,6 @@ export
     identity_tensornetworkstate,
     random_tensornetwork,
     inner,
-    named_comb_tree,
-    named_hexagonal_lattice_graph,
-    named_path_graph,
-    neighbors,
-    center,
-    NamedGraph,
-    NamedEdge,
-    graph,
     datatype,
     scalartype,
     BoundaryMPSCache,
@@ -123,26 +108,13 @@ export
     map_virtualinds!,
     map_tensors,
     map_tensors!,
-    rem_vertex,
-    src,
-    dst,
     normalize,
     QuadraticForm,
     BilinearForm,
     sample_certified,
     sample_directly_certified,
-    vertextype,
     virtualind,
     virtualinds,
-    nv,
-    heavy_hexagonal_lattice,
-    named_triangular_lattice_graph,
-    kagome_lattice,
-    penrose_tiling,
-    PlanarEmbedding,
-    planar_embedding,
-    vertex_polygon,
-    lieb_lattice,
     rescale,
     renyi_entropy,
     von_neumann_entanglement_entropy,

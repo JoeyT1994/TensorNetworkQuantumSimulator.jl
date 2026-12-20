@@ -1,15 +1,14 @@
-using Graphs: Graphs
 using Adapt
 
-abstract type AbstractBeliefPropagationCache{V} <: AbstractNamedGraph{V} end
+abstract type AbstractBeliefPropagationCache{V} <: AbstractGraph{V} end
 
 #Interface
 messages(bp_cache::AbstractBeliefPropagationCache) = not_implemented()
 contraction_sequences(bp_cache::AbstractBeliefPropagationCache) = not_implemented()
 
 const Message = Union{Tensor, Vector{Tensor}}
-const MessageDict = Dictionary{<:NamedEdge, <:Message}
-default_messages() = Dictionary{NamedEdge, Message}()
+const MessageDict = Dictionary{<:Edge, <:Message}
+default_messages() = Dictionary{Edge, Message}()
 
 function rescale_messages!(
         bp_cache::AbstractBeliefPropagationCache, edges::Vector{<:AbstractEdge}; kwargs...
@@ -67,25 +66,6 @@ function setindex_preserve!(bp_cache::AbstractBeliefPropagationCache, value::Ten
     return bp_cache
 end
 
-#Forward onto the graph
-for f in [
-        :(NamedGraphs.edgetype),
-        :(NamedGraphs.vertices),
-        :(NamedGraphs.edges),
-        :(NamedGraphs.steiner_tree),
-        :(NamedGraphs.is_tree),
-    ]
-    @eval begin
-        function $f(bp_cache::AbstractBeliefPropagationCache, args...; kwargs...)
-            return $f(graph(bp_cache), args...; kwargs...)
-        end
-    end
-end
-
-NamedGraphs.encoded_vertex(bp_cache::AbstractBeliefPropagationCache, vertex) = NamedGraphs.encoded_vertex(graph(bp_cache), vertex)
-NamedGraphs.decoded_vertex(bp_cache::AbstractBeliefPropagationCache, code::Integer) = NamedGraphs.decoded_vertex(graph(bp_cache), code)
-NamedGraphs.encoded_graph(bp_cache::AbstractBeliefPropagationCache) = NamedGraphs.encoded_graph(graph(bp_cache))
-
 #Functions derived from the interface
 function deletemessage!(bp_cache::AbstractBeliefPropagationCache, e::AbstractEdge)
     ms = messages(bp_cache)
@@ -134,13 +114,13 @@ function deletemessages!(
 end
 
 function vertex_scalars(
-        bp_cache::AbstractBeliefPropagationCache, vertices = collect(Graphs.vertices(bp_cache)); kwargs...
+        bp_cache::AbstractBeliefPropagationCache, vertices = collect(vertices(bp_cache)); kwargs...
     )
     return map(v -> vertex_scalar(bp_cache, v; kwargs...), vertices)
 end
 
 function edge_scalars(
-        bp_cache::AbstractBeliefPropagationCache, edges = Graphs.edges(bp_cache); kwargs...
+        bp_cache::AbstractBeliefPropagationCache, edges = edges(bp_cache); kwargs...
     )
     return map(e -> edge_scalar(bp_cache, e; kwargs...), edges)
 end
@@ -159,7 +139,7 @@ function incoming_messages(bp_cache::AbstractBeliefPropagationCache, vs::Vector;
         return messages(bp_cache, incoming)
     end
     region = Set(vs)
-    incoming = NamedGraphs.edgetype(bp_cache)[]
+    incoming = edgetype(bp_cache)[]
     for v in region, e in incident_edges(bp_cache, v; dir = :in)
         src(e) ∉ region && e ∉ ignore_edges && push!(incoming, e)
     end
@@ -198,7 +178,7 @@ end
 # contraction order is memoised in the cache; `update` and `update_partition!` clear the memo when
 # they are done.
 function updated_message(
-        alg::Algorithm"contract", bp_cache::AbstractBeliefPropagationCache, edge::NamedEdge
+        alg::Algorithm"contract", bp_cache::AbstractBeliefPropagationCache, edge::Edge
     )
     vertex = src(edge)
     incoming_ms = incoming_messages(bp_cache, vertex; ignore_edges = (reverse(edge),))
@@ -227,7 +207,7 @@ end
 
 function updated_message(
         bp_cache::AbstractBeliefPropagationCache,
-        edge::NamedEdge;
+        edge::Edge;
         alg = default_message_update_alg(bp_cache),
         kwargs...,
     )

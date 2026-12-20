@@ -6,7 +6,7 @@ using TensorNetworkQuantumSimulator.TensorInterface: apply, array
 using Test: @testset, @test, @test_throws
 
 @testset "Circuit gates are their registry operators" begin
-    g = named_path_graph(2)
+    g = chain(2)
     s = siteinds("S=1/2", g)
     s1, s2 = only(s[1]), only(s[2])
     # the first site is the most significant: CNOT, controlled on s1, flips s2
@@ -22,7 +22,7 @@ using Test: @testset, @test, @test_throws
 end
 
 @testset "Hamiltonian time step" begin
-    g = named_path_graph(2)
+    g = chain(2)
     s = siteinds("Boson", g; nmax = 1)
     e = only(edges(g))
     H = Hamiltonian(g)
@@ -59,7 +59,7 @@ end
 
     #Ising circuit on a square grid
     Random.seed!(123)
-    g = named_grid((3, 3))
+    g = grid((3, 3))
 
     s = siteinds("S=1", g)
     ψ0 = random_tensornetworkstate(ComplexF32, g; bond_dimension = 1)
@@ -77,7 +77,7 @@ end
     append!(layer, ("Rz", v, 2 * hz * dt) for v in vertices(g))
 
     #For two site gates do an edge coloring to Trotterise the circuit
-    ec = edge_color(g, 4)
+    ec = edge_coloring(g, 4)
     for colored_edges in ec
         append!(layer, ("Rzz", pair, 2 * J * dt) for pair in colored_edges)
     end
@@ -102,7 +102,7 @@ end
 
     # Apply both the built-in Rz and our newly-registered MyZRot to identical
     # initial states. They should produce the same expectation values.
-    g = named_grid((2, 2))
+    g = grid((2, 2))
     apply_kwargs = (; maxdim = 2, cutoff = 1.0e-12, normalize_tensors = false)
     θ = 0.7
     v = (1, 1)

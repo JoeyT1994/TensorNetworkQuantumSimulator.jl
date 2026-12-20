@@ -8,12 +8,12 @@ function main()
     χ = 2
 
     gs = [
-        (named_grid((nx, 1)), "line"),
-        (named_hexagonal_lattice_graph(nx - 2, ny - 2), "hexagonal"),
-        (named_grid((nx, ny)), "square"),
+        (grid((nx, 1)), "line"),
+        (hexagonal_lattice(nx - 2, ny - 2), "hexagonal"),
+        (grid((nx, ny)), "square"),
     ]
     for (g, g_str) in gs
-        println("Testing for $g_str lattice with $(nv(g)) vertices")
+        println("Testing for $g_str lattice with $(nvertices(g)) vertices")
         ψ = random_tensornetworkstate(ComplexF32, g, "S=1/2"; bond_dimension = χ)
         v_centre = first(center(g))
         sz_bp = expect(ψ, ("Z", v_centre); alg = "bp")

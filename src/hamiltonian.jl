@@ -27,14 +27,14 @@ Each function is evaluated once per edge or vertex when the model is built.
   `U Nᵢ(Nᵢ - 1)/2 - μ Nᵢ` on each vertex (`J = 1`, `U = μ = 0` by default).
 """
 mutable struct Hamiltonian{V}
-    const graph::NamedGraph{V}
+    const graph::Graph{V}
     tail::Union{Nothing, HamiltonianTerm{V}}
 end
-Hamiltonian(g::NamedGraph) = Hamiltonian(g, nothing)
+Hamiltonian(g::Graph) = Hamiltonian(g, nothing)
 graph(H::Hamiltonian) = H.graph
 Base.length(H::Hamiltonian) = isnothing(H.tail) ? 0 : H.tail.position
 Base.isempty(H::Hamiltonian) = isnothing(H.tail)
-Base.show(io::IO, H::Hamiltonian) = print(io, "Hamiltonian with ", length(H), " terms on ", nv(graph(H)), " sites")
+Base.show(io::IO, H::Hamiltonian) = print(io, "Hamiltonian with ", length(H), " terms on ", nvertices(graph(H)), " sites")
 
 function Base.push!(H::Hamiltonian{V}, term::Tuple) where {V}
     length(term) in (2, 3) || throw(ArgumentError("Expected (operators, vertices[, coefficient])."))
@@ -65,7 +65,7 @@ end
 Base.propertynames(::Hamiltonian, private::Bool = false) = private ? (:graph, :terms, :tail) : (:graph, :terms)
 Base.getproperty(H::Hamiltonian, name::Symbol) = name === :terms ? observables(H; snapshot = true) : getfield(H, name)
 
-function Hamiltonian(model::AbstractString, g::NamedGraph; kwargs...)
+function Hamiltonian(model::AbstractString, g::Graph; kwargs...)
     name = lowercase(model)
     name == "tfi" && return ising_hamiltonian(g; kwargs...)
     name == "xyz" && return xyz_hamiltonian(g; kwargs...)
@@ -150,7 +150,7 @@ end
 # Reuse a supplied cache for every term it covers. Build the other direction only if needed.
 function expect(alg::Algorithm"boundarymps", cache::BoundaryMPSCache, H::Hamiltonian; kwargs...)
     isempty(H) && return zero(scalartype(cache))
-    batches = group(o -> allequal(quotientvertices(cache, o[2])), observables(H))
+    batches = group(o -> allequal(partitions(cache, o[2])), observables(H))
     return sum(pairs(batches)) do (covered, batch)
         covered && return sum(expect(alg, cache, batch; kwargs...))
         sum(expect(alg, network(cache), batch; env_maxdim = env_maxdim(cache), gauge_state = false, kwargs...))
@@ -158,14 +158,14 @@ function expect(alg::Algorithm"boundarymps", cache::BoundaryMPSCache, H::Hamilto
 end
 
 # Build the product in the supplied vertex order. Only the key is undirected.
-function local_hamiltonians(g::NamedGraph{V}, obs, s) where {V}
+function local_hamiltonians(g::Graph{V}, obs, s) where {V}
     onsite = Dictionary{V, Tensor}()
-    bonds = Dictionary{NamedEdge{V}, Tensor}()
+    bonds = Dictionary{Edge{V}, Tensor}()
     for (names, vs, c) in obs
         if length(vs) == 1
             blocks, key = onsite, only(vs)
         elseif length(vs) == 2 && has_edge(g, vs...)
-            blocks, key = bonds, undirected_bond(g, vs...)
+            blocks, key = bonds, ordered_edge(g, vs...)
         else
             throw(ArgumentError("Trotter gates require a single vertex or two neighbours, got $vs."))
         end
@@ -191,8 +191,8 @@ function commuting_bonds(obs::Vector{ObservableTerm{V}}) where {V}
 end
 
 function trotter_layers(g, onsite, bonds, edge_groups)
-    groups = isnothing(edge_groups) ? color_bonds(g, encoded_bonds(g, keys(bonds))) :
-        checked_edge_groups(g, keys(bonds), edge_groups)
+    groups = isnothing(edge_groups) ? edge_coloring(g, keys(bonds)) :
+        restrict_edge_coloring(g, edge_groups, keys(bonds))
     layers = [Tensor[bonds[e] for e in group] for group in groups]
     isempty(onsite) || pushfirst!(layers, collect(onsite))
     return layers
@@ -206,8 +206,8 @@ or `-dτ` for imaginary time. Reuse the gates with [`apply_gates`](@ref) or
 [`apply_gates_full_update`](@ref).
 
 Terms on each site or bond are summed before exponentiation. By default, only
-active bonds are coloured with [`edge_color`](@ref). To choose a grouping, pass
-`edge_groups = edge_color(g, k)`. Each active bond must appear exactly once.
+active bonds are coloured with [`edge_coloring`](@ref). To choose a grouping, pass
+`edge_groups = edge_coloring(g, k)`. Each active bond must appear exactly once.
 
 First order applies the on-site layer then the bond layers. Second order takes
 half steps around a full central step. When all bonds use the same operator at

@@ -1,23 +1,11 @@
-using Graphs: Graphs, has_vertex
-using NamedGraphs: NamedGraphs
 using Adapt
 
-abstract type AbstractTensorNetwork{V} <: AbstractNamedGraph{V} end
+abstract type AbstractTensorNetwork{V} <: AbstractGraph{V} end
 
 graph(tn::AbstractTensorNetwork) = not_implemented()
 tensors(tn::AbstractTensorNetwork) = not_implemented()
-NamedGraphs.rem_vertex!(tn::AbstractTensorNetwork, v) = not_implemented()
+remove_vertex!(tn::AbstractTensorNetwork, v) = not_implemented()
 add_tensor!(tn::AbstractTensorNetwork, tensor::Tensor, v) = not_implemented()
-
-Graphs.is_directed(::Type{<:AbstractTensorNetwork}) = false
-
-NamedGraphs.encoded_vertex(tn::AbstractTensorNetwork, vertex) = NamedGraphs.encoded_vertex(graph(tn), vertex)
-NamedGraphs.decoded_vertex(tn::AbstractTensorNetwork, code::Integer) = NamedGraphs.decoded_vertex(graph(tn), code)
-NamedGraphs.encoded_graph(tn::AbstractTensorNetwork) = NamedGraphs.encoded_graph(graph(tn))
-NamedGraphs.vertices(tn::AbstractTensorNetwork) = NamedGraphs.vertices(graph(tn))
-NamedGraphs.edges(tn::AbstractTensorNetwork) = NamedGraphs.edges(graph(tn))
-NamedGraphs.edgetype(tn::AbstractTensorNetwork) = NamedGraphs.edgetype(graph(tn))
-NamedGraphs.vertextype(tn::AbstractTensorNetwork) = NamedGraphs.vertextype(graph(tn))
 
 # A new index of dimension `d` for every edge of `g` (tagged `tags(e)`), under both orientations.
 function edge_indices(g::AbstractGraph, d::Integer; tags = e -> "")
@@ -25,8 +13,8 @@ function edge_indices(g::AbstractGraph, d::Integer; tags = e -> "")
     return merge(l, Dictionary(reverse.(collect(edges(g))), collect(l)))
 end
 
-virtualinds(tn::AbstractTensorNetwork, e::NamedEdge) = commoninds(tn[src(e)], tn[dst(e)])
-virtualind(tn::AbstractTensorNetwork, e::NamedEdge) = only(virtualinds(tn, e))
+virtualinds(tn::AbstractTensorNetwork, e::Edge) = commoninds(tn[src(e)], tn[dst(e)])
+virtualind(tn::AbstractTensorNetwork, e::Edge) = only(virtualinds(tn, e))
 
 # The legs a BP message carries for the virtual legs `l` of an edge: `l` itself (a form's virtual
 # legs already include every layer), and for a state's norm network also the bra copies `l′†`.

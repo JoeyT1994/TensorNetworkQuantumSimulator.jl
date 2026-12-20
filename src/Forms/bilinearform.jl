@@ -9,7 +9,7 @@ operator(blf::BilinearForm) = blf.operator
 bra(blf::BilinearForm) = blf.bra
 stored_layers(blf::BilinearForm) = (bra(blf), operator(blf), ket(blf))
 bra_tensor(blf::BilinearForm, v) = bra(blf)[v]
-bra_virtualinds(blf::BilinearForm, edge::NamedEdge) = virtualinds(bra(blf), edge)
+bra_virtualinds(blf::BilinearForm, edge::Edge) = virtualinds(bra(blf), edge)
 
 Base.copy(blf::BilinearForm) = BilinearForm(copy(blf.bra), copy(blf.operator), copy(blf.ket))
 

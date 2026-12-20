@@ -1,6 +1,4 @@
 using Dictionaries: Dictionary, set!, delete!
-using Graphs: AbstractGraph, is_tree, connected_components
-using NamedGraphs: post_order_dfs_edges, forest_cover_edge_sequence, boundary_edges, leaf_vertices, a_star
 using LinearAlgebra: normalize
 
 #TODO: Make this show() nicely.
@@ -30,7 +28,7 @@ network(bp_cache::BeliefPropagationCache) = bp_cache.network
 graph(bp_cache::BeliefPropagationCache) = graph(network(bp_cache))
 
 function BeliefPropagationCache(network, messages, contraction_sequences)
-    return BeliefPropagationCache(network, messages, contraction_sequences, forest_cover_edge_sequence(graph(network)))
+    return BeliefPropagationCache(network, messages, contraction_sequences, edge_sweep(graph(network)))
 end
 BeliefPropagationCache(network, messages) = BeliefPropagationCache(network, messages, Dictionary{Pair, Vector}())
 BeliefPropagationCache(network) = BeliefPropagationCache(network, default_messages())
@@ -113,7 +111,7 @@ function rescale_messages!(bp_cache::BeliefPropagationCache, edges::Vector{<:Abs
 end
 
 #Calculate the correlation flowing around single loop of the bp cache via an eigendecomposition
-function loop_correlation(bpc::BeliefPropagationCache, loop::Vector{<:NamedEdge}, target_e::NamedEdge)
+function loop_correlation(bpc::BeliefPropagationCache, loop::Vector{<:Edge}, target_e::Edge)
 
     is_tree(bpc) && return 0
 
@@ -140,7 +138,7 @@ end
 #Calculate the correlations flowing around each of the primitive loops of the BP cache
 function loop_correlations(bpc::BeliefPropagationCache, smallest_loop_size::Integer; kwargs...)
     g = graph(bpc)
-    cycles = NamedGraphs.cycle_to_path.(NamedGraphs.unique_simplecycles_limited_length(g, smallest_loop_size))
+    cycles = cycle_edges.(FastGraphs.cycles(g, smallest_loop_size))
     corrs = []
     for loop in cycles
         corrs = append!(corrs, loop_correlation(bpc, loop[1:(length(loop) - 1)], reverse(last(loop)); kwargs...))

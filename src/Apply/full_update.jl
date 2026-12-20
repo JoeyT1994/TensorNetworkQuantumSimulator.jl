@@ -266,7 +266,7 @@ cache returned. Call `update` on it before measuring.
   `fidelity` is `NaN`).
 """
 function apply_gates_full_update(
-        circuit::Vector, ψ::TensorNetworkState; env_maxdim::Integer, positions = default_positions(graph(ψ)), kwargs...
+        circuit::Vector, ψ::TensorNetworkState; env_maxdim::Integer, positions = FastGraphs.default_positions(graph(ψ)), kwargs...
     )
     cache = CTMRGCache(copy(ψ), env_maxdim; positions, projector = :svd)
     cache, diagnostics = full_update_sequence(gate_list(circuit, ψ), cache; kwargs...)
@@ -305,7 +305,7 @@ function full_update_sequence(
             push!(affected, v)
             continue
         end
-        length(vs) == 2 && has_edge(g, NamedEdge(vs[1] => vs[2])) ||
+        length(vs) == 2 && has_edge(g, Edge(vs[1] => vs[2])) ||
             error("full update: two-site gates must act on neighbouring vertices; got $vs.")
         u, v = vs
         ψ = network(cache)

@@ -4,7 +4,7 @@
 
 ![Overview of TensorNetworkQuantumSimulator.jl](docs/src/mainfig.svg)
 
-A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks (TNs) of near-arbitrary geometry. Built on top of [ITensors](https://github.com/ITensor/ITensors.jl) and [NamedGraphs](https://github.com/ITensor/NamedGraphs.jl).
+A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks (TNs) of near-arbitrary geometry. Built on top of [ITensors](https://github.com/ITensor/ITensors.jl) and [FastGraphs](https://github.com/JoeyT1994/FastGraphs.jl).
 
 The main workhorses of the simulation are _belief propagation_ (BP) and the _singular value decomposition_ for applying gates, and _BP_, _boundary MPS_, or _CTMRG_ for estimating expectation values, partition functions, and sampling. Circuits can be built directly in Julia or imported from OpenQASM 2 and [Qiskit.jl](https://github.com/Qiskit/Qiskit.jl).
 
@@ -41,7 +41,7 @@ energy and the magnetization at the center of the lattice.
 ```julia
 using TensorNetworkQuantumSimulator
 
-g = named_grid((5, 5))
+g = grid((5, 5))
 ψ = tensornetworkstate(ComplexF32, v -> "↑", g, "S=1/2")
 H = Hamiltonian("TFI", g; J = 1.0, hx = 2.5)
 
@@ -63,22 +63,22 @@ a circuit gate by gate or import one from Qiskit.
 
 ![Built-in lattice geometries](docs/src/lattices.svg)
 
-The starting point of most calculations is a `NamedGraph` that encodes the geometry of your tensor network. Vertices correspond to qubits (or qutrits, bosonic sites, etc.) and edges correspond to pairs of sites that directly interact. Built-in constructors are provided for common lattices:
+The starting point of most calculations is a `Graph` that encodes the geometry of your tensor network. Vertices correspond to qubits (or qutrits, bosonic sites, etc.) and edges correspond to pairs of sites that directly interact. Built-in constructors are provided for common lattices:
 
 ```julia
-g = named_grid((5, 5))                          # 2D square lattice
-g = named_grid((3, 3, 3); periodic = true)      # 3D periodic cubic lattice
-g = named_hexagonal_lattice_graph(4, 4)         # hexagonal lattice
+g = grid((5, 5))                          # 2D square lattice
+g = grid((3, 3, 3); periodic = true)      # 3D periodic cubic lattice
+g = hexagonal_lattice(4, 4)         # hexagonal lattice
 g = heavy_hexagonal_lattice(5, 5)               # heavy-hexagonal lattice (IBM topology)
 g = lieb_lattice(5, 5)                          # Lieb lattice
-g = named_triangular_lattice_graph(5, 5)        # triangular lattice
+g = triangular_lattice(5, 5)        # triangular lattice
 g = kagome_lattice(3, 3)                        # kagome lattice
 g = penrose_tiling(3)                           # Penrose rhombus tiling
-g = named_path_graph(10)                        # 1D chain (MPS)
-g = named_comb_tree((4, 4))                     # comb tree
+g = chain(10)                        # 1D chain (MPS)
+g = comb_tree((4, 4))                     # comb tree
 ```
 
-Custom graphs can also be built directly with [NamedGraphs.jl](https://github.com/ITensor/NamedGraphs.jl) or inferred from imported quantum circuits with `build_graph_from_circuit(circuit)`.
+Custom graphs can also be built directly with [FastGraphs.jl](https://github.com/JoeyT1994/FastGraphs.jl) or inferred from imported quantum circuits with `build_graph_from_circuit(circuit)`.
 
 ### Constructing Tensor Networks and States
 
@@ -121,12 +121,12 @@ applies half the field rotation, and each bond gets one `Rzz` gate.
 ```julia
 J, hx, dt = 1.0, 2.5, 0.01
 field = [("Rx", [v], hx * dt) for v in vertices(g)]
-bonds = [("Rzz", e, 2 * J * dt) for group in edge_color(g) for e in group]
+bonds = [("Rzz", e, 2 * J * dt) for group in edge_coloring(g) for e in group]
 layer = [field; bonds; field]
 ```
 
 Each group contains disjoint bonds, so `apply_gates` can reuse the BP environment
-within a group. Use `edge_color(g, k)` to request a specific number of groups.
+within a group. Use `edge_coloring(g, k)` to request a specific number of groups.
 
 Circuits exported as OpenQASM 2 (e.g. via Python Qiskit's `qasm2.dumps`) or built with Qiskit.jl can also be imported directly with `circuit_from_qasm` and `circuit_from_qiskit`; see [Circuits from Qiskit](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/qiskit/).
 
@@ -223,7 +223,7 @@ Reduce the bond dimension of an existing TNS:
 
 ## Supported Gates
 
-Gates are specified as tuples of the form `(gate_string, vertices)` or `(gate_string, vertices, parameter)`. The vertices can be a vector of one or two graph vertices, or a `NamedEdge` for two-qubit gates. All parameterised gates follow the Qiskit convention.
+Gates are specified as tuples of the form `(gate_string, vertices)` or `(gate_string, vertices, parameter)`. The vertices can be a vector of one or two graph vertices, or a `Edge` for two-qubit gates. All parameterised gates follow the Qiskit convention.
 
 **One-qubit gates** (parameter in parentheses where required):
 
@@ -264,7 +264,7 @@ To run contractions on a GPU, load the relevant Julia package (e.g. CUDA.jl or M
 using TensorNetworkQuantumSimulator
 import CUDA
 
-g = named_grid((8, 8))
+g = grid((8, 8))
 ψ_cpu = random_tensornetworkstate(ComplexF32, g; bond_dimension = 8)
 ψ_gpu = CUDA.cu(ψ_cpu)
 
