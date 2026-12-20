@@ -262,7 +262,7 @@ To run contractions on a GPU, load the relevant Julia package (e.g. CUDA.jl or M
 
 ```julia
 using TensorNetworkQuantumSimulator
-using CUDA
+import CUDA
 
 g = named_grid((8, 8))
 ψ_cpu = random_tensornetworkstate(ComplexF32, g; bond_dimension = 8)
@@ -272,7 +272,9 @@ g = named_grid((8, 8))
 @time expect(ψ_gpu, ("Z", (1, 1)); alg = "boundarymps", env_maxdim = 16)
 ```
 
-Caches can also be transferred: `CUDA.cu(BeliefPropagationCache(ψ))`. Significant speedups are seen on NVIDIA GPUs at moderate to large bond dimensions.
+To move a cache, use `CUDA.cu(BeliefPropagationCache(ψ_cpu))`. For two-site gates,
+the site tensors and QR stay on the GPU. TNQS computes the roots of small BP
+messages on the CPU. See [GPU support](docs/src/advanced.md#gpu-support) for details.
 
 ## Algorithm Guide
 
@@ -352,7 +354,8 @@ order, pass the same `edge_groups` to `trotter_gates` and `truncate`.
 
 For backend authors, `TensorInterface.factorize_svd` now returns
 `(L, R, S, error)`. See the [tensor interface guide](docs/src/tensor_interface.md)
-for the new conventions.
+for the new conventions. Some state and cache types gained type parameters.
+If you use Julia serialization, keep v0.6 available to read older files.
 
 ## Breaking changes in v0.6
 

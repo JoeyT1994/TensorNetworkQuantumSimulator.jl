@@ -10,6 +10,7 @@ Apply a sequence of gates, via simple update, to a `TensorNetworkState` or a `Be
 # Keyword Arguments
 - `cache_update_kwargs`: Keyword arguments for updating the belief propagation cache between gates (reasonable defaults are set).
 - `apply_kwargs`: Keyword arguments for the gate application, such as `maxdim` and `cutoff` for bond dimension truncation.
+- `update_cache`: Refresh BP before overlapping two-site gates and after the circuit (default `true`).
 
 # Returns
 - A tuple containing the updated `TensorNetworkState` or `BeliefPropagationCache` and a vector of truncation errors for each gate application.
@@ -44,6 +45,8 @@ function apply_gates(
         update_cache = true,
         verbose = false,
     )
+    length(gate_vertices) == length(circuit) ||
+        throw(DimensionMismatch("Expected one vertex list per gate, got $(length(gate_vertices)) for $(length(circuit)) gates."))
     ψ_bpc = copy(ψ_bpc)
     # The vertices gates have acted on since the last cache update: a two-site gate touching one of
     # them needs the cache updated first.

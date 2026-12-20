@@ -78,8 +78,7 @@ TI.scalar(t::ITensor) = ITensors.scalar(t)
 TI.apply(o::ITensor, t::ITensor; kwargs...) = ITensors.apply(o, t; kwargs...)
 
 # Diagonal ops, factorizations
-# A device eigensolve has a fixed cost that exceeds a double-precision LAPACK
-# solve, transfers included, until the matrix dimension reaches the hundreds.
+# On an RTX 3070, LAPACK including transfers was faster at 64 and cuSOLVER at 128.
 const DEVICE_EIGEN_MINDIM = 128
 
 function TI.eigen_input(t::ITensor, T)

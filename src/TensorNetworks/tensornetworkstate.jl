@@ -185,7 +185,15 @@ function NamedGraphs.vertices(gates::AbstractVector{<:Tensor}, tns::TensorNetwor
     vs = collect(vertices(tns))
     position = Dict(i => k for (k, v) in enumerate(vs) for i in siteinds(tns, v))
     return map(gates) do gate
-        ks = [position[i] for i in inds(gate) if haskey(position, i)]
+        ks = Int[]
+        for i in inds(gate)
+            k = get(position, i, 0)
+            if !iszero(k)
+                push!(ks, k)
+            elseif iszero(plev(i))
+                throw(ArgumentError("Gate index $i does not belong to this state. Build the gates with siteinds(ψ)."))
+            end
+        end
         vs[unique!(sort!(ks))]
     end
 end

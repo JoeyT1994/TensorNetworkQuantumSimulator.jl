@@ -25,7 +25,8 @@ end
     register_site!(name; dimension, aliases = (), basis_index = nothing)
 
 Register a site type for this Julia session. `dimension` is a positive integer or
-a function of the keywords passed to [`siteinds`](@ref). The optional function
+a function of the keywords passed to [`siteinds`](@ref). Pass one alias as a string
+or several as a tuple of strings. The optional function
 `basis_index(label, d)` maps a label to a one-based basis position or `nothing`.
 Named states registered with [`register_state!`](@ref) take precedence.
 """
@@ -36,6 +37,7 @@ function register_site!(name::String; dimension, aliases = (), basis_index = not
     dimension = dimension isa Function ? dimension : checked_dimension(dimension)
     tag = site_tag(name)
     string(tag) == name || throw(ArgumentError("Site name \"$name\" does not fit in an index tag."))
+    aliases isa AbstractString && (aliases = (aliases,))
     keys = site_key.((name, aliases...))
     for key in keys
         isempty(key) && throw(ArgumentError("Empty site alias."))

@@ -31,7 +31,9 @@ Pass a second argument to request a particular number of groups. See
 
 ## Hamiltonians and time evolution
 
-Build the same step directly from a Hamiltonian, then reuse it to measure the energy.
+Build the same step from a Hamiltonian, then reuse the Hamiltonian to measure
+the energy. Pass `siteinds(ψ)` so the gates act on the physical indices of
+the state you plan to evolve.
 
 ```julia
 using TensorNetworkQuantumSimulator
@@ -108,7 +110,7 @@ apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
   - `cutoff`: Singular value cutoff for truncation.
   - `normalize_tensors`: Whether to locally normalize tensors after each gate application (recommended for numerical stability).
 - `cache_update_kwargs`: Keyword arguments controlling the BP message update between overlapping gate groups.
-- `update_cache`: Whether to update BP messages between gate groups (default `true`).
+- `update_cache` defaults to `true`. BP runs before a two-site gate touches a site already updated since the last sweep, and once at the end. With `false`, each two-site gate still updates the messages on its own bond.
 
 ### Return Values
 

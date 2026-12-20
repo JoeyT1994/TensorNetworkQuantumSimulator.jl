@@ -6,7 +6,7 @@ To run contractions on a GPU, load the relevant Julia package (e.g. CUDA.jl or M
 
 ```julia
 using TensorNetworkQuantumSimulator
-using CUDA
+import CUDA
 
 g = named_grid((8, 8))
 ψ_cpu = random_tensornetworkstate(ComplexF32, g; bond_dimension = 8)
@@ -16,29 +16,35 @@ g = named_grid((8, 8))
 @time expect(ψ_gpu, ("Z", (1, 1)); alg = "boundarymps", env_maxdim = 16)
 ```
 
-TNQS keeps tensors on their original device. Some routines explicitly transfer reduced data to the CPU. For example, full update solves the reduced problem on the CPU and returns the updated tensors to the GPU.
-
-For dense CUDA tensors, two-site simple updates do the QR and its
-conditioning check on the GPU. A triangular solve avoids forming Q when
-the weights are invertible and R is well conditioned.
-
-Diagonal messages need no eigensolve. A device eigensolve has a fixed
-cost, so the roots of dense messages with dimension below 128 are
-computed on the CPU in double precision and uploaded. For larger
-`ComplexF32` and `Float32` messages, a single-precision Hermitian
-eigensolve on the GPU gives candidate eigenpairs. The update checks their
-residuals against the original message. If a residual is large relative
-to the distance from `sqrt_cutoff`, or an eigenvalue is too close to that
-threshold, the update repeats the decomposition in double precision on
-the GPU. The state keeps its original precision.
-
 To transfer a cache directly, use the same conversion.
 
 ```julia
-ψ_bpc_gpu = CUDA.cu(BeliefPropagationCache(ψ))
+ψ_bpc_gpu = CUDA.cu(BeliefPropagationCache(ψ_cpu))
 ```
 
-Significant speedups are seen on NVIDIA GPUs for many operations (BP, BoundaryMPS, Gate Application) at moderate to large bond dimensions. Use `ComplexF32` element types for best GPU performance. We highly recommend CUDA.jl (NVidia GPUs) as speedups are well documented in this case [[Rudolph2026]](index.md#references). Experience using Metal.jl is very limited and so proceed with caution.
+For NVIDIA GPU benchmarks, see [Rudolph and Tindall](index.md#references).
+Testing on Metal.jl has been limited.
+
+### Where the work runs
+
+For dense CUDA tensors, a two-site simple update keeps the site tensors on
+the GPU throughout the QR decomposition. If the environment weights are
+invertible and `R` is well conditioned, a triangular solve skips forming
+`Q` explicitly.
+
+The update needs the square root and inverse square root of each incoming BP
+message. For messages smaller than 128 × 128, TNQS copies the message to the
+CPU, computes both factors and sends them back to the GPU. At these sizes the
+transfer can cost less than launching a GPU eigensolve. Diagonal messages
+skip the eigensolve altogether.
+
+For larger messages, the factors are computed on the GPU. With `ComplexF32`
+or `Float32`, TNQS checks each eigenpair against the original message. If
+roundoff could change which eigenvalues pass `sqrt_cutoff`, it repeats the
+eigensolve in double precision on the GPU. The state keeps its precision.
+
+Full update contracts the environment on the GPU, solves the reduced problem
+on the CPU and returns the updated tensors to the GPU.
 
 ## Loop Corrections
 
@@ -47,6 +53,8 @@ Significant speedups are seen on NVIDIA GPUs for many operations (BP, BoundaryMP
 On loopy graphs, belief propagation provides approximate results. Loop corrections can be used to systematically improve the BP estimate of the norm by accounting for the loops up to size `max_configuration_size` in the graph [[Evenbly2026]](index.md#references):
 
 ```julia
+g = named_grid((4, 4))
+ψ = random_tensornetworkstate(ComplexF64, g; bond_dimension = 2)
 norm_bp = norm_sqr(ψ; alg = "bp")
 norm_lc = norm_sqr(ψ; alg = "loopcorrections", max_configuration_size = 4)
 ```
@@ -63,4 +71,7 @@ The package supports arbitrary element types. Use the first argument of construc
 ψ_real = tensornetworkstate(Float64, v -> "↑", g, "S=1/2")     # real-valued
 ```
 
-Use `ComplexF32` or `Float32` for GPU workloads where single precision suffices. Use `ComplexF64` or `Float64` (or omit the type argument) for higher precision. Imaginary time simulations can all be done without `Complex` arithmetic. Real time simulations will require it (although the conversion will happen automatically if needed).
+Use `ComplexF32` or `Float32` when single precision suffices. Use `ComplexF64`
+or `Float64` for higher precision. Imaginary-time evolution can use real
+arithmetic when both the initial state and the gates are real. Applying a
+complex gate to a real state promotes the affected tensors automatically.

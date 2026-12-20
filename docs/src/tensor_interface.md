@@ -83,6 +83,10 @@ sampling transfers only the local probabilities to the CPU. Full update
 transfers the reduced tensors and uses `adapt_like(ref, t)` to put the
 updated factors back on the device of `ref`.
 
+When `safe_eigen` needs higher precision it calls `eigen_input(t, T)`.
+The default calls `to_cpu(t, T)`. A backend can specialize `eigen_input`
+to promote on the device when that is faster.
+
 Reading a matrix or diagonal leaves the tensor's symmetry sectors intact.
 The returned array contains only the numerical values. The ITensors backend
 rejects graded inputs to `truncated_svd` because its replacement bonds

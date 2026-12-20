@@ -103,8 +103,9 @@ end
 """
     safe_eigen(m::Tensor, args...; kwargs...)
 
-The eigendecomposition of `m` (the backend's `eigen`) in at least double precision, for numerical
-stability. Dense CUDA tensors are promoted on the GPU. The factors return in `m`'s storage.
+Compute the eigendecomposition of `m` in at least double precision. The ITensors
+backend promotes small single-precision CUDA matrices on the CPU and larger dense
+ones on the GPU. The factors return on the original device in the original precision.
 """
 function safe_eigen(m::Tensor, args...; kwargs...)
     T = promote_type(eltype(m), Float64)
