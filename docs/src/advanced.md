@@ -33,30 +33,38 @@ consecutive two-site gates that act on disjoint vertices (a Trotter layer of one
 and applies them together: the site tensors of one shape are stacked, and the weighting by the
 messages, the Householder QR and the update of the tensors are each one cuBLAS call for the whole
 stack. The small factorisations (message roots, the SVD of the gate on the two R factors) run
-threaded on the CPU in double precision. The split is the simple update's own, so the result is
-that of the gates applied in turn.
+threaded on the CPU in double precision. Disjoint gates use the same simple update as
+individual gates for a given set of incoming messages.
 
 Belief propagation updates on such a state are batched too. The vertices are coloured so that
 neighbours differ (two colours on a bipartite lattice), and a sweep updates all messages leaving
-one colour, then the next, each as one batch per shape of site tensor. This converges to the same
-fixed point in about as many sweeps as the sequential schedule.
+one colour, then the next. This changes the order of the updates. On a loopy graph with
+multiple BP fixed points, the order can affect which solution BP reaches. To keep the
+sequential sweep while batching gates, set `batched = false` in `cache_update_kwargs`.
+This applies to the initial environment as well as later updates.
 
 ```julia
 ψ, errors = apply_gates(circuit, ψ_gpu; apply_kwargs)          # batched on CUDA
-ψ, errors = apply_gates(circuit, ψ_gpu; apply_kwargs, batched = false)
-ψ_bpc = update(ψ_bpc; maxiter = 25, tolerance = 1e-5, batched = false)
+bp = (; maxiter = 25, tolerance = 1e-5, batched = false)
+ψ, errors = apply_gates(circuit, ψ_gpu; apply_kwargs, cache_update_kwargs = bp)
+ψ, errors = apply_gates(circuit, ψ_gpu; apply_kwargs, batched = false)  # both sequential
+ψ_bpc_gpu = update(ψ_bpc_gpu; bp...)
 ```
 
-Pass `batched = true` to use the same code on the CPU, where it is rarely faster. Batches are
-skipped, in favour of one tensor at a time, for gates with site tensors above 2^18 elements, for
-`apply_kwargs` other than `maxdim`, `cutoff`, `normalize_tensors` and `sqrt_cutoff`, for a BP
-update with a custom `edge_sequence` or message update, on trees, and when the stacked tensors
-would not fit in the device's free memory (BP stacks each site tensor once per neighbour).
+Pass `batched = true` to use the same code on the CPU, where it is rarely faster.
+BP always respects an explicit `edge_sequence` and keeps the exact sequential sweep on trees.
+It also falls back to sequential updates for unsupported message updates or when the
+estimated working memory exceeds the available memory. Gates are applied individually
+for site tensors above 2^18 elements or for `apply_kwargs` other than `maxdim`, `cutoff`,
+`normalize_tensors` and `sqrt_cutoff`.
 
 ### Where the work runs
 
 For dense CUDA tensors, a two-site simple update keeps the site tensors on
-the GPU throughout the QR decomposition. If the environment weights are
+the GPU throughout the QR decomposition. Batched gates compute message roots
+of all sizes on the CPU. The following rules apply to individual gates.
+
+If the environment weights are
 invertible and `R` is well conditioned, a triangular solve skips forming
 `Q` explicitly.
 
@@ -87,7 +95,10 @@ norm_bp = norm_sqr(ψ; alg = "bp")
 norm_lc = norm_sqr(ψ; alg = "loopcorrections", max_configuration_size = 4)
 ```
 
-See `examples/loopcorrections.jl` for a benchmark implementation across different lattice types.
+Run `julia --project=. examples/loopcorrections.jl` to compare BP and
+loop corrections with exact contraction on a chain, a honeycomb lattice
+and a square lattice. To time the square case after warm-up, run
+`julia --project=. benchmarks/run.jl small loopcorrections`.
 
 ## Element Types and Precision
 

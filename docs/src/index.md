@@ -37,6 +37,21 @@ A Julia package for simulating quantum circuits, quantum dynamics and equilibriu
 julia> using Pkg; Pkg.add("TensorNetworkQuantumSimulator")
 ```
 
+## Tutorials
+
+After [Getting Started](getting_started.md), try a complete simulation.
+The [performance suite](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/tree/main/benchmarks)
+covers all four tutorials and three algorithm examples. The
+[CPU baseline](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/main/benchmarks/baseline.md)
+records timings after warm-up, allocations and machine details.
+
+| Tutorial | What you'll measure |
+| --- | --- |
+| [Simulating IBM's 127-qubit experiment](kicked_ising.md) | The 20-step magnetization curve in Figure 4b alongside the raw and mitigated Eagle data |
+| [2D Bose–Hubbard expansion](bose_hubbard_expansion.md) | How far two bosons spread, and how to separate measurement error from evolution error |
+| [3D Heisenberg quench](heisenberg_quench.md) | How much of an alternating spin pattern survives in a random magnetic field |
+| [2D quantum scrambling](scrambling.md) | When a perturbation reaches each site, using a local probe of an evolving operator |
+
 ## Documentation Outline
 
 - **[Getting Started](getting_started.md)**: A complete walkthrough from lattice definition to circuit construction, measurement, and sampling

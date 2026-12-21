@@ -1,117 +1,189 @@
-# IBM's Kicked Ising Experiment
+# Simulating IBM's 127-qubit experiment
 
-In 2023 IBM ran a kicked Ising circuit on all 127 qubits of the *ibm_kyiv* Eagle processor and, with error mitigation, measured magnetisations beyond the reach of exact classical simulation [Kim2023]. Tensor networks with belief propagation (BP) reproduce these results on a laptop [Tindall2024]. This page does so with TensorNetworkQuantumSimulator.jl in a few dozen lines: build the device's qubit layout, apply the circuit, and measure the magnetisations the experiment reported.
+Can we predict the magnetization of one qubit after 2,880 entangling gates?
+In [Figure 4b of their 2023 Nature paper](https://doi.org/10.1038/s41586-023-06096-3),
+Kim and colleagues measured qubit 62 on IBM's Eagle processor as they varied a
+rotation angle. We'll run the **20-step circuit** on a classical computer,
+plot the same observable and compare it with IBM's measurements.
 
-## The device
+For the whole sweep, run this from a checkout of the repository. The
+[example](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/main/examples/ibm_eagle.jl)
+prints the eleven results and saves the plot. It needs no IBM account or
+plotting package.
 
-The Eagle processor has 127 qubits on a heavy-hex lattice: seven rows of qubits joined by four "bridge" qubits between each pair of rows. We label the vertices with the device's own qubit numbers, so that qubit 62 of the experiment is vertex `62` here. The edges below are exactly ibm_kyiv's 144 couplings, as listed in the `FakeKyiv` backend of `qiskit-ibm-runtime`.
+```sh
+julia --project=. examples/ibm_eagle.jl 8 eagle.svg
+```
 
-```julia
-using TensorNetworkQuantumSimulator
-using Statistics: mean
+The first argument sets the maximum bond dimension. To follow the simulation
+step by step, start `julia --project=.` in the same directory.
 
-function eagle_graph()
-    rows = [0:13, 18:32, 37:51, 56:70, 75:89, 94:108, 113:126]
-    # (bridge qubit, qubit in the row above, qubit in the row below)
-    bridges = [
-        (14, 0, 18), (15, 4, 22), (16, 8, 26), (17, 12, 30),
-        (33, 20, 39), (34, 24, 43), (35, 28, 47), (36, 32, 51),
-        (52, 37, 56), (53, 41, 60), (54, 45, 64), (55, 49, 68),
-        (71, 58, 77), (72, 62, 81), (73, 66, 85), (74, 70, 89),
-        (90, 75, 94), (91, 79, 98), (92, 83, 102), (93, 87, 106),
-        (109, 96, 114), (110, 100, 118), (111, 104, 122), (112, 108, 126),
-    ]
-    g = Graph(collect(0:126))
-    for row in rows, q in row[1:(end - 1)]
-        g = add_edge(g, q => q + 1)
-    end
-    for (b, above, below) in bridges
-        g = add_edge(add_edge(g, above => b), b => below)
-    end
-    return g
-end
+## Keep the device's qubit numbers
 
+A full state vector would have ``2^{127}`` complex amplitudes. Instead, put
+a tensor on each qubit and a bond on each physical coupler. This lets a
+two-qubit gate act on neighbouring tensors without routing qubits along a chain.
+
+```@example eagle
+include("examples/ibm_eagle.jl")
 g = eagle_graph()
+(; qubits = nvertices(g), couplers = nedges(g), adjacent_to_62 = neighbors(g, 62))
 ```
 
-## The circuit
+`eagle_graph()` builds the seven horizontal rows of `ibm_kyiv` and the
+24 bridge qubits between them. Its vertex labels run from 0 to 126.
+`("Z", 62)` therefore refers directly to the hardware label.
+The heavy-hex layout has at most three neighbours per qubit and its
+shortest loops have length twelve. This is a useful geometry for
+[belief propagation](caches.md) (BP), which treats incoming branches
+as independent when estimating a local environment.
 
-Starting from every qubit in ``|0\rangle``, each Trotter step of the experiment applies ``R_X(\theta_h)`` to every qubit followed by ``R_{ZZ}(-\pi/2)`` on every coupled pair. The couplings are split into three layers of non-overlapping pairs with `edge_coloring`, as on the device. The gate registry follows qiskit's conventions, ``R_{ZZ}(\theta) = e^{-i\theta Z \otimes Z / 2}``, so the angles are the experiment's.
+## Build a single step
 
-```julia
-function kicked_ising_layer(g, θh)
-    layer = [("Rx", [v], θh) for v in vertices(g)]
-    for colored_edges in edge_coloring(g, 3)
-        append!(layer, ("Rzz", [src(e), dst(e)], -π / 2) for e in colored_edges)
+Start in ``|0\rangle^{\otimes 127}``. First rotate every spin about ``X``
+by ``\theta_h``, then apply a ``ZZ`` rotation of angle ``-\pi/2`` to every
+coupled pair. With the package's [rotation convention](gates.md),
+
+```math
+U(\theta_h) =
+\left(\prod_{\langle i,j\rangle}e^{+i\pi Z_iZ_j/4}\right)
+\left(\prod_{i=0}^{126}e^{-i\theta_h X_i/2}\right).
+```
+
+All the ``ZZ`` rotations commute. Use [edge colouring](graphs.md#Edge-Coloring)
+to schedule them in three groups so that no two gates in a group touch
+the same qubit.
+
+```@example eagle
+θh = 0.7
+groups = edge_coloring(g, 3)
+layer = [("Rx", [q], θh) for q in vertices(g)]
+for group in groups
+    append!(layer, ("Rzz", [src(e), dst(e)], -π / 2) for e in group)
+end
+(; one_qubit_gates = nvertices(g), two_qubit_gates = sum(length, groups),
+   entangling_layers = length(groups))
+```
+
+The paper counts **20 Trotter steps**, each with three entangling layers.
+That gives a two-qubit depth of 60 and ``20\times144=2880`` two-qubit
+gates. The circuit itself defines the dynamics here.
+
+## Check the first step, then run all twenty
+
+Create a product state and wrap it in a BP cache. The first step has a
+simple check. The ``ZZ`` gates commute with ``Z_{62}``, so after a single
+kick the answer must be ``\cos\theta_h``.
+
+```@example eagle
+ψ = tensornetworkstate(ComplexF64, q -> "↑", g, "S=1/2")
+initial = BeliefPropagationCache(ψ)
+apply_kwargs = (; maxdim = 8, cutoff = 1e-12)
+first_step, errors = apply_gates(layer, initial; apply_kwargs)
+(; measured = real(expect(first_step, ("Z", 62))), predicted = cos(θh))
+```
+
+Carry the updated state and messages into the next step. We have already
+applied step one, so there are nineteen left.
+
+```@example eagle
+function finish_circuit(cache, layer, apply_kwargs)
+    for _ in 2:20
+        cache, errors = apply_gates(layer, cache; apply_kwargs)
     end
-    return layer
+    return real(expect(cache, ("Z", 62)))
 end
+finish_circuit(first_step, layer, apply_kwargs)
+```
 
-# Evolve `ψ0` for `nsteps` Trotter steps with bond dimension `maxdim`. Returns the BP cache, which
-# holds the state and its environment, and the product of the gate fidelities.
-function kicked_ising(g, θh, nsteps, ψ0; maxdim)
-    layer = kicked_ising_layer(g, θh)
-    ψ = BeliefPropagationCache(ψ0)
-    approx_fidelity = 1.0
-    for _ in 1:nsteps
-        ψ, errors = apply_gates(layer, ψ; apply_kwargs = (; maxdim, cutoff = 1.0e-12, normalize_tensors = true))
-        approx_fidelity *= prod(1 .- errors)
+The example wraps the same calculation in `eagle_z62(θh; maxdim)`. Every
+angle starts from a fresh all-up state. Reusing the final state of the
+previous run would simulate a changing field.
+
+## Reproduce the Figure 4b sweep
+
+Here are the angles in the [authors' data release](https://github.com/youngseok-kim1/Evidence-for-the-utility-of-quantum-computing-before-fault-tolerance/blob/main/Fig4b.ipynb).
+The last entry is 1.5707 radians, very close to ``\pi/2``. We keep the
+value in the file.
+
+```@example eagle
+angles = EAGLE_ANGLES
+z8 = [eagle_z62(θ; maxdim = 8) for θ in angles]
+hcat(angles, z8)
+```
+
+To see where the bond dimension matters, repeat the sweep with four
+times as many states per bond. The docs run the first sweep on every build.
+The figure below was saved after running both sweeps, since the second
+takes several minutes on a laptop. To regenerate the figure, run the
+following after computing `z8`.
+
+```julia
+z32 = [eagle_z62(θ; maxdim = 32) for θ in angles]
+include("docs/eagle_plot.jl")
+fig = eagle_plot(angles, ["χ = 8" => z8, "χ = 32" => z32])
+open("eagle.svg", "w") do io
+    show(io, MIME"text/html"(), fig)
+end
+```
+
+![Qubit 62 after twenty steps at eleven field angles, comparing TNQS at two bond dimensions with IBM measurements](ibm_eagle.svg)
+
+**Lines** connect TNQS simulations of the ideal circuit at the sampled
+angles. **Open circles** show IBM's unmitigated and error-mitigated
+estimates. The error bars use the bootstrap widths from the authors'
+Figure 4b notebook. They quantify experimental uncertainty. The two
+simulation curves illustrate sensitivity to truncation.
+
+## Read the discrepancy
+
+At zero field the initial state only picks up a phase, so the ideal answer
+is one. The raw device signal is about 0.57. The mitigated estimate is
+slightly above one, which is possible for a statistical extrapolation.
+
+At ``\theta_h=0.8`` the two simulations disagree substantially. Check a
+third bond dimension at that angle before drawing a conclusion about the
+hardware.
+
+```@example eagle
+i = findfirst(==(0.8), angles)
+(; χ8 = z8[i], χ16 = eagle_z62(0.8; maxdim = 16), χ32 = eagle_z62(0.8; maxdim = 32))
+```
+
+The prediction is still moving at ``\chi=32``. In particular, the gap to
+IBM's mitigated estimate of about 0.195 cannot by itself tell us the
+error of the device. Increase `maxdim` and check the observable at the
+angles you care about. BP also approximates the environment on this
+loopy graph. See [Tindall et al.](https://doi.org/10.1103/PRXQuantum.5.010308)
+for a larger bond-dimension study.
+
+## Try a different measurement
+
+Figure 3a uses the **mean magnetization after five steps**. The same
+updated cache gives all 127 local measurements. At five steps each bond
+dimension can grow to at most ``2^5=32`` because each ``ZZ`` gate has
+operator Schmidt rank two and acts once per step on its bond.
+
+```@example eagle
+using Statistics: mean
+function mean_magnetization(θh)
+    model = eagle_ising(; θh, maxdim = 32)
+    cache = model.initial
+    for _ in 1:5
+        cache = model.evolve(cache)
     end
-    return ψ, approx_fidelity
+    return mean(real, expect(cache, [("Z", q) for q in vertices(model.g)]))
 end
-
-ψ0 = tensornetworkstate(ComplexF64, v -> "↑", g, "S=1/2")
+mean_magnetization(π / 8)
 ```
 
-Gates are applied with the BP-gauged simple update and observables are measured with BP, which is exact on trees. The smallest loop of the heavy-hex lattice has 12 qubits, so BP is very accurate here.
-
-## Magnetisation after 5 steps
-
-The experiment's first test was the average magnetisation ``M_z = \frac{1}{127}\sum_q \langle Z_q \rangle`` after 5 Trotter steps, across ``\theta_h`` from 0 to ``\pi/2``.
-
-```julia
-for θh in (0.0, π / 8, π / 4, 3π / 8, π / 2)
-    ψ, approx_fidelity = kicked_ising(g, θh, 5, ψ0; maxdim = 32)
-    mz = mean(real, expect(ψ, [("Z", [v]) for v in vertices(g)]))
-    println("θh = $(round(θh; digits = 3)): Mz = $(round(mz; digits = 4))")
-end
-```
-
-| ``\theta_h`` | 0 | ``\pi/8`` | ``\pi/4`` | ``3\pi/8`` | ``\pi/2`` |
-|---|---|---|---|---|---|
-| ``M_z`` | 1.0 | 0.9048 | 0.4528 | 0.0373 | 0.0 |
-
-Each ``R_{ZZ}`` gate at most doubles the bond dimension between two qubits, so after 5 steps no bond needs more than ``2^5 = 32``. With `maxdim = 32` the bond dimension cap causes no truncation. The SVD cutoff can still discard small weights, and BP approximates the environment. At ``\theta_h = \pi/2`` the circuit is Clifford and ``M_z`` is exactly zero, which BP reproduces. The whole sweep takes a few seconds.
-
-## A single qubit after 20 steps
-
-The experiment's deepest circuits ran 20 Trotter steps and measured ``\langle Z_{62} \rangle``, on a qubit in the middle of the device. The bond dimension could now reach ``2^{20}``, so the state must be truncated, and the result should be checked as `maxdim` grows.
-
-```julia
-for maxdim in (4, 8, 16, 32)
-    ψ, approx_fidelity = kicked_ising(g, π / 8, 20, ψ0; maxdim)
-    z62 = real(only(expect(ψ, [("Z", [62])])))
-    println("maxdim = $maxdim: <Z_62> = $(round(z62; digits = 4)), approximate fidelity = $(round(approx_fidelity; digits = 4))")
-end
-```
-
-| `maxdim` | 4 | 8 | 16 | 32 |
-|---|---|---|---|---|
-| ``\theta_h = \pi/8`` | 0.8669 | 0.8552 | 0.8539 | 0.8538 |
-| ``\theta_h = \pi/4`` | 0.7034 | 0.6614 | 0.5549 | 0.4266 |
-
-At ``\theta_h = \pi/8`` the result has converged by `maxdim = 16`, and the approximate fidelity is close to 1. At ``\theta_h = \pi/4`` the state is far more entangled: ``\langle Z_{62} \rangle`` is still moving at `maxdim = 32` and the approximate fidelity is small, so a converged answer needs a larger bond dimension (see [Tindall2024]). Each run at `maxdim = 32` takes about half a minute on a laptop.
-
-`approx_fidelity` is the product of the gate fidelities. It gives no general bound on the final state fidelity or the error in an observable. Check the observable itself as you increase `maxdim`.
-
-## Going further
-
-- **Other observables.** `expect` takes any Pauli string, such as `("XYZ", [37, 41, 52])`, so the multi-qubit observables measured in the experiment can be computed from the same state.
-- **Larger bond dimensions.** Pass a larger `maxdim`; for speed use `ComplexF32`, or a GPU (see [Advanced Topics](advanced.md)).
-- **Loop corrections.** BP neglects correlations around loops of the lattice. [Advanced Topics](advanced.md) shows how to correct for them.
-- **The device's own circuit.** A transpiled circuit exported from qiskit as OpenQASM 2 can be run directly; see [Circuits from Qiskit](qiskit.md).
+To benchmark one point of Figure 4b, run
+`julia --project=. benchmarks/run.jl medium eagle`. It keeps all 127 qubits
+and 20 steps, fixes ``\theta_h=0.7`` and times evolution and readout
+separately. To save the full second sweep, run
+`julia --project=. examples/ibm_eagle.jl 32 eagle32.svg`.
 
 ## References
 
-- **[Kim2023]** Y. Kim, A. Eddins, S. Anand, *et al.*, "Evidence for the utility of quantum computing before fault tolerance," Nature **618**, 500 (2023). [Link](https://doi.org/10.1038/s41586-023-06096-3)
-- **[Tindall2024]** J. Tindall, M. Fishman, E. M. Stoudenmire, and D. Sels, "Efficient Tensor Network Simulation of IBM's Eagle Kicked Ising Experiment," PRX Quantum **5**, 010308 (2024). [Link](https://journals.aps.org/prxquantum/abstract/10.1103/PRXQuantum.5.010308)
+- Y. Kim et al., [Evidence for the utility of quantum computing before fault tolerance](https://doi.org/10.1038/s41586-023-06096-3), Nature **618**, 500–505 (2023). [Figure 4b data and analysis](https://github.com/youngseok-kim1/Evidence-for-the-utility-of-quantum-computing-before-fault-tolerance).
+- J. Tindall, M. Fishman, E. M. Stoudenmire and D. Sels, [Efficient Tensor Network Simulation of IBM's Eagle Kicked Ising Experiment](https://doi.org/10.1103/PRXQuantum.5.010308), PRX Quantum **5**, 010308 (2024).

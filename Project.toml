@@ -18,7 +18,7 @@ StatsBase = "2913bbd2-ae8a-5f71-8c99-4fb6c76f3a91"
 TypeParameterAccessors = "7e5a90cf-f82e-492e-a09b-e3e26432c138"
 
 [sources]
-FastSimpleGraphs = {path = "../FastGraphs.jl"}
+FastSimpleGraphs = {url = "https://github.com/JoeyT1994/FastSimpleGraphs.jl.git", rev = "d9e076032bf3160064315885d571925b1fe0bcdf"}
 
 [weakdeps]
 CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"

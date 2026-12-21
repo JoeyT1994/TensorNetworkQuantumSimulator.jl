@@ -1,32 +1,26 @@
 using TensorNetworkQuantumSimulator
 using LinearAlgebra: norm
+using Printf: @printf
+using Random: seed!
 
-using Random
-Random.seed!(1634)
-
-function main()
-    nx, ny = 4, 4
-    χ = 3
-    gs = [
-        (grid((nx, 1)), "line", 0),
-        (hexagonal_lattice(nx, ny), "hexagonal", 6),
-        (grid((nx, ny)), "square", 4),
-    ]
-    for (g, g_str, smallest_loop_size) in gs
-        println("Testing for $g_str lattice with $(nvertices(g)) vertices")
-        ψ = random_tensornetworkstate(ComplexF32, g, "S=1/2"; bond_dimension = χ)
-
-        ψ = normalize(ψ; alg = "bp")
-
-        norm_bp = norm(ψ; alg = "bp")
-        norm_loopcorrected = norm(ψ; alg = "loopcorrections", max_configuration_size = 2 * (smallest_loop_size) - 1)
-        norm_exact = norm(ψ; alg = "exact")
-
-        println("Bp Value for norm is $norm_bp")
-        println("1st Order Loop Corrected Value for norm is $norm_loopcorrected")
-        println("Exact Value for norm is $norm_exact")
-    end
-    return
+# Normalize with BP. The exact norm then shows how much BP missed.
+function compare_loop_corrections(g, max_configuration_size; bond_dimension = 3)
+    ψ = random_tensornetworkstate(ComplexF32, g, "S=1/2"; bond_dimension)
+    ψ = normalize(ψ; alg = "bp")
+    bp = norm(ψ; alg = "bp")
+    corrected = norm(ψ; alg = "loopcorrections", max_configuration_size)
+    exact = norm(ψ; alg = "exact")
+    return (; bp = real(bp), corrected = real(corrected), exact = real(exact))
 end
 
-main()
+if abspath(PROGRAM_FILE) == @__FILE__
+    seed!(1634)
+    # On each lattice include loops smaller than twice the shortest loop.
+    cases = (("line", grid((4, 1)), 0), ("hexagonal", hexagonal_lattice(4, 4), 11),
+             ("square", grid((4, 4)), 7))
+    for (name, g, limit) in cases
+        (; bp, corrected, exact) = compare_loop_corrections(g, limit)
+        println("$name lattice, $(nvertices(g)) sites")
+        @printf("BP %.7f    corrected %.7f    exact %.7f\n", bp, corrected, exact)
+    end
+end

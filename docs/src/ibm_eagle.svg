@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 308" width="100%"
+     role="img" aria-label="⟨Z₆₂⟩ at step 20 versus X rotation angle θₕ (rad)" font-family="sans-serif"
+     font-size="14" fill="#23364b">
+  <rect width="640" height="308" fill="#f8fafc" rx="8"/>
+  <text x="22" y="27" font-weight="bold">⟨Z₆₂⟩ at step 20</text>
+  <text x="336" y="300" text-anchor="middle">X rotation angle θₕ (rad)</text>
+<path d="M62 245.46666666666667h548" stroke="#cfd8e1"/>
+<text x="52" y="250.46666666666667" text-anchor="end">0.0</text>
+<path d="M62 206.3h548" stroke="#cfd8e1"/>
+<text x="52" y="211.3" text-anchor="end">0.25</text>
+<path d="M62 167.13333333333335h548" stroke="#cfd8e1"/>
+<text x="52" y="172.13333333333335" text-anchor="end">0.5</text>
+<path d="M62 127.9666666666667h548" stroke="#cfd8e1"/>
+<text x="52" y="132.9666666666667" text-anchor="end">0.75</text>
+<path d="M62 88.80000000000001h548" stroke="#cfd8e1"/>
+<text x="52" y="93.80000000000001" text-anchor="end">1.0</text>
+<text x="62.0" y="277" text-anchor="middle">0</text><text x="199.0084018405175" y="277" text-anchor="middle">π/8</text><text x="336.016803681035" y="277" text-anchor="middle">π/4</text><text x="473.0252055215525" y="277" text-anchor="middle">3π/8</text><text x="610.03360736207" y="277" text-anchor="middle">π/2</text><path d="M180 22h18" stroke="#1462a6" stroke-width="3"/>
+<text x="205" y="27">χ = 8</text>
+<polyline points="62.0,88.80000000000001 96.88890303686256,89.47052143448906 131.77780607372512,92.15985779672874 166.66670911058765,101.0086973220634 201.5556121474502,112.0710495470999 236.44451518431273,118.91028999270455 271.3334182211753,126.68839012758954 306.2223212580378,129.8404350871202 341.1112242949004,145.7998592765224 410.88903036862547,196.44439525326572 610.0,245.46561635364802" stroke="#1462a6" stroke-width="2.5" fill="none"/>
+<circle cx="62.0" cy="88.80000000000001" r="3.5" fill="#1462a6"><title>χ = 8, X rotation angle θₕ (rad) = 0.0, ⟨Z₆₂⟩ at step 20 = 1.0</title></circle><circle cx="96.88890303686256" cy="89.47052143448906" r="3.5" fill="#1462a6"><title>χ = 8, X rotation angle θₕ (rad) = 0.1, ⟨Z₆₂⟩ at step 20 = 0.99572</title></circle><circle cx="131.77780607372512" cy="92.15985779672874" r="3.5" fill="#1462a6"><title>χ = 8, X rotation angle θₕ (rad) = 0.2, ⟨Z₆₂⟩ at step 20 = 0.97855</title></circle><circle cx="166.66670911058765" cy="101.0086973220634" r="3.5" fill="#1462a6"><title>χ = 8, X rotation angle θₕ (rad) = 0.3, ⟨Z₆₂⟩ at step 20 = 0.92207</title></circle><circle cx="201.5556121474502" cy="112.0710495470999" r="3.5" fill="#1462a6"><title>χ = 8, X rotation angle θₕ (rad) = 0.4, ⟨Z₆₂⟩ at step 20 = 0.85146</title></circle><circle cx="236.44451518431273" cy="118.91028999270455" r="3.5" fill="#1462a6"><title>χ = 8, X rotation angle θₕ (rad) = 0.5, ⟨Z₆₂⟩ at step 20 = 0.80781</title></circle><circle cx="271.3334182211753" cy="126.68839012758954" r="3.5" fill="#1462a6"><title>χ = 8, X rotation angle θₕ (rad) = 0.6, ⟨Z₆₂⟩ at step 20 = 0.75816</title></circle><circle cx="306.2223212580378" cy="129.8404350871202" r="3.5" fill="#1462a6"><title>χ = 8, X rotation angle θₕ (rad) = 0.7, ⟨Z₆₂⟩ at step 20 = 0.73804</title></circle><circle cx="341.1112242949004" cy="145.7998592765224" r="3.5" fill="#1462a6"><title>χ = 8, X rotation angle θₕ (rad) = 0.8, ⟨Z₆₂⟩ at step 20 = 0.63617</title></circle><circle cx="410.88903036862547" cy="196.44439525326572" r="3.5" fill="#1462a6"><title>χ = 8, X rotation angle θₕ (rad) = 1.0, ⟨Z₆₂⟩ at step 20 = 0.31291</title></circle><circle cx="610.0" cy="245.46561635364802" r="3.5" fill="#1462a6"><title>χ = 8, X rotation angle θₕ (rad) = 1.5707, ⟨Z₆₂⟩ at step 20 = 1.0e-5</title></circle><path d="M292 22h18" stroke="#be4d19" stroke-width="3"/>
+<text x="317" y="27">χ = 32</text>
+<polyline points="62.0,88.80000000000001 96.88890303686256,89.47053333333335 131.77780607372512,92.15987333333337 166.66670911058765,101.02219333333335 201.5556121474502,112.32773000000003 236.44451518431273,121.4421266666667 271.3334182211753,139.31560000000002 306.2223212580378,159.3376 341.1112242949004,181.531 410.88903036862547,210.37991333333335 610.0,245.46666666666667" stroke="#be4d19" stroke-width="2.5" fill="none"/>
+<circle cx="62.0" cy="88.80000000000001" r="3.5" fill="#be4d19"><title>χ = 32, X rotation angle θₕ (rad) = 0.0, ⟨Z₆₂⟩ at step 20 = 1.0</title></circle><circle cx="96.88890303686256" cy="89.47053333333335" r="3.5" fill="#be4d19"><title>χ = 32, X rotation angle θₕ (rad) = 0.1, ⟨Z₆₂⟩ at step 20 = 0.99572</title></circle><circle cx="131.77780607372512" cy="92.15987333333337" r="3.5" fill="#be4d19"><title>χ = 32, X rotation angle θₕ (rad) = 0.2, ⟨Z₆₂⟩ at step 20 = 0.97855</title></circle><circle cx="166.66670911058765" cy="101.02219333333335" r="3.5" fill="#be4d19"><title>χ = 32, X rotation angle θₕ (rad) = 0.3, ⟨Z₆₂⟩ at step 20 = 0.92199</title></circle><circle cx="201.5556121474502" cy="112.32773000000003" r="3.5" fill="#be4d19"><title>χ = 32, X rotation angle θₕ (rad) = 0.4, ⟨Z₆₂⟩ at step 20 = 0.84982</title></circle><circle cx="236.44451518431273" cy="121.4421266666667" r="3.5" fill="#be4d19"><title>χ = 32, X rotation angle θₕ (rad) = 0.5, ⟨Z₆₂⟩ at step 20 = 0.79165</title></circle><circle cx="271.3334182211753" cy="139.31560000000002" r="3.5" fill="#be4d19"><title>χ = 32, X rotation angle θₕ (rad) = 0.6, ⟨Z₆₂⟩ at step 20 = 0.67756</title></circle><circle cx="306.2223212580378" cy="159.3376" r="3.5" fill="#be4d19"><title>χ = 32, X rotation angle θₕ (rad) = 0.7, ⟨Z₆₂⟩ at step 20 = 0.54976</title></circle><circle cx="341.1112242949004" cy="181.531" r="3.5" fill="#be4d19"><title>χ = 32, X rotation angle θₕ (rad) = 0.8, ⟨Z₆₂⟩ at step 20 = 0.4081</title></circle><circle cx="410.88903036862547" cy="210.37991333333335" r="3.5" fill="#be4d19"><title>χ = 32, X rotation angle θₕ (rad) = 1.0, ⟨Z₆₂⟩ at step 20 = 0.22396</title></circle><circle cx="610.0" cy="245.46666666666667" r="3.5" fill="#be4d19"><title>χ = 32, X rotation angle θₕ (rad) = 1.5707, ⟨Z₆₂⟩ at step 20 = 0.0</title></circle><circle cx="411" cy="22" r="4" fill="white" stroke="#087d6b" stroke-width="2"/>
+<text x="422" y="27">Mitigated</text>
+<path d="M62.0 77.28124000000003 V92.27142000000003 M58.0 77.28124000000003 h8 M58.0 92.27142000000003 h8" stroke="#087d6b" stroke-width="1.5"/>
+<circle cx="62.0" cy="86.15405666666669" r="4" fill="white" stroke="#087d6b" stroke-width="2">
+    <title>Mitigated, X rotation angle θₕ (rad) = 0.0, ⟨Z₆₂⟩ at step 20 = 1.016889</title>
+</circle>
+<path d="M96.88890303686256 81.49839333333333 V92.88226333333336 M92.88890303686256 81.49839333333333 h8 M92.88890303686256 92.88226333333336 h8" stroke="#087d6b" stroke-width="1.5"/>
+<circle cx="96.88890303686256" cy="88.19291666666669" r="4" fill="white" stroke="#087d6b" stroke-width="2">
+    <title>Mitigated, X rotation angle θₕ (rad) = 0.1, ⟨Z₆₂⟩ at step 20 = 1.003875</title>
+</circle>
+<path d="M131.77780607372512 88.02121 V101.51506666666671 M127.77780607372512 88.02121 h8 M127.77780607372512 101.51506666666671 h8" stroke="#087d6b" stroke-width="1.5"/>
+<circle cx="131.77780607372512" cy="95.66842333333335" r="4" fill="white" stroke="#087d6b" stroke-width="2">
+    <title>Mitigated, X rotation angle θₕ (rad) = 0.2, ⟨Z₆₂⟩ at step 20 = 0.956159</title>
+</circle>
+<path d="M166.66670911058765 87.7515866666667 V101.04945333333336 M162.66670911058765 87.7515866666667 h8 M162.66670911058765 101.04945333333336 h8" stroke="#087d6b" stroke-width="1.5"/>
+<circle cx="166.66670911058765" cy="95.11930666666669" r="4" fill="white" stroke="#087d6b" stroke-width="2">
+    <title>Mitigated, X rotation angle θₕ (rad) = 0.3, ⟨Z₆₂⟩ at step 20 = 0.959664</title>
+</circle>
+<path d="M201.5556121474502 105.77358000000004 V120.94533666666669 M197.5556121474502 105.77358000000004 h8 M197.5556121474502 120.94533666666669 h8" stroke="#087d6b" stroke-width="1.5"/>
+<circle cx="201.5556121474502" cy="113.95001333333335" r="4" fill="white" stroke="#087d6b" stroke-width="2">
+    <title>Mitigated, X rotation angle θₕ (rad) = 0.4, ⟨Z₆₂⟩ at step 20 = 0.839468</title>
+</circle>
+<path d="M236.44451518431273 110.2138266666667 V124.4463666666667 M232.44451518431273 110.2138266666667 h8 M232.44451518431273 124.4463666666667 h8" stroke="#087d6b" stroke-width="1.5"/>
+<circle cx="236.44451518431273" cy="118.27542333333335" r="4" fill="white" stroke="#087d6b" stroke-width="2">
+    <title>Mitigated, X rotation angle θₕ (rad) = 0.5, ⟨Z₆₂⟩ at step 20 = 0.811859</title>
+</circle>
+<path d="M271.3334182211753 154.14786000000004 V165.9661666666667 M267.3334182211753 154.14786000000004 h8 M267.3334182211753 165.9661666666667 h8" stroke="#087d6b" stroke-width="1.5"/>
+<circle cx="271.3334182211753" cy="159.86243333333334" r="4" fill="white" stroke="#087d6b" stroke-width="2">
+    <title>Mitigated, X rotation angle θₕ (rad) = 0.6, ⟨Z₆₂⟩ at step 20 = 0.54641</title>
+</circle>
+<path d="M306.2223212580378 166.74010000000004 V180.23129333333335 M302.2223212580378 166.74010000000004 h8 M302.2223212580378 180.23129333333335 h8" stroke="#087d6b" stroke-width="1.5"/>
+<circle cx="306.2223212580378" cy="174.15419333333335" r="4" fill="white" stroke="#087d6b" stroke-width="2">
+    <title>Mitigated, X rotation angle θₕ (rad) = 0.7, ⟨Z₆₂⟩ at step 20 = 0.455186</title>
+</circle>
+<path d="M341.1112242949004 206.91382 V220.59332666666666 M337.1112242949004 206.91382 h8 M337.1112242949004 220.59332666666666 h8" stroke="#087d6b" stroke-width="1.5"/>
+<circle cx="341.1112242949004" cy="214.96460666666667" r="4" fill="white" stroke="#087d6b" stroke-width="2">
+    <title>Mitigated, X rotation angle θₕ (rad) = 0.8, ⟨Z₆₂⟩ at step 20 = 0.194694</title>
+</circle>
+<path d="M410.88903036862547 239.96312333333333 V245.03505 M406.88903036862547 239.96312333333333 h8 M406.88903036862547 245.03505 h8" stroke="#087d6b" stroke-width="1.5"/>
+<circle cx="410.88903036862547" cy="243.42718" r="4" fill="white" stroke="#087d6b" stroke-width="2">
+    <title>Mitigated, X rotation angle θₕ (rad) = 1.0, ⟨Z₆₂⟩ at step 20 = 0.013018</title>
+</circle>
+<path d="M610.0 242.4148 V244.71874 M606.0 242.4148 h8 M606.0 244.71874 h8" stroke="#087d6b" stroke-width="1.5"/>
+<circle cx="610.0" cy="243.87446333333332" r="4" fill="white" stroke="#087d6b" stroke-width="2">
+    <title>Mitigated, X rotation angle θₕ (rad) = 1.5707, ⟨Z₆₂⟩ at step 20 = 0.010163</title>
+</circle>
+<circle cx="523" cy="22" r="4" fill="white" stroke="#793faa" stroke-width="2"/>
+<text x="534" y="27">Raw</text>
+<path d="M62.0 155.80179000000004 V156.94326333333336 M58.0 155.80179000000004 h8 M58.0 156.94326333333336 h8" stroke="#793faa" stroke-width="1.5"/>
+<circle cx="62.0" cy="156.33900000000003" r="4" fill="white" stroke="#793faa" stroke-width="2">
+    <title>Raw, X rotation angle θₕ (rad) = 0.0, ⟨Z₆₂⟩ at step 20 = 0.5689</title>
+</circle>
+<path d="M96.88890303686256 156.32067 V157.34934333333337 M92.88890303686256 156.32067 h8 M92.88890303686256 157.34934333333337 h8" stroke="#793faa" stroke-width="1.5"/>
+<circle cx="96.88890303686256" cy="156.76059000000004" r="4" fill="white" stroke="#793faa" stroke-width="2">
+    <title>Raw, X rotation angle θₕ (rad) = 0.1, ⟨Z₆₂⟩ at step 20 = 0.566209</title>
+</circle>
+<path d="M131.77780607372512 162.26523000000003 V163.37897333333336 M127.77780607372512 162.26523000000003 h8 M127.77780607372512 163.37897333333336 h8" stroke="#793faa" stroke-width="1.5"/>
+<circle cx="131.77780607372512" cy="162.78489333333334" r="4" fill="white" stroke="#793faa" stroke-width="2">
+    <title>Raw, X rotation angle θₕ (rad) = 0.2, ⟨Z₆₂⟩ at step 20 = 0.527756</title>
+</circle>
+<path d="M166.66670911058765 167.74120000000002 V168.95333 M162.66670911058765 167.74120000000002 h8 M162.66670911058765 168.95333 h8" stroke="#793faa" stroke-width="1.5"/>
+<circle cx="166.66670911058765" cy="168.42489333333333" r="4" fill="white" stroke="#793faa" stroke-width="2">
+    <title>Raw, X rotation angle θₕ (rad) = 0.3, ⟨Z₆₂⟩ at step 20 = 0.491756</title>
+</circle>
+<path d="M201.5556121474502 178.02574 V179.45516666666668 M197.5556121474502 178.02574 h8 M197.5556121474502 179.45516666666668 h8" stroke="#793faa" stroke-width="1.5"/>
+<circle cx="201.5556121474502" cy="178.80124" r="4" fill="white" stroke="#793faa" stroke-width="2">
+    <title>Raw, X rotation angle θₕ (rad) = 0.4, ⟨Z₆₂⟩ at step 20 = 0.425524</title>
+</circle>
+<path d="M236.44451518431273 186.93850666666668 V188.28004333333334 M232.44451518431273 186.93850666666668 h8 M232.44451518431273 188.28004333333334 h8" stroke="#793faa" stroke-width="1.5"/>
+<circle cx="236.44451518431273" cy="187.50924333333336" r="4" fill="white" stroke="#793faa" stroke-width="2">
+    <title>Raw, X rotation angle θₕ (rad) = 0.5, ⟨Z₆₂⟩ at step 20 = 0.369941</title>
+</circle>
+<path d="M271.3334182211753 206.62383 V207.86917333333335 M267.3334182211753 206.62383 h8 M267.3334182211753 207.86917333333335 h8" stroke="#793faa" stroke-width="1.5"/>
+<circle cx="271.3334182211753" cy="207.17357333333334" r="4" fill="white" stroke="#793faa" stroke-width="2">
+    <title>Raw, X rotation angle θₕ (rad) = 0.6, ⟨Z₆₂⟩ at step 20 = 0.244424</title>
+</circle>
+<path d="M306.2223212580378 221.22641666666667 V222.50372000000002 M302.2223212580378 221.22641666666667 h8 M302.2223212580378 222.50372000000002 h8" stroke="#793faa" stroke-width="1.5"/>
+<circle cx="306.2223212580378" cy="221.90682" r="4" fill="white" stroke="#793faa" stroke-width="2">
+    <title>Raw, X rotation angle θₕ (rad) = 0.7, ⟨Z₆₂⟩ at step 20 = 0.150382</title>
+</circle>
+<path d="M341.1112242949004 233.89824333333334 V234.96561333333335 M337.1112242949004 233.89824333333334 h8 M337.1112242949004 234.96561333333335 h8" stroke="#793faa" stroke-width="1.5"/>
+<circle cx="341.1112242949004" cy="234.54386666666667" r="4" fill="white" stroke="#793faa" stroke-width="2">
+    <title>Raw, X rotation angle θₕ (rad) = 0.8, ⟨Z₆₂⟩ at step 20 = 0.06972</title>
+</circle>
+<path d="M410.88903036862547 243.65998666666667 V244.97473333333335 M406.88903036862547 243.65998666666667 h8 M406.88903036862547 244.97473333333335 h8" stroke="#793faa" stroke-width="1.5"/>
+<circle cx="410.88903036862547" cy="244.26863666666668" r="4" fill="white" stroke="#793faa" stroke-width="2">
+    <title>Raw, X rotation angle θₕ (rad) = 1.0, ⟨Z₆₂⟩ at step 20 = 0.007647</title>
+</circle>
+<path d="M610.0 245.39742 V246.23762333333335 M606.0 245.39742 h8 M606.0 246.23762333333335 h8" stroke="#793faa" stroke-width="1.5"/>
+<circle cx="610.0" cy="245.91081666666668" r="4" fill="white" stroke="#793faa" stroke-width="2">
+    <title>Raw, X rotation angle θₕ (rad) = 1.5707, ⟨Z₆₂⟩ at step 20 = -0.002835</title>
+</circle>
+</svg>

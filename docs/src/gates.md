@@ -25,7 +25,7 @@ Circuits written in qiskit or exported as OpenQASM 2 convert to a `Circuit` cont
 
 ### Edge Coloring
 
-Use [`edge_coloring(g)`](@ref edge_coloring) to group gates on disjoint bonds.
+Use [`edge_coloring(g)`](graphs.md#Edge-Coloring) to group gates on disjoint bonds.
 Pass a second argument to request a particular number of groups. See
 [Edge Coloring](graphs.md#Edge-Coloring) for how the groups are chosen.
 
@@ -108,9 +108,9 @@ apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
 - `apply_kwargs`: A `NamedTuple` controlling bond dimension truncation:
   - `maxdim`: Maximum bond dimension after SVD truncation.
   - `cutoff`: Singular value cutoff for truncation.
-  - `normalize_tensors`: Whether to locally normalize tensors after each gate application (recommended for numerical stability).
-- `cache_update_kwargs`: Keyword arguments controlling the BP message update between overlapping gate groups.
-- `batched` applies two-site gates on disjoint vertices together and batches the BP sweeps. It defaults to `true` on CUDA devices; see [GPU Support](advanced.md#GPU-Support).
+  - `normalize_tensors` normalizes each updated tensor by default. Pass `false` to preserve the amplitude, including when an operator can annihilate the state.
+- `cache_update_kwargs` controls the initial BP environment and later sweeps.
+- `batched` batches disjoint two-site gates and BP sweeps by default on CUDA. To choose the BP schedule independently, set `batched` inside `cache_update_kwargs`. See [GPU Support](advanced.md#GPU-Support).
 - `update_cache` defaults to `true`. BP runs before a two-site gate touches a site already updated since the last sweep, and once at the end. With `false`, each two-site gate still updates the messages on its own bond.
 
 ### Return Values

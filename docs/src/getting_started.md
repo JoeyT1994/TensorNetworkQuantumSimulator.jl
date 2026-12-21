@@ -119,12 +119,15 @@ mz = expect(ψ_bpc, ("Z", (3, 3)))
 
 ## Examples
 
-See the [examples/](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/tree/main/examples) directory for complete worked examples:
+For a step-by-step calculation, try the [Bose–Hubbard expansion](bose_hubbard_expansion.md),
+[disordered Heisenberg quench](heisenberg_quench.md) or
+[operator scrambling](scrambling.md) tutorial. Each includes a small system
+you can check against exact evolution. To compare with hardware, [simulate
+IBM's 127-qubit experiment](kicked_ising.md) and plot the magnetization of
+qubit 62 after 20 steps alongside the published measurements.
 
-- **2D Ising dynamics** (`2dIsing_dynamics.jl`) — time evolution on a square lattice
-- **3D Ising dynamics** (`3dIsing_dynamics.jl`) — time evolution on a periodic 3D cubic lattice
-- **Heavy-hex Ising dynamics** (`heavyhexIsing_dynamics.jl`) — evolution, measurement, and sampling
-- **Heisenberg picture** (`2dIsing_dynamics_Heisenbergpicture.jl`) — operator evolution in the Pauli basis
-- **Boundary MPS** (`boundarymps.jl`) — comparing BP, boundary MPS, and exact contraction
-- **Loop corrections** (`loopcorrections.jl`) — improving BP norm estimates
-- **Hexagonal Heisenberg thermal state** (`hexagonal_heisenbergmodel_thermalstate.jl`) — finite-temperature imaginary-time evolution and free energy density
+Three shorter scripts in [examples/](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/tree/main/examples) focus on individual algorithms.
+
+- `boundarymps.jl` compares BP, boundary MPS and exact contraction for local observables.
+- `loopcorrections.jl` compares BP norm estimates with and without short-loop corrections.
+- `thermal_state.jl` evolves a honeycomb Heisenberg magnet in imaginary time and checks the result against a high-temperature expansion.

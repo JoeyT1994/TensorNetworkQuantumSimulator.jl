@@ -1,63 +1,31 @@
 using TensorNetworkQuantumSimulator
+using Printf: @printf
+using Random: seed!
 
-using Random
-Random.seed!(1634)
-
-function main()
-    nx, ny = 5, 5
-    χ = 2
-
-    gs = [
-        (grid((nx, 1)), "line"),
-        (hexagonal_lattice(nx - 2, ny - 2), "hexagonal"),
-        (grid((nx, ny)), "square"),
-    ]
-    for (g, g_str) in gs
-        println("Testing for $g_str lattice with $(nvertices(g)) vertices")
-        ψ = random_tensornetworkstate(ComplexF32, g, "S=1/2"; bond_dimension = χ)
-        v_centre = first(center(g))
-        sz_bp = expect(ψ, ("Z", v_centre); alg = "bp")
-        println("BP value for Z is $sz_bp")
-
-        println("Computing single site expectation value via various means")
-
-        boundary_mps_ranks = [1, 2, 4, 8, 16, 32]
-        for Rmps in boundary_mps_ranks
-            sz_boundarymps = expect(
-                ψ,
-                ("Z", v_centre);
-                alg = "boundarymps",
-                env_maxdim = Rmps,
-            )
-            println("Boundary MPS Value for Z at Rank $Rmps is $sz_boundarymps")
-        end
-
-        sz_exact = expect(ψ, ("Z", v_centre); alg = "exact")
-        println("Exact value for Z is $sz_exact")
-
-        if !is_tree(g)
-            v_centre_neighbor = first(neighbors(g, v_centre))
-            println("Computing two site, neighboring, expectation value via various means")
-
-            sz_bp = expect(ψ, ("ZZ", [v_centre, v_centre_neighbor]); alg = "bp")
-            println("BP value for ZZ is $sz_bp")
-
-            boundary_mps_ranks = [1, 2, 4, 8, 16, 32]
-            for Rmps in boundary_mps_ranks
-                sz_boundarymps = expect(
-                    ψ,
-                    ("ZZ", [v_centre, v_centre_neighbor]);
-                    alg = "boundarymps",
-                    env_maxdim = Rmps,
-                )
-                println("Boundary MPS Value for ZZ at Rank $Rmps is $sz_boundarymps")
-            end
-
-            sz_exact = expect(ψ, ("ZZ", [v_centre, v_centre_neighbor]); alg = "exact")
-            println("Exact value for ZZ is $sz_exact")
-        end
-    end
-    return
+# Compare a local magnetization and a nearest-neighbour correlation on the
+# same state as we increase the bond dimension of the boundary MPS.
+function compare_boundary_mps(g; bond_dimension = 2)
+    ψ = random_tensornetworkstate(ComplexF32, g, "S=1/2"; bond_dimension)
+    v = first(center(g))
+    w = first(neighbors(g, v))
+    observables = [("Z", [v]), ("ZZ", [v, w])]
+    exact = real.(expect(ψ, observables; alg = "exact"))
+    bp = real.(expect(ψ, observables; alg = "bp"))
+    ranks = (1, 2, 4, 8, 16, 32)
+    mps = [real.(expect(ψ, observables; alg = "boundarymps", env_maxdim)) for env_maxdim in ranks]
+    return (; exact, bp, ranks, mps)
 end
 
-main()
+if abspath(PROGRAM_FILE) == @__FILE__
+    seed!(1634)
+    for (name, g) in (("line", grid((5, 1))), ("hexagonal", hexagonal_lattice(3, 3)), ("square", grid((5, 5))))
+        (; exact, bp, ranks, mps) = compare_boundary_mps(g)
+        println("\n$name lattice, $(nvertices(g)) sites")
+        println("method           ⟨Z⟩         ⟨ZZ⟩")
+        @printf("exact   %12.7f %12.7f\n", exact...)
+        @printf("BP      %12.7f %12.7f\n", bp...)
+        for (rank, values) in zip(ranks, mps)
+            @printf("MPS %3d %12.7f %12.7f\n", rank, values...)
+        end
+    end
+end

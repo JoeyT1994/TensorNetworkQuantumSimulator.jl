@@ -77,7 +77,3 @@ graphs, including square, cubic and heavy-hex lattices.
 On other graphs, `edge_coloring(g)` can use an extra color. For example, a triangle
 needs three colors even though each site has only two neighbours. If a particular
 number of groups matters, use `edge_coloring(g, k)`.
-
-```@docs
-edge_coloring
-```

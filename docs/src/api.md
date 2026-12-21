@@ -76,22 +76,11 @@ sample_directly_certified
 sample_certified
 ```
 
-## Graph Constructors
+## Graphs and Planar Embeddings
 
-```@docs
-heavy_hexagonal_lattice
-lieb_lattice
-kagome_lattice
-penrose_tiling
-```
-
-## Planar Embeddings
-
-```@docs
-PlanarEmbedding
-planar_embedding
-vertex_polygon
-```
+See the [graph guide](graphs.md) for lattice constructors and edge coloring.
+[FastSimpleGraphs](https://github.com/JoeyT1994/FastSimpleGraphs.jl) provides
+these functions as well as `PlanarEmbedding`, `planar_embedding` and `vertex_polygon`.
 
 ## Message Passing
 

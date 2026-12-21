@@ -23,7 +23,10 @@ Full documentation is available at **https://JoeyT1994.github.io/TensorNetworkQu
 - [Sampling](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/sampling/) — bitstring sampling with optional certification
 - [Caches](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/caches/) — `BeliefPropagationCache`, `BoundaryMPSCache`, and `CTMRGCache` in depth
 - [Advanced Topics](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/advanced/) — GPU support, loop corrections, precision control
-- [IBM's Kicked Ising Experiment](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/kicked_ising/) — reproducing the 127-qubit Eagle experiment on a laptop
+- [2D Bose–Hubbard expansion](docs/src/bose_hubbard_expansion.md) — compare the expansion of a pair at different interaction strengths
+- [3D Heisenberg quench](docs/src/heisenberg_quench.md) — measure Néel imbalance across disorder realizations
+- [2D quantum scrambling](docs/src/scrambling.md) — follow the spread of a local operator using an out-of-time-order correlator
+- [Simulating IBM's 127-qubit experiment](docs/src/kicked_ising.md) — plot the 20-step magnetization curve alongside IBM's raw and mitigated Eagle data
 - [API Reference](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/api/) — complete function reference
 - [Tensor Interface](docs/src/tensor_interface.md) — backend conventions for contributors
 
@@ -272,9 +275,10 @@ g = grid((8, 8))
 @time expect(ψ_gpu, ("Z", (1, 1)); alg = "boundarymps", env_maxdim = 16)
 ```
 
-To move a cache, use `CUDA.cu(BeliefPropagationCache(ψ_cpu))`. For two-site gates,
-the site tensors and QR stay on the GPU. TNQS computes the roots of small BP
-messages on the CPU. See [GPU support](docs/src/advanced.md#gpu-support) for details.
+To move a cache, use `CUDA.cu(BeliefPropagationCache(ψ_cpu))`. CUDA batches
+disjoint gates and BP updates by default. To keep sequential BP while batching
+gates, pass `cache_update_kwargs = (; batched = false)` to `apply_gates`.
+See [GPU support](docs/src/advanced.md#gpu-support) for details.
 
 ## Algorithm Guide
 
@@ -290,32 +294,43 @@ messages on the CPU. See [GPU support](docs/src/advanced.md#gpu-support) for det
 
 ## Examples
 
-See the [examples/](examples/) directory for complete worked examples:
-- **2D Ising dynamics** (`2dIsing_dynamics.jl`) -- time evolution on a square lattice with BP and boundary MPS measurements
-- **3D Ising dynamics** (`3dIsing_dynamics.jl`) -- time evolution on a periodic 3D cubic lattice
-- **Heavy-hex Ising dynamics** (`heavyhexIsing_dynamics.jl`) -- evolution, measurement and sampling on a heavy-hexagonal lattice
-- **Heisenberg picture** (`2dIsing_dynamics_Heisenbergpicture.jl`) -- operator evolution in the Pauli basis
-- **Boundary MPS** (`boundarymps.jl`) -- comparing BP, boundary MPS and exact expectation values
-- **Loop corrections** (`loopcorrections.jl`) -- improving BP norm estimates with loop corrections
-- **Hexagonal Heisenberg thermal state** (`hexagonal_heisenbergmodel_thermalstate.jl`) -- finite-temperature imaginary-time evolution and free energy density
+The [performance suite](benchmarks/README.md) runs a case from each example.
+The [CPU baseline](benchmarks/baseline.md) records timings after warm-up,
+allocation counts, allocated memory and the machine used.
 
-We encourage users to read the literature listed below and explore the [tests](test/) and [source code](src/) to learn how the package works in detail.
+### Physics tutorials
+
+- **[IBM Eagle](examples/ibm_eagle.jl)** -- simulate Figure 4b of Kim et al. with 127 qubits and 20 Trotter steps
+- **[2D Bose–Hubbard expansion](examples/bose_hubbard_expansion.jl)** -- follow two bosons released from the centre of a square lattice
+- **[3D Heisenberg quench](examples/heisenberg_quench.jl)** -- evolve a Néel state in a static random field
+- **[2D quantum scrambling](examples/scrambling.jl)** -- measure the spreading front of a Pauli operator
+
+Run `julia --project=. examples/ibm_eagle.jl 8 eagle.svg` to compare the simulation with IBM's measurements. The [two-curve plot](docs/src/ibm_eagle.svg) also includes the result at `maxdim = 32`.
+
+### Algorithm examples
+
+- **[Boundary MPS](examples/boundarymps.jl)** -- compare one- and two-site observables with BP and exact contraction
+- **[Loop corrections](examples/loopcorrections.jl)** -- measure the effect of short loops on the BP norm estimate
+- **[Thermal state](examples/thermal_state.jl)** -- compare imaginary-time evolution of a honeycomb Heisenberg magnet with a high-temperature expansion
 
 ### Heisenberg Picture
 
 You can also work directly in the Heisenberg picture, representing a many-body operator as a TNS with two indices per site.
 
 ```julia
+using TensorNetworkQuantumSimulator
 using TensorNetworkQuantumSimulator: noprime, setindex_preserve!
 
 # Start with the Z operator on a single site vz, identity elsewhere
+g = grid((3, 3))
+vz = (2, 2)
 s = siteinds("S=1/2", g; inds_per_site = 2)
 ψI = identity_tensornetworkstate(ComplexF64, g, s)
 ψ0 = copy(ψI)
 setindex_preserve!(ψ0, noprime(ψ0[vz] * op("Z", s[vz][1])), vz)
 ```
 
-Gates are then applied as pairs to the ket (`s[v][1]`) and bra (`s[v][2]`) indices, and observables are extracted via inner products with other operators (e.g. the identity network gives the trace; see `examples/2dIsing_dynamics_Heisenbergpicture.jl`).
+The [scrambling tutorial](docs/src/scrambling.md) shows how to apply gates to the row and column indices and measure the spread of a local operator.
 
 ## Relevant Literature
 
@@ -348,6 +363,12 @@ The package was strongly influenced by [ITensorNetworks](https://github.com/ITen
 Existing gate tuples, site aliases and `register_op!(...; sitedim = ...)` still work.
 The spin tags remain `S=1/2` and `S=1`. If you override a spin site’s dimension
 with a different value, the index now uses dimension-based lookup without a spin tag.
+
+TNQS now uses FastSimpleGraphs. The old TNQS names such as `named_grid`,
+`named_path_graph`, `NamedGraph`, `NamedEdge`, and `edge_color` remain aliases
+for `grid`, `chain`, `Graph`, `Edge`, and `edge_coloring`. The `edge_color` keyword
+to `truncate` still works. If you constructed graphs directly with NamedGraphs,
+rebuild them with `Graph` using their vertex labels and endpoint pairs.
 
 Edge coloring can change the order of bond updates. To reproduce a particular
 order, pass the same `edge_groups` to `trotter_gates` and `truncate`.
