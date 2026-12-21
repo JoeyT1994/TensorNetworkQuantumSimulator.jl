@@ -1,20 +1,17 @@
 # Two bosons expanding in 2D
 
-Does repulsion make a cloud expand faster? Put **both particles on the same
-site**, release them, and measure how far they travel. The answer depends on
-the energy of the initial pair. Here we can check our calculation against
-exact dynamics at very little cost.
+Put two bosons on the same site and let them hop. If we make them repel
+each other, will they spread out faster?
 
-Run the code blocks in order from a checkout of the repository with
-`julia --project=.`. The complete simulation is in
-[`examples/bose_hubbard_expansion.jl`](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/main/examples/bose_hubbard_expansion.jl).
+Let's try it in the middle of a ``3\times3`` square. We can solve this
+little problem exactly, which comes in handy when we want to know how
+much to trust the tensor network.
 
-## Prepare a pair
+Start Julia with `julia --project=.` at the repository root. You can also
+run the [example](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/main/examples/bose_hubbard_expansion.jl)
+directly with `julia --project=. examples/bose_hubbard_expansion.jl`.
 
-Take a square with open edges and lattice spacing one. A site can be empty,
-singly occupied or doubly occupied. Since the Hamiltonian conserves particle
-number, these three states span every local configuration the two particles
-can reach.
+## Put both particles in the middle
 
 ```@example bosons
 using TensorNetworkQuantumSimulator
@@ -27,43 +24,49 @@ occupation(v) = v == origin ? "2" : "0"
 nothing # hide
 ```
 
-`nmax` sets the largest allowed **local occupation**. Later, `maxdim` will
-control the dimension of the **bonds between sites**. Increasing `maxdim`
-lets the state carry more correlations without changing the local basis.
+Here `nmax = 2` means a site can hold zero, one or two bosons. That's
+all we'll ever need. We only have two bosons in the whole system and
+the Hamiltonian conserves particle number.
 
-## Release the particles
+We'll also use `maxdim` below. That sets how many states we keep on a
+bond between neighbouring sites. We can vary it to see how well we
+capture correlations between the particles.
 
-We use the Bose–Hubbard Hamiltonian with hopping amplitude ``J`` and on-site
-repulsion ``U``, in units where ``\hbar=1``.
+## Take one time step
+
+We'll set the hopping amplitude `J = 1` and start with an on-site
+repulsion `U = 4`. In units where ``\hbar=1`` the Bose–Hubbard Hamiltonian is
 
 ```math
 H=-J\sum_{\langle i,j\rangle}(a_i^\dagger a_j+a_j^\dagger a_i)
   +\frac{U}{2}\sum_i n_i(n_i-1).
 ```
 
-The hopping term moves a particle to a neighbour. The interaction costs
-``U`` when the particles coincide and zero when they are apart. Build a
-second-order Trotter step once and reuse it.
+The first term lets either boson hop to a neighbouring site. The second
+gives the pair an energy ``U`` when they're together and zero when they're
+apart. Let's take a short step in time and print the occupation of each site.
 
 ```@example bosons
 dt = 0.08
 H = Hamiltonian("BoseHubbard", g; J = 1.0, U = 4.0)
 gates = trotter_gates(H, siteinds(ψ), -im * dt)
 cache = BeliefPropagationCache(ψ)
-cache, errors = apply_gates(gates, cache; apply_kwargs = (; maxdim = 4, cutoff = 1e-10))
+cache, _ = apply_gates(gates, cache; apply_kwargs = (; maxdim = 4, cutoff = 1e-10))
 observables = [("N", v) for v in vertices(g)]
 n = real.(expect(cache, observables))
 round.(reshape(n, L, L); digits = 6)
 ```
 
-The centre is losing particles to its four neighbours. Reading out all nine
-occupations from one cache also lets us check that their sum stays close to two.
+The centre still holds about 1.95 particles on average. Almost everything
+that left it is on the four nearest neighbours. Look closely and you'll
+see those four occupations differ slightly, even though symmetry says
+they should be identical. That's our first hint of numerical error.
 
-## Measure the expansion
+## How far did they get?
 
-A particle can leave the centre and remain nearby. To distinguish a hop to
-a neighbour from a longer journey, weight each occupation by its squared
-distance from the starting point.
+Take the lattice spacing to be one. A particle on a neighbouring site
+contributes one to the squared distance, a particle in a corner contributes
+two, and a particle in the middle contributes zero. Average over both bosons.
 
 ```math
 R^2(t) = \frac{\sum_i |\mathbf r_i-\mathbf r_0|^2 \langle n_i(t)\rangle}
@@ -75,28 +78,28 @@ r² = [sum(abs2, v .- origin) for v in vertices(g)]
 sum(r² .* n) / sum(n)
 ```
 
-The example wraps those steps in `bose_hubbard_expansion`. Each call to
-`model.evolve` returns the next cache. Passing that cache on retains the
-updated belief propagation (BP) messages.
+The example script puts the setup in `bose_hubbard_expansion`. Each call
+to `model.evolve` applies the same second-order Trotter step and returns a
+cache with updated belief propagation (BP) messages. Here's what happens
+over four steps.
 
 ```@example bosons
 include("examples/bose_hubbard_expansion.jl")
 show_expansion()
 ```
 
-## Vary the repulsion
+## Turn up the repulsion
 
-Start afresh for each value of ``U``. Keep the graph, hopping, time step
-and bond dimension fixed.
+Let's release the pair three times, changing only ``U``.
 
 ```@example bosons
 function expansion_curve(U, steps)
     model = bose_hubbard_expansion(; U)
-    c = model.initial
+    cache = model.initial
     curve = [0.0]
     for _ in 1:steps
-        c = model.evolve(c)
-        density = model.measure(c)
+        cache = model.evolve(cache)
+        density = model.measure(cache)
         push!(curve, sum(model.r² .* density) / sum(density))
     end
     return curve
@@ -107,43 +110,49 @@ include("docs/tutorial_plot.jl") # hide
 tutorial_plot(0:dt:4dt, curves; xlabel = "Time", ylabel = "Mean squared radius", ymax = 0.4) # hide
 ```
 
-At ``t=0.32`` the mean squared radius is about 0.37 for ``U=0`` and 0.23
-for ``U=8``. The initially doubly occupied site carries interaction energy.
-Separating the pair requires converting that energy into motion, and the
-lattice has a finite kinetic bandwidth. In the large-``U`` limit a pair can
-still move together through two successive hops via a virtual intermediate
-state. This short run shows slower expansion. It cannot establish the
-long-time fate of the pair.
+The **more strongly repelling pair spreads more slowly**. At ``t=0.32``
+the mean squared radius is about 0.37 for ``U=0`` and 0.23 for ``U=8``.
 
-## Check the whole density profile
+The crucial detail is that we put the particles on the *same* site.
+If they separate, where does the interaction energy go? The lattice puts
+an upper limit on how much kinetic energy they can carry away. For very
+large ``U`` the two can still move together, but that takes two hops
+through a virtual state with one particle on each site.
 
-With just two particles we can label an amplitude by their positions,
-``\psi_{ij}``. This gives an ``81\times81`` Hamiltonian on the small grid.
-Each coordinate hops independently and the diagonal gets an extra ``U``
-for ``i=j``. Exchange symmetry gives
-``\langle n_i\rangle=2\sum_j|\psi_{ij}|^2``. The benchmark exponentiates
-this Hamiltonian directly.
+## We still have two particles. Are they in the right places?
+
+Look back at the last column of the table. Our total particle number
+is within ``10^{-7}`` of two. Let's see how well we did on each site.
+
+With two particles on nine sites we can store a wavefunction ``\psi_{ij}``
+indexed by their positions. The Hamiltonian is just ``81\times81``.
+Either coordinate can hop, and the diagonal gets an extra ``U`` when
+``i=j``. The [reference calculation](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/main/benchmarks/references.jl)
+evolves this state directly. By exchange symmetry the density on site
+``i`` is ``2\sum_j|\psi_{ij}|^2``.
 
 ```@example bosons
 include("benchmarks/references.jl")
 model = bose_hubbard_expansion()
 reference = exact_density(model, 4)
+
 function evolve_pair(model, steps)
-    c = model.initial
+    cache = model.initial
     for _ in 1:steps
-        c = model.evolve(c)
+        cache = model.evolve(cache)
     end
-    return c
+    return cache
 end
+
 final_cache = evolve_pair(model, 4)
 density = model.measure(final_cache)
 (; number_error = abs(sum(density) - 2), site_error = maximum(abs, density - reference))
 ```
 
-The total is accurate to about seven decimal places even though a single
-occupation can be off by about 0.012. How much of that difference comes
-from using BP to **measure** the state? Keep the tensors fixed and contract
-the central occupation exactly.
+An individual occupation is off by almost 0.012! We made approximations
+both when we evolved the state and when we measured it. On this small
+grid we can separate the two. Keep the final tensors exactly as they are
+and contract the network for the central occupation exactly.
 
 ```@example bosons
 i = vertex_index(g, origin)
@@ -151,20 +160,21 @@ centre = real(expect(network(final_cache), ("N", origin); alg = "exact"))
 (; bp = density[i], exact_contraction = centre, exact_evolution = reference[i])
 ```
 
-The centre rises from about 1.3748 to 1.3803. The remaining gap to 1.3862
-was already present in the evolved state. Exact contraction cannot undo
-Trotter error or the truncations made with approximate environments.
+Changing how we measure the centre takes us from 1.3748 to 1.3803,
+about halfway to the exact answer of 1.3862. To close the rest of the
+gap we'd have to change how we evolved the state.
 
-## Improve the measurement with boundary MPS
+## A better measurement without rerunning the simulation
 
-On a larger square, exact contraction quickly becomes expensive. A
-[boundary MPS](caches.md) sweeps through the rows and keeps correlations
-along the boundary between them. Its bond dimension, `env_maxdim`, is
-independent of the state's `maxdim`. We can change it **after** evolution.
+On a larger square we can use a [boundary MPS](caches.md) to contract
+the network one row at a time. Its bond dimension, `env_maxdim`, controls
+how much information survives from one row to the next. We can choose it
+long after we've finished applying gates.
 
-Keep the final tensors and build one boundary environment for all nine
-occupations. The first error below isolates the contraction of the centre.
-The second includes the entire evolution and checks every site.
+Let's build one environment for each dimension `D` and reuse it for all
+nine measurements. We have two useful comparisons here. At the centre
+we know the exact contraction of our tensors. At every site we also know
+the result of exact time evolution.
 
 ```@example bosons
 for D in (2, 4, 8, 16)
@@ -177,14 +187,14 @@ for D in (2, 4, 8, 16)
 end
 ```
 
-At `D = 16` the central occupation agrees with exact contraction to
-roundoff. The largest site error has dropped from about 0.012 with BP to
-0.006. No gates were reapplied.
+By `D = 16` we have the central occupation of our tensor network to
+machine precision. The largest error against exact evolution is still
+about 0.006, just as we'd expect from the comparison above.
 
-## Check the evolution
+## Would a smaller time step help?
 
-Return to BP measurements so that the readout stays fixed. Halve the time
-step at fixed final time, then raise the state bond dimension.
+Go back to BP measurements for a fair comparison with the original run.
+Take twice as many steps of half the length, then double the bond dimension.
 
 ```@example bosons
 for (δt, steps, χ) in ((0.08, 4, 4), (0.04, 8, 4), (0.04, 8, 8))
@@ -194,6 +204,8 @@ for (δt, steps, χ) in ((0.08, 4, 4), (0.04, 8, 4), (0.04, 8, 8))
 end
 ```
 
-Time both measurements with `julia --project=. benchmarks/run.jl small bosons`.
-Next, [quench a disordered 3D magnet](heisenberg_quench.md) and compare
-different realizations of the same disorder distribution.
+Halving the time step helps a little. Doubling `maxdim` barely changes
+the answer here. For this particular calculation we gained more by
+changing the measurement, and we didn't have to apply a single extra gate.
+
+To time the two measurements, run `julia --project=. benchmarks/run.jl small bosons`.

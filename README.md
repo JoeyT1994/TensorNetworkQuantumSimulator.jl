@@ -305,7 +305,8 @@ allocation counts, allocated memory and the machine used.
 - **[3D Heisenberg quench](examples/heisenberg_quench.jl)** -- evolve a Néel state in a static random field
 - **[2D quantum scrambling](examples/scrambling.jl)** -- measure the spreading front of a Pauli operator
 
-Run `julia --project=. examples/ibm_eagle.jl 8 eagle.svg` to compare the simulation with IBM's measurements. The [two-curve plot](docs/src/ibm_eagle.svg) also includes the result at `maxdim = 32`.
+Try `julia --project=. examples/ibm_eagle.jl 8 eagle.svg` for a quick comparison with IBM's measurements.
+To reproduce the [full plot](docs/src/ibm_eagle.svg), run `julia --project=. examples/ibm_eagle.jl 8,16,32,64 eagle.svg`.
 
 ### Algorithm examples
 

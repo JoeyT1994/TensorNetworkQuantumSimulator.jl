@@ -47,10 +47,10 @@ records timings after warm-up, allocations and machine details.
 
 | Tutorial | What you'll measure |
 | --- | --- |
-| [Simulating IBM's 127-qubit experiment](kicked_ising.md) | The 20-step magnetization curve in Figure 4b alongside the raw and mitigated Eagle data |
-| [2D Bose–Hubbard expansion](bose_hubbard_expansion.md) | How far two bosons spread, and how to separate measurement error from evolution error |
-| [3D Heisenberg quench](heisenberg_quench.md) | How much of an alternating spin pattern survives in a random magnetic field |
-| [2D quantum scrambling](scrambling.md) | When a perturbation reaches each site, using a local probe of an evolving operator |
+| [Simulating IBM's 127-qubit experiment](kicked_ising.md) | How much of the gap to IBM's measurements survives as we increase the bond dimension? |
+| [2D Bose–Hubbard expansion](bose_hubbard_expansion.md) | Does repulsion make two bosons spread out faster? |
+| [3D Heisenberg quench](heisenberg_quench.md) | How much of a checkerboard of spins survives in a random magnetic field? |
+| [2D quantum scrambling](scrambling.md) | How many kicks does it take for a signal to reach the corner of a square? |
 
 ## Documentation Outline
 

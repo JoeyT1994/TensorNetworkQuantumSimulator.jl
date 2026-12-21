@@ -1,28 +1,54 @@
 # Simulating IBM's 127-qubit experiment
 
-Can we predict the magnetization of one qubit after 2,880 entangling gates?
-In [Figure 4b of their 2023 Nature paper](https://doi.org/10.1038/s41586-023-06096-3),
-Kim and colleagues measured qubit 62 on IBM's Eagle processor as they varied a
-rotation angle. We'll run the **20-step circuit** on a classical computer,
-plot the same observable and compare it with IBM's measurements.
+There's one point in [Figure 4b of Kim et al.](https://doi.org/10.1038/s41586-023-06096-3)
+that we can work out in our heads. Look at the far left of the plot,
+where the rotation angle is zero. All 127 qubits start in ``|0\rangle``.
+Every gate left in the circuit just adds a phase, so after 20 steps
+we should still get ``\langle Z_{62}\rangle=1``.
 
-For the whole sweep, run this from a checkout of the repository. The
-[example](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/main/examples/ibm_eagle.jl)
-prints the eleven results and saves the plot. It needs no IBM account or
-plotting package.
+IBM's Eagle processor gave about **0.57**. After error mitigation the
+estimate was **1.02**. How well does the same correction work once we
+turn on the rotations and the answer gets harder to predict?
+
+![Magnetization of qubit 62 after 20 steps. Four simulations at bond dimensions 8, 16, 32 and 64 are compared with IBM's raw and mitigated measurements.](ibm_eagle.svg)
+
+The grey dots show IBM's raw measurements. The orange circles show
+the estimates after extrapolating to zero noise. An extrapolation can
+land slightly above one. The bars span the 15.9th to 84.1st percentiles of
+the bootstrap samples in [IBM's notebook](https://github.com/youngseok-kim1/Evidence-for-the-utility-of-quantum-computing-before-fault-tolerance/blob/main/Fig4b.ipynb).
+
+Each line connects eleven simulations of the ideal circuit. We've
+run the sweep at four different bond dimensions. Each time we double
+the number of states ``\chi`` we allow on each bond. Look at 0.6 and
+0.8 radians. In both cases the orange circle lies well below the darkest
+line. At which angle would you trust the simulation more?
+
+## Run the experiment on your laptop
+
+From the repository root, try the smallest bond dimension first. The
+[script](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/main/examples/ibm_eagle.jl)
+prints the eleven magnetizations and plots them alongside IBM's data.
+You don't need an IBM account or a plotting package.
 
 ```sh
 julia --project=. examples/ibm_eagle.jl 8 eagle.svg
 ```
 
-The first argument sets the maximum bond dimension. To follow the simulation
-step by step, start `julia --project=.` in the same directory.
+To reproduce the full figure above, pass all four bond dimensions.
+This runs 44 circuits. Most of the time goes into the ``\chi=64`` curve.
 
-## Keep the device's qubit numbers
+```sh
+julia --project=. examples/ibm_eagle.jl 8,16,32,64 eagle.svg
+```
 
-A full state vector would have ``2^{127}`` complex amplitudes. Instead, put
-a tensor on each qubit and a bond on each physical coupler. This lets a
-two-qubit gate act on neighbouring tensors without routing qubits along a chain.
+If you'd like to see how it works, start `julia --project=.` in the same
+directory and follow along for one angle.
+
+## Where is qubit 62?
+
+Start with the wiring of the processor. A qubit gets a tensor and a
+coupler gets a bond. That way every two-qubit gate in the experiment
+acts on a pair of neighbouring tensors.
 
 ```@example eagle
 include("examples/ibm_eagle.jl")
@@ -30,19 +56,20 @@ g = eagle_graph()
 (; qubits = nvertices(g), couplers = nedges(g), adjacent_to_62 = neighbors(g, 62))
 ```
 
-`eagle_graph()` builds the seven horizontal rows of `ibm_kyiv` and the
-24 bridge qubits between them. Its vertex labels run from 0 to 126.
-`("Z", 62)` therefore refers directly to the hardware label.
-The heavy-hex layout has at most three neighbours per qubit and its
-shortest loops have length twelve. This is a useful geometry for
-[belief propagation](caches.md) (BP), which treats incoming branches
-as independent when estimating a local environment.
+Qubit 62 sits between 61 and 63 in one of the seven horizontal rows.
+Its third neighbour, 72, is a bridge to the row below. We kept IBM's
+labels, 0 through 126, so we can ask for `("Z", 62)` directly.
 
-## Build a single step
+This heavy-hex lattice is particularly friendly to [belief propagation](caches.md)
+(BP). BP estimates the surroundings of a qubit by treating the branches
+coming in from its neighbours as independent. On a tree that would be
+exact. Here the shortest route around a loop takes twelve edges.
 
-Start in ``|0\rangle^{\otimes 127}``. First rotate every spin about ``X``
-by ``\theta_h``, then apply a ``ZZ`` rotation of angle ``-\pi/2`` to every
-coupled pair. With the package's [rotation convention](gates.md),
+## What counts as one step?
+
+First rotate every qubit about ``X`` by ``\theta_h``. Then apply a
+``ZZ`` rotation of angle ``-\pi/2`` on each coupler. With the package's
+[rotation convention](gates.md) the unitary for one step is
 
 ```math
 U(\theta_h) =
@@ -50,12 +77,12 @@ U(\theta_h) =
 \left(\prod_{i=0}^{126}e^{-i\theta_h X_i/2}\right).
 ```
 
-All the ``ZZ`` rotations commute. Use [edge colouring](graphs.md#Edge-Coloring)
-to schedule them in three groups so that no two gates in a group touch
-the same qubit.
+All the ``ZZ`` gates commute. We can use [edge colouring](graphs.md#Edge-Coloring)
+to put them into three layers. Within a layer each qubit takes part in
+at most one gate.
 
 ```@example eagle
-θh = 0.7
+θh = 0.6
 groups = edge_coloring(g, 3)
 layer = [("Rx", [q], θh) for q in vertices(g)]
 for group in groups
@@ -65,46 +92,45 @@ end
    entangling_layers = length(groups))
 ```
 
-The paper counts **20 Trotter steps**, each with three entangling layers.
-That gives a two-qubit depth of 60 and ``20\times144=2880`` two-qubit
-gates. The circuit itself defines the dynamics here.
+So the paper's 20 Trotter steps mean 60 layers of entangling gates,
+with ``20\times144=2880`` two-qubit gates in all.
 
-## Check the first step, then run all twenty
+## Check the first step
 
-Create a product state and wrap it in a BP cache. The first step has a
-simple check. The ``ZZ`` gates commute with ``Z_{62}``, so after a single
-kick the answer must be ``\cos\theta_h``.
+There's a useful check at *any* angle. All the ``ZZ`` gates commute
+with ``Z_{62}``, so for the first measurement we could leave all 144
+of them out. A single ``X`` rotation gives ``\cos\theta_h``.
 
 ```@example eagle
 ψ = tensornetworkstate(ComplexF64, q -> "↑", g, "S=1/2")
 initial = BeliefPropagationCache(ψ)
 apply_kwargs = (; maxdim = 8, cutoff = 1e-12)
-first_step, errors = apply_gates(layer, initial; apply_kwargs)
+first_step, _ = apply_gates(layer, initial; apply_kwargs)
 (; measured = real(expect(first_step, ("Z", 62))), predicted = cos(θh))
 ```
 
-Carry the updated state and messages into the next step. We have already
-applied step one, so there are nineteen left.
+The gates still matter for the *next* step. We've already applied them,
+so let's pass the updated state and BP messages straight into step two.
 
 ```@example eagle
 function finish_circuit(cache, layer, apply_kwargs)
     for _ in 2:20
-        cache, errors = apply_gates(layer, cache; apply_kwargs)
+        cache, _ = apply_gates(layer, cache; apply_kwargs)
     end
     return real(expect(cache, ("Z", 62)))
 end
 finish_circuit(first_step, layer, apply_kwargs)
 ```
 
-The example wraps the same calculation in `eagle_z62(θh; maxdim)`. Every
-angle starts from a fresh all-up state. Reusing the final state of the
-previous run would simulate a changing field.
+## How much of the disagreement is ours?
 
-## Reproduce the Figure 4b sweep
+At 0.6 radians, our first attempt gives 0.758. IBM's mitigated result
+is 0.546. Before blaming the hardware, we'd better find out how much
+of that difference comes from keeping only eight states on each bond.
 
-Here are the angles in the [authors' data release](https://github.com/youngseok-kim1/Evidence-for-the-utility-of-quantum-computing-before-fault-tolerance/blob/main/Fig4b.ipynb).
-The last entry is 1.5707 radians, very close to ``\pi/2``. We keep the
-value in the file.
+The example wraps all twenty steps in `eagle_z62`. Each call starts
+from a fresh all-up state. Let's run the eleven angles from IBM's data
+file, including their last value of 1.5707 radians.
 
 ```@example eagle
 angles = EAGLE_ANGLES
@@ -112,57 +138,44 @@ z8 = [eagle_z62(θ; maxdim = 8) for θ in angles]
 hcat(angles, z8)
 ```
 
-To see where the bond dimension matters, repeat the sweep with four
-times as many states per bond. The docs run the first sweep on every build.
-The figure below was saved after running both sweeps, since the second
-takes several minutes on a laptop. To regenerate the figure, run the
-following after computing `z8`.
+If you're short on time, try increasing `maxdim` at just one angle.
 
 ```julia
-z32 = [eagle_z62(θ; maxdim = 32) for θ in angles]
-include("docs/eagle_plot.jl")
-fig = eagle_plot(angles, ["χ = 8" => z8, "χ = 32" => z32])
-open("eagle.svg", "w") do io
-    show(io, MIME"text/html"(), fig)
+for χ in (8, 16, 32, 64)
+    println(χ, "  ", eagle_z62(0.6; maxdim = χ))
 end
 ```
 
-![Qubit 62 after twenty steps at eleven field angles, comparing TNQS at two bond dimensions with IBM measurements](ibm_eagle.svg)
+Here are the numbers around the steep part of the curve.
 
-**Lines** connect TNQS simulations of the ideal circuit at the sampled
-angles. **Open circles** show IBM's unmitigated and error-mitigated
-estimates. The error bars use the bootstrap widths from the authors'
-Figure 4b notebook. They quantify experimental uncertainty. The two
-simulation curves illustrate sensitivity to truncation.
+| Angle (rad) | χ = 8 | χ = 16 | χ = 32 | χ = 64 | IBM mitigated |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.5 | 0.8078 | 0.7944 | 0.7916 | 0.7913 | 0.8119 |
+| 0.6 | 0.7582 | 0.6999 | 0.6776 | 0.6707 | 0.5464 |
+| 0.7 | 0.7380 | 0.6320 | 0.5498 | 0.5113 | 0.4552 |
+| 0.8 | 0.6362 | 0.5411 | 0.4081 | 0.3327 | 0.1947 |
+| 1.0 | 0.3129 | 0.2721 | 0.2240 | 0.1731 | 0.0130 |
 
-## Read the discrepancy
+At **0.6 radians** the last doubling changes the answer by just 0.007.
+The gap to IBM is 0.124, about eighteen times as large. Even the top of
+the experimental error bar is only 0.581. This is where the mitigated
+estimate looks low.
 
-At zero field the initial state only picks up a phase, so the ideal answer
-is one. The raw device signal is about 0.57. The mitigated estimate is
-slightly above one, which is possible for a statistical extrapolation.
+At **0.8 radians** the gap is almost the same, 0.138. But this time the
+last doubling alone moved our answer by 0.075 towards IBM. We'd want to
+push ``\chi`` further before drawing much of a conclusion at that angle.
 
-At ``\theta_h=0.8`` the two simulations disagree substantially. Check a
-third bond dimension at that angle before drawing a conclusion about the
-hardware.
+The change on doubling ``\chi`` tells us how sensitive the answer is to
+truncation. It can miss errors that all four runs share, since they all
+use BP to approximate the environment. For a comparison at much larger
+bond dimensions, see [Figure 4 of Tindall et al.](https://doi.org/10.1103/PRXQuantum.5.010308).
 
-```@example eagle
-i = findfirst(==(0.8), angles)
-(; χ8 = z8[i], χ16 = eagle_z62(0.8; maxdim = 16), χ32 = eagle_z62(0.8; maxdim = 32))
-```
+## What if we measured every qubit?
 
-The prediction is still moving at ``\chi=32``. In particular, the gap to
-IBM's mitigated estimate of about 0.195 cannot by itself tell us the
-error of the device. Increase `maxdim` and check the observable at the
-angles you care about. BP also approximates the environment on this
-loopy graph. See [Tindall et al.](https://doi.org/10.1103/PRXQuantum.5.010308)
-for a larger bond-dimension study.
-
-## Try a different measurement
-
-Figure 3a uses the **mean magnetization after five steps**. The same
-updated cache gives all 127 local measurements. At five steps each bond
-dimension can grow to at most ``2^5=32`` because each ``ZZ`` gate has
-operator Schmidt rank two and acts once per step on its bond.
+Figure 3a of the IBM paper asks for the mean magnetization after five
+steps. We can measure all 127 spins from one cache. Each ``ZZ`` gate can
+at most double the dimension of the bond it acts on, and each bond gets
+one such gate per step. That makes ``2^5=32`` a natural choice here.
 
 ```@example eagle
 using Statistics: mean
@@ -177,11 +190,9 @@ end
 mean_magnetization(π / 8)
 ```
 
-To benchmark one point of Figure 4b, run
-`julia --project=. benchmarks/run.jl medium eagle`. It keeps all 127 qubits
-and 20 steps, fixes ``\theta_h=0.7`` and times evolution and readout
-separately. To save the full second sweep, run
-`julia --project=. examples/ibm_eagle.jl 32 eagle32.svg`.
+To time one 20-step simulation, run `julia --project=. benchmarks/run.jl medium eagle`.
+The benchmark uses ``\theta_h=0.7`` and ``\chi=8`` and reports evolution and
+measurement times separately.
 
 ## References
 
