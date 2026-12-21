@@ -56,6 +56,22 @@ for name in names(FastSimpleGraphs)
     name === :FastSimpleGraphs || @eval export $name
 end
 
+# Graph names exported by TNQS through v0.6.
+const NamedGraph = Graph
+const NamedEdge = Edge
+const named_grid = grid
+const named_path_graph = chain
+const named_comb_tree = comb_tree
+const named_hexagonal_lattice_graph = hexagonal_lattice
+const named_triangular_lattice_graph = triangular_lattice
+const edge_color = edge_coloring
+const nv = nvertices
+const rem_vertex = remove_vertex
+const rem_vertex! = remove_vertex!
+export NamedGraph, NamedEdge, named_grid, named_path_graph, named_comb_tree,
+    named_hexagonal_lattice_graph, named_triangular_lattice_graph, edge_color,
+    nv, rem_vertex, rem_vertex!
+
 export
     apply_gates,
     apply_gates_full_update,

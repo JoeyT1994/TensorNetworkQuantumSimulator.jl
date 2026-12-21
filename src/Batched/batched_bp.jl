@@ -20,8 +20,7 @@ struct BatchedBP{E}
     stages::Vector{Vector{BatchedBPGroup}}
 end
 
-# Whether a BP update runs batched: never on a tree, otherwise as asked, and by default on a
-# batched device whenever the update is the default one (a chosen sequence is kept).
+# An explicit edge sequence disables batching when the BP options are resolved.
 function use_batched_bp(alg::Algorithm"bp", bpc::BeliefPropagationCache)
     choice = get(alg.kwargs, :batched, nothing)
     choice === false && return false
@@ -30,18 +29,16 @@ function use_batched_bp(alg::Algorithm"bp", bpc::BeliefPropagationCache)
     update_alg isa Algorithm"contract" && update_alg.kwargs.normalize || return false
     # one sequential sweep of a tree is exact, which no batched schedule matches
     is_tree(graph(bpc)) && return false
-    choice === true && return true
-    alg.kwargs.edge_sequence == edge_sequence(bpc) || return false
-    return batched_device(device_reference(network(bpc)))
+    return choice === true || batched_device(device_reference(network(bpc)))
 end
 
 # Stack the site tensors by stage and shape, or `nothing` if the network does not fit a batch.
-function BatchedBP(ψ::TensorNetworkState, ref, ::Type{T}) where {T}
+function BatchedBP(ψ::TensorNetworkState, ref, ::Type{T}; check_convergence = true) where {T}
     g = graph(ψ)
     es = collect(directed_edges(g))
     isempty(es) && return nothing
     bond = Dict{Tuple{vertextype(g), vertextype(g)}, Index}()
-    bytes = 0
+    site_elements = message_elements = gathered_elements = 0
     for v in vertices(g)
         t = ψ[v]
         nbrs = neighbors(g, v)
@@ -51,11 +48,23 @@ function BatchedBP(ψ::TensorNetworkState, ref, ::Type{T}) where {T}
             bs = commoninds(t, ψ[n])
             length(bs) == 1 || return nothing
             bond[(v, n)] = only(bs)
+            # Each incoming matrix is gathered for every other outgoing leg.
+            nentries = dim(only(bs))^2
+            message_elements += nentries
+            gathered_elements += (length(nbrs) - 1) * nentries
         end
-        bytes += sizeof(T) * dim(t) * length(nbrs)
+        site_elements += dim(t) * length(nbrs)
     end
-    # every site tensor is stacked once per neighbour
-    2 * bytes <= TensorInterface.free_memory(ref) || return nothing
+    # Packed sites plus two work buffers. A sweep needs old and new messages.
+    # Convergence also keeps a snapshot and forms overlaps in double precision.
+    sweep_bytes = sizeof(T) * (3 * site_elements + 2 * message_elements + gathered_elements)
+    if check_convergence
+        sweep_bytes += sizeof(T) * message_elements
+        W = promote_type(T, Float64)
+        check_bytes = sizeof(T) * (site_elements + 2 * message_elements) + 3 * sizeof(W) * message_elements
+        sweep_bytes = max(sweep_bytes, check_bytes)
+    end
+    sweep_bytes <= TensorInterface.free_memory(ref) || return nothing
 
     bonds = Index[bond[(src(e), dst(e))] for e in es]
     counts = Dict{Int, Int}()
@@ -164,12 +173,12 @@ function batched_update!(alg::Algorithm"bp", bpc::BeliefPropagationCache)
     T = scalartype(ψ)
     T <: LinearAlgebra.BlasFloat || return false
     ref = device_reference(ψ)
-    bp = BatchedBP(ψ, ref, T)
+    tolerance = alg.kwargs.tolerance
+    bp = BatchedBP(ψ, ref, T; check_convergence = !isnothing(tolerance))
     isnothing(bp) && return false
     H = batched_messages(bp, bpc, ref, T)
     isnothing(H) && return false
 
-    tolerance = alg.kwargs.tolerance
     function step!()
         isnothing(tolerance) && return (sweep!(bp, H); nothing)
         previous = Dict(D => copy(A) for (D, A) in H)

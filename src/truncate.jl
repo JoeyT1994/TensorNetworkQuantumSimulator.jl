@@ -17,7 +17,11 @@ function truncation_edge_groups(g; edge_coloring = true, edge_groups = nothing)
     return FastSimpleGraphs.edge_coloring(g)
 end
 
-function truncate(bpc::BeliefPropagationCache; cache_update_kwargs = default_bp_update_kwargs(bpc), maxdim::Integer, cutoff = nothing, edge_coloring = true, edge_groups = nothing, normalize_tensors = true)
+function truncate(
+        bpc::BeliefPropagationCache; cache_update_kwargs = default_bp_update_kwargs(bpc),
+        maxdim::Integer, cutoff = nothing, edge_color = true, edge_coloring = edge_color,
+        edge_groups = nothing, normalize_tensors = true,
+    )
     bpc = copy(bpc)
     s = siteinds(network(bpc))
     apply_kwargs = (; maxdim, cutoff, normalize_tensors)
@@ -42,8 +46,8 @@ end
 # edge colouring (or of the edges); the environment is updated before a bond next to one truncated
 # since the last update.
 function truncate(
-        alg::Algorithm"ctmrg", tns::TensorNetworkState; env_maxdim::Integer, edge_coloring = true, edge_groups = nothing,
-        positions = nothing, kwargs...
+        alg::Algorithm"ctmrg", tns::TensorNetworkState; env_maxdim::Integer,
+        edge_color = true, edge_coloring = edge_color, edge_groups = nothing, positions = nothing, kwargs...
     )
     s = siteinds(tns)
     gates = [

@@ -5,7 +5,6 @@ using Random
 using Statistics
 using TensorNetworkQuantumSimulator
 using Test: @testset, @test
-using NamedGraphs: Edge, has_edge
 using TensorNetworkQuantumSimulator: virtualinds, tensors
 
 

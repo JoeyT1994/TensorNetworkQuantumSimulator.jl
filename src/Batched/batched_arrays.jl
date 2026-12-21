@@ -65,7 +65,7 @@ function vertex_colouring(g::AbstractGraph)
     colour = Dict{vertextype(g), Int}()
     for root in vertices(g)
         haskey(colour, root) && continue
-        queue = [root]
+        queue = vertextype(g)[root]
         colour[root] = 1
         while !isempty(queue)
             v = popfirst!(queue)

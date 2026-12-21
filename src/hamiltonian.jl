@@ -206,7 +206,7 @@ or `-dτ` for imaginary time. Reuse the gates with [`apply_gates`](@ref) or
 [`apply_gates_full_update`](@ref).
 
 Terms on each site or bond are summed before exponentiation. By default, only
-active bonds are coloured with [`edge_coloring`](@ref). To choose a grouping, pass
+active bonds are coloured with `edge_coloring`. To choose a grouping, pass
 `edge_groups = edge_coloring(g, k)`. Each active bond must appear exactly once.
 
 First order applies the on-site layer then the bond layers. Second order takes

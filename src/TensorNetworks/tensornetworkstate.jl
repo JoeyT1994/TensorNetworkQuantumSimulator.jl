@@ -175,10 +175,7 @@ function tensornetworkstate(f::Function, args...; kwargs...)
     return tensornetworkstate(Float64, f, args...; kwargs...)
 end
 
-function vertices(t::Tensor, tns::TensorNetworkState)
-    t_inds = inds(t)
-    return filter(v -> !isempty(intersect(t_inds, siteinds(tns, v))), collect(vertices(tns)))
-end
+vertices(t::Tensor, tns::TensorNetworkState) = only(vertices([t], tns))
 
 # Look up all gates in one pass over the sites. Return each vertex once, in network order.
 function vertices(gates::AbstractVector{<:Tensor}, tns::TensorNetworkState)
@@ -186,14 +183,16 @@ function vertices(gates::AbstractVector{<:Tensor}, tns::TensorNetworkState)
     position = Dict(i => k for (k, v) in enumerate(vs) for i in siteinds(tns, v))
     return map(gates) do gate
         ks = Int[]
-        for i in inds(gate)
+        legs = inds(gate)
+        for i in legs
+            iszero(plev(i)) || continue
             k = get(position, i, 0)
-            if !iszero(k)
-                push!(ks, k)
-            elseif iszero(plev(i))
-                throw(ArgumentError("Gate index $i does not belong to this state. Build the gates with siteinds(ψ)."))
-            end
+            iszero(k) && throw(ArgumentError("Gate index $i does not belong to this state. Build the gates with siteinds(ψ)."))
+            prime(i) in legs || throw(ArgumentError("Gate is missing the primed output for $i."))
+            push!(ks, k)
         end
+        !isempty(ks) && length(legs) == 2 * length(ks) ||
+            throw(ArgumentError("Each gate needs one matching primed output per input site index."))
         vs[unique!(sort!(ks))]
     end
 end

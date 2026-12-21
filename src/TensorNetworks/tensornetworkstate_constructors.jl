@@ -49,13 +49,14 @@ If passing your own `siteinds`, they must have a single qubit index per vertex
 of a periodic `n × n` named grid.
 
 # Arguments
-- `n`: linear size of the torus (so the lattice has `n^2` sites).
+- `n`: linear size of the torus, at least 3 so each site has four distinct neighbours.
 - `s`: site indices keyed by vertex of the periodic grid. Defaults to a fresh
   `S=1/2` site for each vertex.
 
 Returns a [`TensorNetworkState`](@ref) of bond dimension 2.
 """
 function toriccode_groundstate(n::Int, s::Dictionary = siteinds("S=1/2", grid((n,n); periodic = true)))
+    n >= 3 || throw(ArgumentError("A toric code on a simple periodic grid needs n ≥ 3."))
     g = grid((n, n); periodic = true)
     l = edge_indices(g, 2)
     # |11⟩ ± |22⟩ on a pair of legs

@@ -19,8 +19,11 @@ build_graph_from_circuit(circuit::Circuit) = build_graph_from_circuit(circuit.ga
 
 # The graph induced by a circuit whose entries are (gate, vertices, optional parameter):
 # one vertex per qubit and an edge for every pair that a two-site gate couples.
-function build_graph_from_circuit(circ::Vector; qubits = unique(Iterators.flatten(gate[2] for gate in circ)))
-    return interaction_graph((gate[2] for gate in circ); vertices = qubits)
+gate_support(e::Edge) = (src(e), dst(e))
+gate_support(vs) = vs
+function build_graph_from_circuit(circ::Vector; qubits = nothing)
+    supports = (gate_support(gate[2]) for gate in circ)
+    return isnothing(qubits) ? interaction_graph(supports) : interaction_graph(supports; vertices = qubits)
 end
 
 function apply_gates(circuit::Circuit, ψ::Union{TensorNetworkState, BeliefPropagationCache}; kwargs...)

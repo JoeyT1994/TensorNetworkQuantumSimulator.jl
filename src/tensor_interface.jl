@@ -272,22 +272,15 @@ end
 """
     threaded_slices(f, n)
 
-Run `f(k)` for `k = 1:n` on all Julia threads, with BLAS held to one thread meanwhile: the work
-per slice is small, so the slices are the better place to spend the threads.
+Run independent slices on Julia threads. Leave the process-wide BLAS thread count to the caller.
 """
 function threaded_slices(f, n::Integer)
     if Threads.nthreads() == 1 || n < 2
         foreach(f, 1:n)
         return nothing
     end
-    blas_threads = LinearAlgebra.BLAS.get_num_threads()
-    LinearAlgebra.BLAS.set_num_threads(1)
-    try
-        Threads.@threads for k in 1:n
-            f(k)
-        end
-    finally
-        LinearAlgebra.BLAS.set_num_threads(blas_threads)
+    Threads.@threads for k in 1:n
+        f(k)
     end
     return nothing
 end

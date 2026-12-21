@@ -301,7 +301,7 @@ function full_update_sequence(
         if length(vs) == 1
             v = only(vs)
             t = apply(o, network(cache)[v])
-            setindex_preserve!(cache, normalize_tensors ? normalize(t) : t, v)
+            setindex_preserve!(cache, normalize_tensors ? normalize_gate_result(t) : t, v)
             push!(affected, v)
             continue
         end
@@ -332,8 +332,8 @@ function full_update_sequence(
             )
         end
         push!(diagnostics, d)
-        setindex_preserve!(cache, normalize_tensors ? normalize(a) : a, u)
-        setindex_preserve!(cache, normalize_tensors ? normalize(b) : b, v)
+        setindex_preserve!(cache, normalize_tensors ? normalize_gate_result(a) : a, u)
+        setindex_preserve!(cache, normalize_tensors ? normalize_gate_result(b) : b, v)
         union!(affected, vs)
     end
     return cache, diagnostics

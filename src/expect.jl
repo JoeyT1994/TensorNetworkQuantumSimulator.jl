@@ -152,6 +152,9 @@ function collectobservable(obs::Tuple, g::Graph)
 
     coeff = length(obs) == 2 ? 1 : last(obs)
     verts = observables_vertices(obs, g)
+    # A list of individually valid edges can still visit the same site twice.
+    obs[2] isa AbstractVector{<:Edge} && !allunique(verts) &&
+        throw(ArgumentError("An observable must specify at most one operator per vertex."))
     op = obs[1]
 
     op_strings = if op isa String

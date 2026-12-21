@@ -49,7 +49,7 @@ function gate_side(bpc::BeliefPropagationCache, v, w, ::Type{T}) where {T}
         push!(ext, e)
         push!(ms, m)
     end
-    return GateSide(v, t, ext, only(bonds), only(sites), ms)
+    return GateSide{vertextype(ψ)}(v, t, ext, only(bonds), only(sites), ms)
 end
 
 # Forward and inverse square roots of a stack of Hermitian messages, as the simple update takes
@@ -272,6 +272,10 @@ function apply_gate_batch!(
     threaded_slices(ng) do i
         a, b = sides[2i - 1], sides[2i]
         results[i] = reduced_update(batch.gates[i], Rs[2i - 1], Rs[2i], dim(a.bond), dim(a.site), dim(b.site); maxdim, cutoff)
+    end
+    # Check the singular values on the host before normalizing any output on the device.
+    if normalize_tensors && any(result -> iszero(first(result[3])), results)
+        throw(DomainError(0, "Cannot normalize a zero gate result. Use normalize_tensors = false to keep it."))
     end
     newdim(i) = length(results[i][3])
     newbonds = [Index(newdim(i), tags(sides[2i - 1].bond)) for i in 1:ng]

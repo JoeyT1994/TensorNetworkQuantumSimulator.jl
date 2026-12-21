@@ -44,13 +44,19 @@ function simple_update(
         )
         updated_tensors = [Qᵥ₁ * Rᵥ₁, Qᵥ₂ * Rᵥ₂]
         if normalize_tensors
-            s_values = normalize(s_values)
+            s_values = normalize_gate_result(s_values)
         end
     end
 
-    normalize_tensors && (updated_tensors = normalize.(updated_tensors))
+    normalize_tensors && (updated_tensors = normalize_gate_result.(updated_tensors))
 
     return noprime.(updated_tensors), s_values, err
+end
+
+function normalize_gate_result(t)
+    n = norm(t)
+    iszero(n) && throw(DomainError(n, "Cannot normalize a zero gate result. Use normalize_tensors = false to keep it."))
+    return t / n
 end
 
 # Split off the legs that participate in the gate. The environment acts only

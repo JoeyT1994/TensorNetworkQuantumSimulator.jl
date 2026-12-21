@@ -44,6 +44,15 @@ function sample(
     return probs_and_bitstrings, network(bp_cache)
 end
 
+# Sweep messages towards the first sample, then sample back along the chain.
+# A single row (or a row with a single site) has no edges to sweep.
+function sampling_path(g)
+    nvertices(g) == 1 && return edgetype(g)[], collect(vertices(g))
+    ends = leaves(g)
+    seq = shortest_path(g, last(ends), first(ends))
+    return seq, [dst.(reverse(seq)); last(ends)]
+end
+
 function sample(
         alg::Algorithm"boundarymps",
         ψ::TensorNetworkState,
@@ -56,8 +65,8 @@ function sample(
         kwargs...,
     )
     norm_bmps_cache = BoundaryMPSCache(ψ, norm_env_maxdim; gauge_state, partition_by)
-    ends = leaves(quotient(supergraph(norm_bmps_cache)))
-    seq = PartitionEdge.(shortest_path(quotient(supergraph(norm_bmps_cache)), last(ends), first(ends)))
+    path, rows = sampling_path(quotient(supergraph(norm_bmps_cache)))
+    seq, partitions = PartitionEdge.(path), Partition.(rows)
     norm_cache_message_update_kwargs = (; norm_cache_message_update_kwargs..., normalize = false)
     norm_bmps_cache = update(norm_bmps_cache; alg = "bp", edge_sequence = seq, maxiter = 1, message_update_alg = Algorithm("fitting"; norm_cache_message_update_kwargs...))
 
@@ -65,7 +74,7 @@ function sample(
     probs_and_bitstrings = NamedTuple[]
     for j in 1:nsamples
         p_over_q_approx, logq, bitstring = get_one_sample(
-            norm_bmps_cache, seq; projected_env_maxdim, kwargs...
+            norm_bmps_cache, partitions; projected_env_maxdim, kwargs...
         )
         push!(probs_and_bitstrings, (poverq = p_over_q_approx, logq = logq, bitstring = bitstring))
     end
@@ -169,7 +178,7 @@ end
 
 function get_one_sample(
         norm_bmps_cache::BoundaryMPSCache,
-        seq::Vector{<:PartitionEdge};
+        partitions::Vector{<:Partition};
         projected_env_maxdim::Integer,
         kwargs...,
     )
@@ -179,7 +188,6 @@ function get_one_sample(
     bit_string = Dictionary{vertextype(network(norm_bmps_cache)), Int}()
     p_over_q_approx = nothing
     logq = 0
-    partitions = [dst.(reverse(seq)); src(first(seq))]
     incoming_mps = nothing
     for (i, partition) in enumerate(partitions)
         p_over_q_approx, partition_logq, bit_string, =
@@ -218,12 +226,10 @@ function sample_partition!(
         kwargs...,
     )
     g = partition_graph(norm_bmps_cache, partition)
-    ends = leaves(g)
-    seq = shortest_path(g, last(ends), first(ends))
+    seq, vs = sampling_path(g)
     !isempty(seq) && update_partition!(norm_bmps_cache, seq)
     logq = 0.0
     first_trace = nothing
-    vs = [dst.(reverse(seq)); last(ends)]
     for (i, v) in enumerate(vs)
         i > 1 && update_partition!(norm_bmps_cache, [Edge(vs[i - 1] => v)])
         k, q, ρ_tr, P = sample_vertex(norm_bmps_cache, v)

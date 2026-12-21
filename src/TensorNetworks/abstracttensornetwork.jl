@@ -25,7 +25,7 @@ function default_message(tn::AbstractTensorNetwork, e::AbstractEdge, adapt_messa
     return adapt_message(dense(delta(message_inds(tn, e))))
 end
 
-maxvirtualdim(tn::AbstractTensorNetwork) = maximum(e -> maximum(dim, virtualinds(tn, e)), edges(tn))
+maxvirtualdim(tn::AbstractTensorNetwork) = maximum(e -> maximum(dim, virtualinds(tn, e)), edges(tn); init = 1)
 
 uniqueinds(tn::AbstractTensorNetwork, v) = setdiff(inds(tn[v]), (i for vn in neighbors(tn, v) for i in inds(tn[vn])))
 
@@ -119,6 +119,8 @@ end
 """Add two tensornetworks together. The network structures need to be have the same graph structure"""
 function add(tn1::AbstractTensorNetwork, tn2::AbstractTensorNetwork)
     @assert graph(tn1) == graph(tn2)
+    # The direct-sum sector must be shared across the entire network.
+    is_connected(graph(tn1)) || throw(ArgumentError("Adding tensor networks requires a connected graph."))
 
     if tn1 isa TensorNetworkState && tn2 isa TensorNetworkState
         @assert siteinds(tn1) == siteinds(tn2)

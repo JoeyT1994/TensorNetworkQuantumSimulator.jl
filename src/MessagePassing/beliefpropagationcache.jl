@@ -57,7 +57,9 @@ function set_default_kwargs(alg::Algorithm"bp", bp_cache::BeliefPropagationCache
     defaults = (; verbose = false, maxiter = default_bp_maxiter(bp_cache), edge_sequence = edge_sequence(bp_cache), tolerance = nothing, batched = nothing)
     kwargs = merge(defaults, alg.kwargs)
     message_update_alg = set_default_kwargs(get(kwargs, :message_update_alg, Algorithm(default_message_update_alg(bp_cache))), bp_cache)
-    return Algorithm("bp"; merge(kwargs, (; message_update_alg))...)
+    # An explicit sequence specifies both the subset of messages and their update order.
+    batched = haskey(alg.kwargs, :edge_sequence) ? false : kwargs.batched
+    return Algorithm("bp"; merge(kwargs, (; message_update_alg, batched))...)
 end
 
 function rescale_vertices!(

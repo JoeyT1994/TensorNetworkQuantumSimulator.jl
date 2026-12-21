@@ -8,52 +8,58 @@ Apply a sequence of gates, via simple update, to a `TensorNetworkState` or a `Be
 - `ψ::TensorNetworkState`: The tensor network state to which the gates will be applied.
 
 # Keyword Arguments
-- `cache_update_kwargs`: Keyword arguments for updating the belief propagation cache between gates (reasonable defaults are set).
+- `cache_update_kwargs`: BP options for the initial environment and all subsequent updates.
 - `apply_kwargs`: Keyword arguments for the gate application, such as `maxdim` and `cutoff` for bond dimension truncation.
 - `update_cache`: Refresh BP before overlapping two-site gates and after the circuit (default `true`).
-- `batched`: Apply consecutive two-site gates on disjoint vertices as one batch per shape of site tensor, and refresh BP with batched sweeps. Defaults to `true` for states on a CUDA device (with CUDA.jl loaded) and `false` otherwise. The result is that of the gates applied in turn.
+- `batched`: Batch disjoint two-site gates and BP sweeps (default on CUDA). Set
+  `cache_update_kwargs = (; batched = false)` to keep sequential BP while batching gates.
+  On loopy graphs, different sweep orders can reach different fixed points.
 
 # Returns
 - A tuple containing the updated `TensorNetworkState` or `BeliefPropagationCache` and a vector of truncation errors for each gate application.
 """
 function apply_gates(
         circuit::Vector,
-        ψ::TensorNetworkState;
-        cache_update_kwargs = default_bp_update_kwargs(ψ),
-        kwargs...,
-    )
-    ψ_bpc = converged_cache(Algorithm("bp"), ψ; cache_update_kwargs)
-    ψ_bpc, truncation_errors = apply_gates(circuit, ψ_bpc; cache_update_kwargs, kwargs...)
-    return network(ψ_bpc), truncation_errors
-end
-
-function apply_gates(
-        circuit::Vector,
-        ψ_bpc::BeliefPropagationCache;
-        kwargs...,
-    )
-    g = graph(ψ_bpc)
-    circuit = toitensor(circuit, g, siteinds(network(ψ_bpc)))
-    return apply_gates(first.(circuit), ψ_bpc; gate_vertices = last.(circuit), kwargs...)
-end
-
-function apply_gates(
-        circuit::Vector{<:Tensor},
-        ψ_bpc::BeliefPropagationCache;
-        gate_vertices::Vector = vertices(circuit, network(ψ_bpc)),
-        apply_kwargs = (;),
-        cache_update_kwargs = default_bp_update_kwargs(ψ_bpc),
-        update_cache = true,
+        input::Union{TensorNetworkState, BeliefPropagationCache};
+        cache_update_kwargs = default_bp_update_kwargs(input),
+        gate_vertices = nothing,
         batched = nothing,
+        kwargs...,
+    )
+    isempty(circuit) && return copy(input), Float64[]
+    ψ = input isa TensorNetworkState ? input : network(input)
+    if circuit isa Vector{<:Tensor}
+        gates, supports = circuit, vertices(circuit, ψ)
+    else
+        parsed = toitensor(circuit, graph(ψ), siteinds(ψ))
+        gates, supports = first.(parsed), last.(parsed)
+    end
+    if !isnothing(gate_vertices)
+        length(gate_vertices) == length(gates) ||
+            throw(DimensionMismatch("Expected one vertex list per gate."))
+        for (vs, actual) in zip(gate_vertices, supports)
+            length(vs) == length(actual) && issetequal(vs, actual) ||
+                throw(ArgumentError("Gate acts on $actual, got gate_vertices entry $vs."))
+        end
+        supports = gate_vertices
+    end
+
+    # An explicit BP choice takes precedence, including for the very first sweep.
+    isnothing(batched) || (cache_update_kwargs = merge((; batched), cache_update_kwargs))
+    cache = input isa TensorNetworkState ? converged_cache(Algorithm("bp"), ψ; cache_update_kwargs) : copy(input)
+    batch_gates = isnothing(batched) ? batched_device(device_reference(ψ)) : batched
+    cache, errors = apply_gate_sequence!(cache, gates, supports; cache_update_kwargs, batched = batch_gates, kwargs...)
+    return (input isa TensorNetworkState ? network(cache) : cache), errors
+end
+
+function apply_gate_sequence!(
+        ψ_bpc::BeliefPropagationCache, circuit, gate_vertices;
+        cache_update_kwargs, batched,
+        apply_kwargs = (;),
+        update_cache = true,
         verbose = false,
     )
-    length(gate_vertices) == length(circuit) ||
-        throw(DimensionMismatch("Expected one vertex list per gate, got $(length(gate_vertices)) for $(length(circuit)) gates."))
-    ψ_bpc = copy(ψ_bpc)
     ψ = network(ψ_bpc)
-    isnothing(batched) || haskey(cache_update_kwargs, :batched) ||
-        (cache_update_kwargs = merge((; batched), cache_update_kwargs))
-    batched = something(batched, !isempty(vertices(ψ)) && batched_device(device_reference(ψ)))
     # The vertices gates have acted on since the last cache update: a two-site gate touching one of
     # them needs the cache updated first.
     affected = Set{eltype(vertices(ψ))}()
