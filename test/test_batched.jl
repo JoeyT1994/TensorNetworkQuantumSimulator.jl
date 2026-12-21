@@ -117,6 +117,10 @@ end
     @test expect(update(BeliefPropagationCache(ψ); tight..., batched = true), obs) ≈
         expect(update(BeliefPropagationCache(ψ); tight..., batched = false), obs) atol = 1.0e-6
 
+    # a tree keeps its exact sequential sweep even when batching is asked for
+    ψ_tree = random_tensornetworkstate(ComplexF64, comb_tree((3, 3)); bond_dimension = 2)
+    @test partitionfunction(update(BeliefPropagationCache(ψ_tree); batched = true)) ≈ norm_sqr(ψ_tree; alg = "exact")
+
     # the CPU default is the sequential sweep
     alg = TNQS.set_default_kwargs(TNQS.Algorithm("bp"), BeliefPropagationCache(ψ))
     @test !TNQS.use_batched_bp(alg, BeliefPropagationCache(ψ))

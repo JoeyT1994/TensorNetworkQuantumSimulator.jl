@@ -20,16 +20,17 @@ struct BatchedBP{E}
     stages::Vector{Vector{BatchedBPGroup}}
 end
 
-# Whether a BP update runs batched: as asked, and otherwise on a batched device whenever the update
-# is the default one (a sequential sweep of a tree is exact, and a chosen sequence is kept).
+# Whether a BP update runs batched: never on a tree, otherwise as asked, and by default on a
+# batched device whenever the update is the default one (a chosen sequence is kept).
 function use_batched_bp(alg::Algorithm"bp", bpc::BeliefPropagationCache)
     choice = get(alg.kwargs, :batched, nothing)
     choice === false && return false
     network(bpc) isa TensorNetworkState && !isempty(vertices(bpc)) || return false
     update_alg = alg.kwargs.message_update_alg
     update_alg isa Algorithm"contract" && update_alg.kwargs.normalize || return false
-    choice === true && return true
+    # one sequential sweep of a tree is exact, which no batched schedule matches
     is_tree(graph(bpc)) && return false
+    choice === true && return true
     alg.kwargs.edge_sequence == edge_sequence(bpc) || return false
     return batched_device(device_reference(network(bpc)))
 end
