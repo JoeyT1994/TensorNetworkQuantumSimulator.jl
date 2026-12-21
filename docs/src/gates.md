@@ -110,6 +110,7 @@ apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
   - `cutoff`: Singular value cutoff for truncation.
   - `normalize_tensors`: Whether to locally normalize tensors after each gate application (recommended for numerical stability).
 - `cache_update_kwargs`: Keyword arguments controlling the BP message update between overlapping gate groups.
+- `batched` applies two-site gates on disjoint vertices together and batches the BP sweeps. It defaults to `true` on CUDA devices; see [GPU Support](advanced.md#GPU-Support).
 - `update_cache` defaults to `true`. BP runs before a two-site gate touches a site already updated since the last sweep, and once at the end. With `false`, each two-site gate still updates the messages on its own bond.
 
 ### Return Values

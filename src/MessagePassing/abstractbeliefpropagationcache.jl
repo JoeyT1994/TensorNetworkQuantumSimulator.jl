@@ -264,6 +264,7 @@ function update(alg::Algorithm"bp", bpc::AbstractBeliefPropagationCache)
     invalidate_contraction_sequences!(bpc)
     es = alg.kwargs.edge_sequence
     isempty(es) && return bpc
+    batched_update!(alg, bpc) && return bpc
     diff = !isnothing(alg.kwargs.tolerance)
     # the change per sweep is the average message change
     step!() = (d = update_iteration!(alg, bpc, es; diff); diff ? d / length(es) : nothing)

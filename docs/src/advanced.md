@@ -25,6 +25,34 @@ To transfer a cache directly, use the same conversion.
 For NVIDIA GPU benchmarks, see [Rudolph and Tindall](index.md#references).
 Testing on Metal.jl has been limited.
 
+### Batched gate layers and belief propagation
+
+A GPU call has a fixed cost, so one call per site tensor wastes the device when the tensors are
+small. With CUDA.jl loaded and the state on a CUDA device, `apply_gates` therefore collects
+consecutive two-site gates that act on disjoint vertices (a Trotter layer of one edge colour, say)
+and applies them together: the site tensors of one shape are stacked, and the weighting by the
+messages, the Householder QR and the update of the tensors are each one cuBLAS call for the whole
+stack. The small factorisations (message roots, the SVD of the gate on the two R factors) run
+threaded on the CPU in double precision. The split is the simple update's own, so the result is
+that of the gates applied in turn.
+
+Belief propagation updates on such a state are batched too. The vertices are coloured so that
+neighbours differ (two colours on a bipartite lattice), and a sweep updates all messages leaving
+one colour, then the next, each as one batch per shape of site tensor. This converges to the same
+fixed point in about as many sweeps as the sequential schedule.
+
+```julia
+ψ, errors = apply_gates(circuit, ψ_gpu; apply_kwargs)          # batched on CUDA
+ψ, errors = apply_gates(circuit, ψ_gpu; apply_kwargs, batched = false)
+ψ_bpc = update(ψ_bpc; maxiter = 25, tolerance = 1e-5, batched = false)
+```
+
+Pass `batched = true` to use the same code on the CPU, where it is rarely faster. Batches are
+skipped, in favour of one tensor at a time, for gates with site tensors above 2^18 elements, for
+`apply_kwargs` other than `maxdim`, `cutoff`, `normalize_tensors` and `sqrt_cutoff`, for a BP
+update with a custom `edge_sequence` or message update, on trees, and when the stacked tensors
+would not fit in the device's free memory (BP stacks each site tensor once per neighbour).
+
 ### Where the work runs
 
 For dense CUDA tensors, a two-site simple update keeps the site tensors on

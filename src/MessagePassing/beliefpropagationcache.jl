@@ -54,7 +54,7 @@ function set_default_kwargs(alg::Algorithm"contract", bp_cache::AbstractBeliefPr
     return Algorithm("contract"; merge((; normalize = true, sequence_alg = "optimal"), alg.kwargs)...)
 end
 function set_default_kwargs(alg::Algorithm"bp", bp_cache::BeliefPropagationCache)
-    defaults = (; verbose = false, maxiter = default_bp_maxiter(bp_cache), edge_sequence = edge_sequence(bp_cache), tolerance = nothing)
+    defaults = (; verbose = false, maxiter = default_bp_maxiter(bp_cache), edge_sequence = edge_sequence(bp_cache), tolerance = nothing, batched = nothing)
     kwargs = merge(defaults, alg.kwargs)
     message_update_alg = set_default_kwargs(get(kwargs, :message_update_alg, Algorithm(default_message_update_alg(bp_cache))), bp_cache)
     return Algorithm("bp"; merge(kwargs, (; message_update_alg))...)

@@ -21,13 +21,16 @@ TypeParameterAccessors = "7e5a90cf-f82e-492e-a09b-e3e26432c138"
 FastSimpleGraphs = {path = "../FastGraphs.jl"}
 
 [weakdeps]
+CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"
 Qiskit = "91d9a17d-f964-4b6c-a3c4-2f4cfdea2c95"
 
 [extensions]
+TensorNetworkQuantumSimulatorCUDAExt = "CUDA"
 TensorNetworkQuantumSimulatorQiskitExt = "Qiskit"
 
 [compat]
 Adapt = "4.3.0"
+CUDA = "5, 6"
 Dictionaries = "0.4"
 FastSimpleGraphs = "0.1"
 ITensors = "0.9"

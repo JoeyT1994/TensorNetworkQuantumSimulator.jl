@@ -5,6 +5,8 @@ See `docs/src/tensor_interface.md` for the conventions used in TNQS.
 """
 module TensorInterface
 
+using LinearAlgebra: LinearAlgebra
+
 # Algorithm selection
 """
     Algorithm{Alg, Kwargs}
@@ -202,6 +204,93 @@ end
 
 # The current scope's workspace (a Dict for the backend's kernels to pool buffers in), or nothing.
 kernel_workspace() = get(task_local_storage(), :tnqs_kernel_workspace, nothing)
+
+# Batched kernels
+"""
+    wrap_array(A, legs)
+
+A tensor with indices `legs` that takes ownership of the array `A` without copying it.
+"""
+function wrap_array end
+
+"""
+    batched_device(A)
+
+Whether arrays like `A` live on a device where one batched call over many small matrices is much
+cheaper than one call per matrix. Batched gate layers and batched belief propagation are the
+default exactly for such arrays.
+"""
+batched_device(A) = false
+
+"""
+    free_memory(A)
+
+The memory in bytes still available on the device that holds `A`.
+"""
+free_memory(A) = Int(Sys.free_memory())
+
+"""
+    release!(A)
+
+Give the memory of the array `A` back to its device now rather than at the next garbage
+collection. `A` must not be used afterwards; other arrays sharing its memory stay valid.
+"""
+release!(A) = nothing
+
+"""
+    batched_mul(tA, tB, A, B)
+
+The products `op(A[:, :, k]) * op(B[:, :, k])` for every `k`, as one three-dimensional array.
+`tA` and `tB` are `'N'`, `'T'` or `'C'`, as in BLAS.
+"""
+function batched_mul(tA::Char, tB::Char, A::AbstractArray{T, 3}, B::AbstractArray{T, 3}) where {T}
+    op(t, X) = t == 'N' ? X : t == 'T' ? transpose(X) : X'
+    nb = size(A, 3)
+    rows = size(A, tA == 'N' ? 1 : 2)
+    cols = size(B, tB == 'N' ? 2 : 1)
+    C = similar(A, rows, cols, nb)
+    threaded_slices(nb) do k
+        LinearAlgebra.mul!(view(C, :, :, k), op(tA, view(A, :, :, k)), op(tB, view(B, :, :, k)))
+    end
+    return C
+end
+
+"""
+    batched_qr!(X)
+
+Householder QR of every slice `X[:, :, k]` in place, as LAPACK's `geqrf!` leaves it. Returns the
+reflector scalars on the CPU, one column per slice.
+"""
+function batched_qr!(X::AbstractArray{T, 3}) where {T}
+    tau = zeros(T, min(size(X, 1), size(X, 2)), size(X, 3))
+    threaded_slices(size(X, 3)) do k
+        LinearAlgebra.LAPACK.geqrf!(view(X, :, :, k), view(tau, :, k))
+    end
+    return tau
+end
+
+"""
+    threaded_slices(f, n)
+
+Run `f(k)` for `k = 1:n` on all Julia threads, with BLAS held to one thread meanwhile: the work
+per slice is small, so the slices are the better place to spend the threads.
+"""
+function threaded_slices(f, n::Integer)
+    if Threads.nthreads() == 1 || n < 2
+        foreach(f, 1:n)
+        return nothing
+    end
+    blas_threads = LinearAlgebra.BLAS.get_num_threads()
+    LinearAlgebra.BLAS.set_num_threads(1)
+    try
+        Threads.@threads for k in 1:n
+            f(k)
+        end
+    finally
+        LinearAlgebra.BLAS.set_num_threads(blas_threads)
+    end
+    return nothing
+end
 
 export Algorithm, @Algorithm_str
 

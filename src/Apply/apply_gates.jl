@@ -11,6 +11,7 @@ Apply a sequence of gates, via simple update, to a `TensorNetworkState` or a `Be
 - `cache_update_kwargs`: Keyword arguments for updating the belief propagation cache between gates (reasonable defaults are set).
 - `apply_kwargs`: Keyword arguments for the gate application, such as `maxdim` and `cutoff` for bond dimension truncation.
 - `update_cache`: Refresh BP before overlapping two-site gates and after the circuit (default `true`).
+- `batched`: Apply consecutive two-site gates on disjoint vertices as one batch per shape of site tensor, and refresh BP with batched sweeps. Defaults to `true` for states on a CUDA device (with CUDA.jl loaded) and `false` otherwise. The result is that of the gates applied in turn.
 
 # Returns
 - A tuple containing the updated `TensorNetworkState` or `BeliefPropagationCache` and a vector of truncation errors for each gate application.
@@ -43,26 +44,51 @@ function apply_gates(
         apply_kwargs = (;),
         cache_update_kwargs = default_bp_update_kwargs(ψ_bpc),
         update_cache = true,
+        batched = nothing,
         verbose = false,
     )
     length(gate_vertices) == length(circuit) ||
         throw(DimensionMismatch("Expected one vertex list per gate, got $(length(gate_vertices)) for $(length(circuit)) gates."))
     ψ_bpc = copy(ψ_bpc)
+    ψ = network(ψ_bpc)
+    isnothing(batched) || haskey(cache_update_kwargs, :batched) ||
+        (cache_update_kwargs = merge((; batched), cache_update_kwargs))
+    batched = something(batched, !isempty(vertices(ψ)) && batched_device(device_reference(ψ)))
     # The vertices gates have acted on since the last cache update: a two-site gate touching one of
     # them needs the cache updated first.
-    affected = Set{eltype(vertices(network(ψ_bpc)))}()
-    adapt_gate = tensor_adapter(network(ψ_bpc))
+    affected = Set{eltype(vertices(ψ))}()
+    # The two-site gates waiting to be applied as one layer, and the vertices they act on.
+    layer = Int[]
+    layer_vertices = Set{eltype(vertices(ψ))}()
+    adapt_gate = tensor_adapter(ψ)
     truncation_errors = zeros(length(circuit))
+    function apply_layer!()
+        isempty(layer) && return
+        truncation_errors[layer] = apply_gate_layer!(ψ_bpc, circuit[layer], gate_vertices[layer]; apply_kwargs, batched)
+        union!(affected, layer_vertices)
+        empty!(layer)
+        empty!(layer_vertices)
+        return
+    end
     for (ii, (gate, vs)) in enumerate(zip(circuit, gate_vertices))
+        # Disjoint gates commute and read different messages, so a layer equals its gates in turn.
+        any(in(layer_vertices), vs) && apply_layer!()
         if update_cache && length(vs) >= 2 && any(in(affected), vs)
+            apply_layer!()
             verbose && println("Updating BP cache")
             t = @elapsed ψ_bpc = update(ψ_bpc; cache_update_kwargs...)
             verbose && println("Done in $t secs")
             empty!(affected)
         end
-        ψ_bpc, truncation_errors[ii] = apply_gate!(adapt_gate(gate), ψ_bpc; v⃗ = vs, apply_kwargs)
-        union!(affected, vs)
+        if batched && length(vs) == 2
+            push!(layer, ii)
+            union!(layer_vertices, vs)
+        else
+            ψ_bpc, truncation_errors[ii] = apply_gate!(adapt_gate(gate), ψ_bpc; v⃗ = vs, apply_kwargs)
+            union!(affected, vs)
+        end
     end
+    apply_layer!()
 
     if update_cache
         ψ_bpc = update(ψ_bpc; cache_update_kwargs...)

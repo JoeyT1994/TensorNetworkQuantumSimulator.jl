@@ -45,6 +45,7 @@ TI.new_index(d::Integer; tags = "") = Index(Int(d), tags)
 # `ITensor(A, is...)` copies the data
 TI.from_array(A::AbstractArray, is::IndexCollection) = ITensor(A, is...)
 TI.from_array(A::AbstractArray, outs::IndexCollection, ins::IndexCollection) = ITensor(A, outs..., ins...)
+TI.wrap_array(A::AbstractArray, is::IndexCollection) = ITensors.itensor(A, is...)
 
 function TI.random_tensor(rng::Random.AbstractRNG, elt::Type, is::IndexCollection)
     isempty(is) && return ITensor(fill(randn(rng, elt)))

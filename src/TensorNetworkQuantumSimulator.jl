@@ -26,6 +26,10 @@ include("MessagePassing/ctmrg.jl")
 include("utils.jl")
 include("kernel_hooks.jl")
 
+include("Batched/batched_arrays.jl")
+include("Batched/batched_bp.jl")
+include("Batched/batched_gates.jl")
+
 include("Apply/apply_gates.jl")
 include("Apply/simple_update.jl")
 include("Apply/full_update.jl")
