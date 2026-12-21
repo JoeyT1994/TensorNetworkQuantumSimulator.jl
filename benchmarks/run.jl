@@ -33,7 +33,8 @@ function benchmark(f, name, workload)
         for _ in 1:5
             GC.gc()
             r = f()
-            iszero(r.compile_time) && return r
+            # Julia 1.11 can report a few hundred nanoseconds on a warm call.
+            r.compile_time < 1.0e-5 && return r
         end
         error("Compilation continued after warm-up for $name.")
     end
