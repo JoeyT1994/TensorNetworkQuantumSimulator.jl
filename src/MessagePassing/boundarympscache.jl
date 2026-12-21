@@ -77,8 +77,8 @@ end
 
 #Forward onto the supergraph
 for f in [
-        :(FastGraphs.partitions),
-        :(FastGraphs.partition_edges),
+        :(FastSimpleGraphs.partitions),
+        :(FastSimpleGraphs.partition_edges),
     ]
     @eval begin
         function $f(bmps_cache::BoundaryMPSCache, args...; kwargs...)

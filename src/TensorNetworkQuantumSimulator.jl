@@ -47,9 +47,9 @@ include("rdm.jl")
 include(BACKEND_COMPAT)
 
 
-# The graph layer is FastGraphs: its names are available from this package too.
-for name in names(FastGraphs)
-    name === :FastGraphs || @eval export $name
+# The graph layer is FastSimpleGraphs: its names are available from this package too.
+for name in names(FastSimpleGraphs)
+    name === :FastSimpleGraphs || @eval export $name
 end
 
 export

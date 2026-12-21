@@ -3,8 +3,8 @@ using StatsBase
 
 using Dictionaries: Dictionary, set!
 
-using FastGraphs
-import FastGraphs: graph, vertices, edges, remove_vertex!
+using FastSimpleGraphs
+import FastSimpleGraphs: graph, vertices, edges, remove_vertex!
 
 # Tensor-level functions come from TensorInterface, never from a tensor library directly.
 # `import` for the names this package extends with its own methods.

@@ -4,7 +4,7 @@
 
 ![Overview of TensorNetworkQuantumSimulator.jl](docs/src/mainfig.svg)
 
-A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks (TNs) of near-arbitrary geometry. Built on top of [ITensors](https://github.com/ITensor/ITensors.jl) and [FastGraphs](https://github.com/JoeyT1994/FastGraphs.jl).
+A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks (TNs) of near-arbitrary geometry. Built on top of [ITensors](https://github.com/ITensor/ITensors.jl) and [FastSimpleGraphs](https://github.com/JoeyT1994/FastSimpleGraphs.jl).
 
 The main workhorses of the simulation are _belief propagation_ (BP) and the _singular value decomposition_ for applying gates, and _BP_, _boundary MPS_, or _CTMRG_ for estimating expectation values, partition functions, and sampling. Circuits can be built directly in Julia or imported from OpenQASM 2 and [Qiskit.jl](https://github.com/Qiskit/Qiskit.jl).
 
@@ -78,7 +78,7 @@ g = chain(10)                        # 1D chain (MPS)
 g = comb_tree((4, 4))                     # comb tree
 ```
 
-Custom graphs can also be built directly with [FastGraphs.jl](https://github.com/JoeyT1994/FastGraphs.jl) or inferred from imported quantum circuits with `build_graph_from_circuit(circuit)`.
+Custom graphs can also be built directly with [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl) or inferred from imported quantum circuits with `build_graph_from_circuit(circuit)`.
 
 ### Constructing Tensor Networks and States
 

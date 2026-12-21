@@ -53,7 +53,7 @@ end
 
 function CTMRGCache(
         network, env_maxdim::Integer;
-        positions = FastGraphs.default_positions(graph(network)),
+        positions = nothing,
         projector::Symbol = :svd,
     )
     projector in (:svd, :eig) || throw(ArgumentError("projector must be :svd or :eig, got $(repr(projector))"))

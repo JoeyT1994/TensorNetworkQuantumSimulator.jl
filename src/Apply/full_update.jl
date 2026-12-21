@@ -266,7 +266,7 @@ cache returned. Call `update` on it before measuring.
   `fidelity` is `NaN`).
 """
 function apply_gates_full_update(
-        circuit::Vector, ψ::TensorNetworkState; env_maxdim::Integer, positions = FastGraphs.default_positions(graph(ψ)), kwargs...
+        circuit::Vector, ψ::TensorNetworkState; env_maxdim::Integer, positions = nothing, kwargs...
     )
     cache = CTMRGCache(copy(ψ), env_maxdim; positions, projector = :svd)
     cache, diagnostics = full_update_sequence(gate_list(circuit, ψ), cache; kwargs...)

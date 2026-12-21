@@ -138,7 +138,7 @@ end
 #Calculate the correlations flowing around each of the primitive loops of the BP cache
 function loop_correlations(bpc::BeliefPropagationCache, smallest_loop_size::Integer; kwargs...)
     g = graph(bpc)
-    cycles = cycle_edges.(FastGraphs.cycles(g, smallest_loop_size))
+    cycles = cycle_edges.(FastSimpleGraphs.cycles(g, smallest_loop_size))
     corrs = []
     for loop in cycles
         corrs = append!(corrs, loop_correlation(bpc, loop[1:(length(loop) - 1)], reverse(last(loop)); kwargs...))

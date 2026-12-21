@@ -14,7 +14,7 @@ identity_gate(ref, s, e) = adapt(datatype(ref))(prod(op("I", sv) for sv in [s[sr
 function truncation_edge_groups(g; edge_coloring = true, edge_groups = nothing)
     isnothing(edge_groups) || return restrict_edge_coloring(g, edge_groups)
     edge_coloring || return [[e] for e in edges(g)]
-    return FastGraphs.edge_coloring(g)
+    return FastSimpleGraphs.edge_coloring(g)
 end
 
 function truncate(bpc::BeliefPropagationCache; cache_update_kwargs = default_bp_update_kwargs(bpc), maxdim::Integer, cutoff = nothing, edge_coloring = true, edge_groups = nothing, normalize_tensors = true)
@@ -43,7 +43,7 @@ end
 # since the last update.
 function truncate(
         alg::Algorithm"ctmrg", tns::TensorNetworkState; env_maxdim::Integer, edge_coloring = true, edge_groups = nothing,
-        positions = FastGraphs.default_positions(graph(tns)), kwargs...
+        positions = nothing, kwargs...
     )
     s = siteinds(tns)
     gates = [

@@ -1,6 +1,6 @@
 # Graphs
 
-The starting point of most calculations is a `Graph` from [FastGraphs.jl](https://github.com/JoeyT1994/FastGraphs.jl) that encodes the geometry of your tensor network. Vertices correspond to tensors and edges correspond to pairs of tensors that share a bond in the tensor network.
+The starting point of most calculations is a `Graph` from [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl) that encodes the geometry of your tensor network. Vertices correspond to tensors and edges correspond to pairs of tensors that share a bond in the tensor network.
 
 ## Built-in Lattice Constructors
 
@@ -47,7 +47,7 @@ julia> length(edges(g)), length(edge_coloring(g))
 
 ## Graph Utilities
 
-Standard graph queries and algorithms come from FastGraphs.jl and are exported by this package:
+Standard graph queries and algorithms come from FastSimpleGraphs.jl and are exported by this package:
 
 ```julia
 vertices(g)          # all vertices
@@ -69,7 +69,7 @@ groups = edge_coloring(g)     # four groups on this square lattice
 groups = edge_coloring(g, 4)  # request four groups explicitly
 ```
 
-A site with Δ neighbours needs at least Δ colors. FastGraphs assigns the first free
+A site with Δ neighbours needs at least Δ colors. FastSimpleGraphs assigns the first free
 color on each bond. If both ends have free colors but none in common, it tries
 swapping two colors along a path. This always achieves the minimum on bipartite
 graphs, including square, cubic and heavy-hex lattices.
