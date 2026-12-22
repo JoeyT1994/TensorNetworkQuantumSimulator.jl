@@ -294,6 +294,14 @@ See [GPU support](docs/src/advanced.md#gpu-support) for details.
 
 ## Examples
 
+Start Julia with `julia --project=.` at the repository root. Each script runs
+as soon as you include it. For example, to cool a honeycomb magnet and
+compare the result with a high-temperature series, run
+
+```julia
+include("examples/thermal_state.jl")
+```
+
 The [performance suite](benchmarks/README.md) runs a case from each example.
 The [CPU baseline](benchmarks/baseline.md) records timings after warm-up,
 allocation counts, allocated memory and the machine used.
