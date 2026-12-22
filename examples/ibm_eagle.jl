@@ -56,19 +56,24 @@ function eagle_z62(θh; maxdim = 8, steps = 20)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    length(ARGS) <= 2 || error("Usage: julia --project=. examples/ibm_eagle.jl [maxdim] [plot.svg]")
-    maxdim = isempty(ARGS) ? 8 : parse(Int, first(ARGS))
-    maxdim > 0 || error("maxdim must be positive")
-    println("20 steps on IBM Eagle, maxdim = $maxdim")
-    println("θh (rad)      ⟨Z₆₂⟩")
-    z62 = map(EAGLE_ANGLES) do θh
-        z = eagle_z62(θh; maxdim)
-        @printf("%8.4f   %10.6f\n", θh, z)
-        return z
+    length(ARGS) <= 2 || error("Usage: julia --project=. examples/ibm_eagle.jl [8,16,32,64] [plot.svg]")
+    dims = isempty(ARGS) ? [8] : parse.(Int, split(first(ARGS), ','))
+    all(>(0), dims) || error("Bond dimensions must be positive")
+    length(ARGS) == 2 && length(dims) > 4 && error("Choose up to four bond dimensions for the plot")
+
+    curves = map(dims) do maxdim
+        println("20 steps on IBM Eagle, maxdim = $maxdim")
+        println("θh (rad)      ⟨Z₆₂⟩")
+        z62 = map(EAGLE_ANGLES) do θh
+            z = eagle_z62(θh; maxdim)
+            @printf("%8.4f   %10.6f\n", θh, z)
+            return z
+        end
+        return "χ = $maxdim" => z62
     end
     if length(ARGS) == 2
         include(joinpath(@__DIR__, "..", "docs", "eagle_plot.jl"))
-        fig = eagle_plot(EAGLE_ANGLES, ["χ = $maxdim" => z62])
+        fig = eagle_plot(EAGLE_ANGLES, curves)
         open(ARGS[2], "w") do io
             show(io, MIME"text/html"(), fig)
         end

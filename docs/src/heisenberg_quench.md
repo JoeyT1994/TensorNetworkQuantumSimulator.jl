@@ -1,19 +1,22 @@
 # A disordered Heisenberg quench in 3D
 
-Prepare a cube of alternating up and down spins. Nearest-neighbour exchange
-can swap opposite spins, erasing that pattern. How much longer does the
-pattern survive if each site has its own magnetic field?
+Pick two neighbouring spins, one up and one down, and swap them. The
+total magnetization hasn't changed at all. Do this often enough and you
+can lose all trace of the pattern you started with.
 
-We'll run two quenches with the same initial state, compare their staggered
-magnetizations, then repeat over several field realizations. Start Julia
-with `julia --project=.` at the repository root. The complete example is
-[`examples/heisenberg_quench.jl`](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/main/examples/heisenberg_quench.jl).
+We'll start with a perfect checkerboard of spins and let the Heisenberg
+interaction do the swapping. Then we'll give each spin a different magnetic
+field and see how much of the checkerboard survives.
 
-## Make a Néel state
+Run `julia --project=.` from the repository root to follow along. The
+[example script](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/main/examples/heisenberg_quench.jl)
+runs one quench with a fixed set of fields.
 
-On an open cubic lattice, moving along an edge changes the parity of
-``x+y+z``. Use that parity both to assign the initial spins and to remember
-what each spin was when we measure it later.
+## What should we measure?
+
+Start with eight spins, one on each corner of a cube. Moving along any
+edge changes the parity of ``x+y+z``, so we can use that to put opposite
+spins on neighbouring sites. This is the Néel state.
 
 ```@example quench
 using TensorNetworkQuantumSimulator
@@ -29,30 +32,33 @@ signs = sublattice.(vertices(g))
 reshape(signs, L, L, L)
 ```
 
-Let ``\eta_i=\pm 1`` denote those initial signs. The **imbalance**
+Keep those signs, ``\eta_i=\pm1``. Later we'll multiply each measured
+spin by its initial sign. A spin that agrees with its starting orientation
+scores ``+1`` and a spin that flipped scores ``-1``. The average score is the
+**imbalance**,
 
 ```math
-\mathcal I(t) = \frac{1}{N}\sum_i \eta_i\langle Z_i(t)\rangle
+\mathcal I(t) = \frac{1}{N}\sum_i \eta_i\langle Z_i(t)\rangle.
 ```
 
-starts at one. Every reversed spin reduces it by ``2/N``. The uniform sum
-``\sum_i\langle Z_i\rangle/2`` measures total ``S^z`` instead. Exchange
-conserves this sum even as it destroys the staggered pattern.
+For our eight spins a single swap takes the imbalance from 1 to 0.5.
+The total ``S^z=\sum_i Z_i/2`` stays at zero.
 
-## Draw the field once
+## Give each spin a field
 
-The model has isotropic exchange and independent longitudinal fields drawn
-uniformly from ``[-W,W]``.
+Suppose two neighbours have fields ``h_i`` and ``h_j`` along ``z``. Swapping
+opposite spins changes their field energy by ``\pm(h_i-h_j)``. A large
+mismatch makes it harder for exchange to mix the two configurations.
+Two neighbours with nearly equal fields can still swap quite readily,
+even if both fields are large.
+
+We'll draw the fields independently and uniformly from ``[-W,W]`` and
+hold them fixed throughout the evolution. The Hamiltonian is
 
 ```math
 H = J\sum_{\langle i,j\rangle} \mathbf S_i\cdot\mathbf S_j
     +\sum_i h_i S_i^z.
 ```
-
-`Hamiltonian("Heisenberg", g)` supplies the exchange. Add a separate
-`"Sz"` term for each site. On a spin-½ site, `"Sz"` has eigenvalues
-``\pm 1/2`` and `"Z"` has eigenvalues ``\pm 1``. Substituting `"Z"` in
-the field term would double every field.
 
 ```@example quench
 W = 6.0
@@ -65,51 +71,51 @@ end
 round.(fields; digits = 3)
 ```
 
-These fields remain fixed throughout the quench. Redrawing them at each
-step would introduce time-dependent noise. A local random number generator
-lets us reproduce a particular sample without changing the global seed.
+It's easy to miss a factor of two here. We use `"Sz"` in the Hamiltonian
+because a spin-½ has ``S^z=\pm1/2``. We measure `"Z"` below because we want
+the initial imbalance to be one.
 
-## Evolve and read out both magnetizations
+## Watch the pattern fade
 
-Generate one second-order Trotter step. The gate builder sums the three
-exchange terms on each edge before exponentiation and groups disjoint
-edges into layers. Pass the updated cache along from step to step.
+Build one second-order Trotter step and apply it. We can get both
+magnetizations from the same eight measurements by changing the signs
+in the sum.
 
 ```@example quench
 dt = 0.1
 gates = trotter_gates(H, siteinds(ψ), -im * dt)
 cache = BeliefPropagationCache(ψ)
-cache, errors = apply_gates(gates, cache; apply_kwargs = (; maxdim = 4, cutoff = 1e-10))
+cache, _ = apply_gates(gates, cache; apply_kwargs = (; maxdim = 4, cutoff = 1e-10))
 z = real.(expect(cache, [("Z", v) for v in vertices(g)]))
 (; imbalance = mean(signs .* z), total_Sz = sum(z) / 2)
 ```
 
-Here is the same calculation for six steps. The script's `imbalance`
-function pairs the measurements and initial signs in `vertices(g)` order.
+The example follows the same cube for six steps. Look at the last two
+columns together.
 
 ```@example quench
 include("examples/heisenberg_quench.jl")
 show_quench()
 ```
 
-An odd cube has one extra spin on one sublattice. With our convention the
-initial total ``S^z`` on a ``3\times3\times3`` cube is ``-1/2``. Always
-subtract the initial value when checking conservation.
+By ``t=0.6`` the imbalance has dropped to about 0.70 while the total
+magnetization has barely moved. In a measurement along ``z`` we'd expect
+about ``(1+0.70)/2=85\%`` of the spins to agree with their starting values.
 
-## Separate disorder strength from sample variation
+## How much difference did the fields make?
 
-Keep the seed fixed and vary ``W``. This scales every field by the same
-factor. When the field difference on a bond is large compared with the
-exchange, swapping opposite spins costs energy and mixing is suppressed.
+Try the same quench at three field strengths. Using the same seed each
+time keeps the pattern of fields fixed. Going from `W = 3` to `W = 6`
+just doubles every field.
 
 ```@example quench
 function imbalance_curve(; W, seed, L = 2, steps = 6, maxdim = 4)
     model = heisenberg_quench(; W, seed, L, maxdim)
-    c = model.initial
+    cache = model.initial
     curve = [1.0]
     for _ in 1:steps
-        c = model.evolve(c)
-        push!(curve, imbalance(model.measure(c), model.signs))
+        cache = model.evolve(cache)
+        push!(curve, imbalance(model.measure(cache), model.signs))
     end
     return curve
 end
@@ -119,48 +125,60 @@ include("docs/tutorial_plot.jl") # hide
 tutorial_plot(0:dt:6dt, curves; xlabel = "Time", ylabel = "Néel imbalance", ymax = 1.0) # hide
 ```
 
-For this sample, at ``t=0.6`` the clean cube retains about 0.58 of the
-initial imbalance. With ``W=6`` it retains about 0.70. A second question is
-how much that final value varies between samples. Draw a fresh field pattern
-for each trajectory and report the standard error of the sample mean.
+With the fields switched off, the imbalance falls to about 0.58 in the
+same time. But we only drew eight random numbers. Did we happen to pick
+a particularly favourable set of fields?
 
 ```@example quench
 values_at_t = [last(imbalance_curve(; W = 6, seed)) for seed in 1:8]
 (; average = mean(values_at_t), standard_error = std(values_at_t) / sqrt(length(values_at_t)))
 ```
 
-This uncertainty covers variation across disorder samples only. Eight sites
-and a short evolution can show a change in relaxation rate. Establishing
-persistent memory would require studying longer times and larger systems.
+The mean over eight new samples is about 0.72, with a standard error of
+0.016. So the slower decay survives a change of sample. Whether the
+system remembers its initial state indefinitely is a much harder question.
+We'd need larger cubes and much longer runs to tackle it.
 
-## Compare with the eight-spin wavefunction
+## How accurate is the imbalance?
 
-There are only ``2^8=256`` basis states here. The dense reference constructs
-the Hamiltonian directly in the spin basis and evolves the Néel state with
-``e^{-itH}``. Check the imbalance and the worst local discrepancy separately.
-Averages can hide errors of opposite signs.
+That standard error tells us about the random fields. We can check the
+simulation error separately. Eight spins have just ``2^8=256`` basis
+states, so we can evolve the initial wavefunction directly with ``e^{-itH}``.
+Let's go back to seed 1234 and compare both the imbalance and each spin
+with that exact calculation.
 
 ```@example quench
 include("benchmarks/references.jl")
 model = heisenberg_quench()
 exact = exact_magnetization(model, 6)
+
 function compare_quench(model, exact, steps)
-    c = model.initial
+    cache = model.initial
     for _ in 1:steps
-        c = model.evolve(c)
+        cache = model.evolve(cache)
     end
-    z = model.measure(c)
+    z = model.measure(cache)
     return (; imbalance_error = abs(imbalance(z - exact, model.signs)),
             site_error = maximum(abs, z - exact))
 end
 compare_quench(model, exact, 6)
 ```
 
-Try `imbalance_curve(; W = 6, seed = 1234, L = 3)` to go from eight spins
-to 27. The central spin now has six neighbours. At bond dimension ``\chi``
-its site tensor can contain ``2\chi^6`` entries, so increasing `maxdim`
-gets expensive quickly. The performance suite fixes it at four for all
-three cube sizes and uses a single seed for reproducible timings.
+The imbalance is off by about 0.007. The largest error on a single spin
+is more than twice that. If you care about a particular site, check it
+before averaging over the cube.
 
-Run `julia --project=. benchmarks/run.jl small heisenberg` for this case.
-Next, [follow the spread of an operator](scrambling.md) through a circuit.
+## Go up to 27 spins
+
+Try `imbalance_curve(; W = 6, seed = 1234, L = 3)`. Two things change
+that are easy to overlook.
+
+- One sublattice has an extra spin. The conserved total ``S^z`` is now
+  ``-1/2`` with our choice of starting pattern.
+- For the first time there's a spin with six neighbours. Its tensor can
+  have ``2\chi^6`` entries at bond dimension ``\chi``. Doubling `maxdim`
+  can make that one tensor 64 times larger.
+
+The [performance suite](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/tree/main/benchmarks)
+keeps `maxdim = 4` as we grow the cube. To time the eight-spin run,
+use `julia --project=. benchmarks/run.jl small heisenberg`.

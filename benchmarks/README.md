@@ -46,7 +46,7 @@ column to run one case. The older `default` selection runs the first three.
 
 To run all eleven Eagle angles and plot the simulation against IBM's raw and
 mitigated data, use `julia --project=. examples/ibm_eagle.jl 8 eagle.svg`.
-Replace `8` with `32` for the more expensive sweep in the tutorial.
+Replace `8` with `8,16,32,64` to reproduce the [four curves in the tutorial](../docs/src/ibm_eagle.svg).
 
 Each trajectory starts from the same initial state. The main row includes
 evolution with BP updates and BP measurements after every step. It excludes
