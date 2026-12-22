@@ -49,7 +49,8 @@ function norm_factors(tns::TensorNetworkState, verts::Vector; op_strings::Functi
             tnv_dag = replaceinds(tnv_dag, prime.(sinds), sinds)
             append!(factors, Tensor[tnv, tnv_dag])
         else
-            o = adapt_like(tnv, op(op_strings(v), only(sinds)))
+            o = op_strings(v)
+            o = adapt_like(tnv, o isa Tensor ? o : op(o, only(sinds)))
             append!(factors, Tensor[tnv, tnv_dag, o])
         end
     end
@@ -79,6 +80,8 @@ Generate a random `TensorNetworkState` on graph `g` with local state indices giv
 """
 function random_tensornetworkstate(eltype, g::AbstractGraph, siteinds::Dictionary = default_siteinds(g); bond_dimension::Integer = 1)
     vs = collect(vertices(g))
+    any(isgraded, Iterators.flatten(siteinds)) &&
+        throw(ArgumentError("Random states with a symmetry are not supported. Apply gates to a product state instead."))
     l = edge_indices(g, bond_dimension)
     tensors = Dictionary{vertextype(g), Tensor}()
     for v in vs
@@ -120,23 +123,23 @@ The local states can be given as strings (e.g. `"↑"`, `"↓"`, `"0"`, `"1"`) o
 - `f::Function`: A function mapping vertices of the graph to local states.
 - `g::AbstractGraph`: The underlying graph of the tensor network.
 - `siteinds::Dictionary`: A dictionary mapping vertices to their site indices. Defaults to spin-1/2.
+  If they carry a symmetry, every local state needs a definite charge.
 
 # Returns
 - A `TensorNetworkState` representing the constructed tensor network state.
 """
 function tensornetworkstate(eltype, f::Function, g::AbstractGraph, siteinds::Dictionary = default_siteinds(g))
     vs = collect(vertices(g))
-    tensors = Dictionary{vertextype(g), Tensor}()
-    for v in vs
+    local_states = map(vs) do v
         tnv = f(v)
-        if tnv isa String
-            set!(tensors, v, adapt(eltype)(state(tnv, only(siteinds[v]))))
-        elseif tnv isa Vector{<:Number}
-            set!(tensors, v, adapt(eltype)(from_array(tnv, [only(siteinds[v])])))
-        else
-            error("Unrecognized local state constructor. Currently supported: Strings and Vectors.")
-        end
+        tnv isa String && return state_vector(tnv, only(siteinds[v]))
+        tnv isa Vector{<:Number} && return tnv
+        error("Unrecognized local state constructor. Currently supported: Strings and Vectors.")
     end
+    if any(isgraded, Iterators.flatten(siteinds))
+        return symmetric_product_state(eltype, Dictionary(vs, local_states), g, siteinds)
+    end
+    tensors = Dictionary{vertextype(g), Tensor}(vs, [adapt(eltype)(from_array(v, [only(siteinds[k])])) for (k, v) in zip(vs, local_states)])
 
     # product state: a trivial bond on every edge
     for e in edges(g)

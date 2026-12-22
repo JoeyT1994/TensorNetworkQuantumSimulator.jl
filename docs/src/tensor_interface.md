@@ -1,6 +1,7 @@
 # Tensor Interface
 
-Version 0.7 uses ITensors.jl for dense, ungraded simulations. To add a local
+The package has its own tensor library in `src/Backends/Native`, for dense tensors and for tensors that
+conserve charges or hold fermions. To add a local
 basis, state or operator, use the [site registry](states.md). This page covers
 the interface for contributors working on tensor operations.
 
@@ -37,14 +38,23 @@ true
 ## Indices and tensors
 
 `src/Backends/Backends.jl` selects the backend and binds `Tensor` and `Index`.
+The default is the native library. ITensors.jl can replace it for simulations without
+charges or fermions. For that, put this in a `LocalPreferences.toml` next to the
+active `Project.toml` and restart Julia:
+
+```toml
+[TensorNetworkQuantumSimulator]
+tensor_backend = "itensors"
+```
+
 Use these types for collections. A network can contain tensors of different
 ranks and a complex gate can change their scalar type. Use `scalartype(t)`
 for numbers and `datatype(t)` for storage adaptation.
 
 | Task | Interface |
 | --- | --- |
-| Create indices | `new_index(d; tags)` creates a space. `sim(i)` makes a fresh index with the same space. `directsum(i, j)` builds a summed bond. |
-| Inspect indices | `inds`, `commoninds` and `uniqueinds` find legs. `dim`, `plev` and `tags` describe them. `isgraded` detects symmetry sectors. |
+| Create indices | `new_index(d; tags)` creates a space, with a charge of the given `symmetry` for every basis state if given `charges`. `sim(i)` makes a fresh index with the same space. `directsum(i, j)` builds a summed bond. |
+| Inspect indices | `inds`, `commoninds` and `uniqueinds` find legs. `dim`, `plev` and `tags` describe them. `isgraded` detects symmetry sectors and `charges` lists them. |
 | Change labels | `prime` and `noprime` change prime levels. `replaceind` and `replaceinds` relabel compatible legs. |
 | Construct tensors | `from_array(A, legs)` copies data in leg order. `from_array(A, outs, ins)` puts outputs first. Other constructors include `random_tensor`, `onehot` and `delta`. |
 | Combine bonds | `directsum(a => i, b => j)` returns the sum and its new bond. |
@@ -57,8 +67,42 @@ codomain with `dag(t, codomain)`. Both give the same result on the current
 backend. Contracting an isometry with its map adjoint over the codomain
 gives the identity on the input space.
 
+A graded index has an arrow, which `dag(i)` reverses. A contraction joins opposite
+arrows, and every tensor conserves charge: what flows out equals what flows in.
+Physical legs of a ket point out. A message from `u` to `v` has the arrows of the
+legs at `u`. A new bond points into the left factor of a split and out of the right
+one. The total charge of a state leaves through one `charge_leg` at a root vertex,
+which is not a site index and which `prime` leaves alone.
+
 ```@docs
 same_space
+ungraded
+charges
+symmetry
+reduce_charge
+is_charge_leg
+link_index
+basis_projector
+```
+
+## Fermions
+
+With fermions the order of the legs is part of a tensor: exchanging two legs that both hold an odd
+number costs a sign. Contraction, `matrix`, `from_matrix`, `dag` and the factorizations include
+these signs, so code written with them needs none of its own. Three rules remain.
+
+- Read a message or density matrix as `matrix(gram(m), …)`. Only then is it a positive matrix.
+- Use `dag(t)` for the bra of a tensor in a network, `dag(t, codomain)` for the adjoint of a map, and
+  `metric_dag(t, is)` for a boundary tensor that is contracted with its own bra over open legs.
+- Never compute with the entries of `array(t)`, which depend on the order of the legs.
+
+```@docs
+is_fermionic
+twist
+outward
+gram
+metric_dag
+from_matrix
 ```
 
 ## Factorization and truncation
@@ -96,6 +140,28 @@ would lose the sector labels.
 to_cpu
 matrix
 diagonal
+```
+
+## Batches
+
+On a GPU the tensors of many vertices are worked on together. A backend with charged tensors provides
+`batch` and the functions below, for tensors whose sizes and charges can all differ. The belief
+propagation and gate layers in `src/Batched/batched_tensors.jl` use nothing else. `batched_mul!`,
+`batched_qr!` and `parallel_for` are what they need from the device: they run threaded on the CPU, and the
+CUDA extension replaces them. Householder QR on CUDA runs in double precision, because the batched
+routine of cuBLAS loses all accuracy on nearly dependent columns in single precision.
+
+```@docs
+batch
+batched_contract
+batched_inner
+batched_scale
+batched_qr
+batched_mul
+batched_mul!
+batched_qr!
+batched_thin_qr!
+parallel_for
 ```
 
 ## Optional kernels

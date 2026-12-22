@@ -33,11 +33,8 @@ function sim_edgeinduced_subgraph(bpc::BeliefPropagationCache, eg)
             push!(updated_es, e)
 
             if e ∈ edges(eg) || reverse(e) ∈ edges(eg)
-                row_combiner, col_combiner = combiner(row_inds), combiner(col_inds)
-                ap =
-                    adapt_like(message(bpc, e), dense(delta(combinedind(col_combiner), dag(combinedind(row_combiner)))))
-                ap = ap * row_combiner * dag(col_combiner)
-                ap = ap - message(bpc, e) * mer
+                identity = reduce(*, dense(delta(j, dag(i))) for (i, j) in zip(row_inds, col_inds))
+                ap = adapt_like(message(bpc, e), identity) - message(bpc, e) * mer
                 push!(antiprojectors, ap)
             end
         end

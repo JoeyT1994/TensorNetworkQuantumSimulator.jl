@@ -40,7 +40,10 @@ TI.replaceind(t::ITensor, args...) = ITensors.replaceind(t, args...)
 TI.replaceinds(t::ITensor, args...) = ITensors.replaceinds(t, args...)
 
 # Construction
-TI.new_index(d::Integer; tags = "") = Index(Int(d), tags)
+function TI.new_index(d::Integer; tags = "", charges = nothing, symmetry = "U1")
+    isnothing(charges) || throw(ArgumentError("Symmetric tensors need the native backend, which is the default. Remove `tensor_backend = \"itensors\"` for TensorNetworkQuantumSimulator from LocalPreferences.toml and restart Julia."))
+    return Index(Int(d), tags)
+end
 
 # `ITensor(A, is...)` copies the data
 TI.from_array(A::AbstractArray, is::IndexCollection) = ITensor(A, is...)
@@ -131,7 +134,13 @@ function TI.diagonal(t::ITensor)
     return NDTensors.array(diag(t))
 end
 
-include("ITensorsKernels.jl")
-include("ITensorsGaugedQR.jl")
+# What the fused kernels need to see of a tensor: its flat data and dimensions.
+flat_data(t::ITensor) = ITensors.storage(t) isa NDTensors.Dense ? ITensors.data(t) : nothing
+flat_dims(t::ITensor) = collect(Int, ITensors.dims(t))
+stored_matrix(t::ITensor) = ITensors.matrix(t)
+on_gpu(x) = NDTensors.iscu(x)
+
+include("fused_kernels.jl")
+include("gauged_qr.jl")
 
 end

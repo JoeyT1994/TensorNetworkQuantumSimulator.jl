@@ -172,6 +172,7 @@ function batched_update!(alg::Algorithm"bp", bpc::BeliefPropagationCache)
     ψ = network(bpc)
     T = scalartype(ψ)
     T <: LinearAlgebra.BlasFloat || return false
+    any(v -> isgraded(ψ[v]), vertices(ψ)) && return batched_symmetric_update!(alg, bpc)
     ref = device_reference(ψ)
     tolerance = alg.kwargs.tolerance
     bp = BatchedBP(ψ, ref, T; check_convergence = !isnothing(tolerance))

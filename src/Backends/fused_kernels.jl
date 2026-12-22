@@ -1,4 +1,5 @@
-# Fused double-layer BP kernels on dense data. Each incoming message is absorbed along its bond into
+# Fused double-layer BP kernels on dense data, shared by the backends. A backend includes this file
+# and defines `flat_data`, `flat_dims`, `stored_matrix` and `on_gpu`. Each incoming message is absorbed along its bond into
 # a pair of reused buffers, and conj(ψ) is folded into the closing GEMM, so the peak is ψ plus two
 # buffers of ψ's size. On the CPU ψ's data is viewed as (pre, D, post) and middle bonds are absorbed
 # slice by slice, with no permutations. On other devices (GPUs) the many small GEMMs are slow, so the
@@ -7,29 +8,28 @@
 # compile once per element type rather than once per element type and tensor rank.
 
 # ψ's data, flat in the order of `inds(ψ)` (aliasing its storage), and its dimensions; or nothing.
-function fused_data(ψ::ITensor)
-    ITensors.hasqns(ψ) && return nothing
-    ITensors.storage(ψ) isa NDTensors.Dense || return nothing
-    a = ITensors.data(ψ)
+function fused_data(ψ::Tensor)
+    TI.isgraded(ψ) && return nothing
+    a = flat_data(ψ)
     a isa StridedVector || return nothing
-    return a, collect(Int, ITensors.dims(ψ))
+    return a, flat_dims(ψ)
 end
 
 # The sizes (pre, D, post) of the legs before, at and after position k.
 @views split_dims(dims, k) = (prod(dims[1:(k - 1)]; init = 1), dims[k], prod(dims[(k + 1):end]; init = 1))
 
 # A message (b, b′) or site operator (s′, s) acts on a single leg of ψ.
-function fused_message_slot(m::ITensor, ψinds::Vector{<:Index})
-    (ndims(m) == 2 && !ITensors.hasqns(m)) || return nothing
-    i, j = ITensors.inds(m)
-    reversed = ITensors.plev(i) != 0
+function fused_message_slot(m::Tensor, ψinds::Vector{<:Index})
+    (ndims(m) == 2 && !TI.isgraded(m)) || return nothing
+    i, j = TI.inds(m)
+    reversed = TI.plev(i) != 0
     b, bp = reversed ? (j, i) : (i, j)
-    (ITensors.plev(b) == 0 && bp == ITensors.prime(b)) || return nothing
+    (TI.plev(b) == 0 && bp == TI.prime(b)) || return nothing
     k = findfirst(==(b), ψinds)
     k === nothing && return nothing
     # Read the stored order directly. BP usually returns (b′, b), so asking
     # for (b, b′) would copy the matrix each time the message is used.
-    M = ITensors.matrix(m)
+    M = stored_matrix(m)
     M isa StridedArray || return nothing
     return k, reversed ? transpose(M) : M
 end
@@ -155,7 +155,7 @@ function fused_slots(ψinds::Vector{<:Index}, incoming::Vector)
     slots = Tuple{Int, AbstractMatrix}[]
     covered = falses(length(ψinds))
     for m in incoming
-        m isa ITensor || return nothing
+        m isa Tensor || return nothing
         sl = fused_message_slot(m, ψinds)
         sl === nothing && return nothing
         covered[sl[1]] && return nothing
@@ -167,16 +167,16 @@ end
 
 # ψ's flat data and dimensions, its legs, and the slots and covered legs of `incoming`; nothing if
 # either is unsupported.
-function fused_setup(ψ::ITensor, incoming::Vector)
+function fused_setup(ψ::Tensor, incoming::Vector)
     data = fused_data(ψ)
     data === nothing && return nothing
-    ψinds = collect(Index, ITensors.inds(ψ))
+    ψinds = collect(Index, TI.inds(ψ))
     sc = fused_slots(ψinds, incoming)
     sc === nothing && return nothing
     return data..., ψinds, sc...
 end
 
-function TI.fused_norm_message(ψ::ITensor, sinds, incoming::Vector)
+function TI.fused_norm_message(ψ::Tensor, sinds, incoming::Vector)
     setup = fused_setup(ψ, incoming)
     isnothing(setup) && return nothing
     a, dims, ψinds, slots, covered = setup
@@ -193,16 +193,16 @@ function TI.fused_norm_message(ψ::ITensor, sinds, incoming::Vector)
     end
     R = close_bond!(similar(a, eltype(Tm), D, D), reshape(Ψ, pre, D, post), reshape(Tm, pre, D, post))
     bout = ψinds[kout]
-    return ITensors.itensor(R, ITensors.prime(bout), bout)
+    return TI.wrap_array(R, Index[TI.prime(bout), bout])
 end
 
 # Single-vertex closure ψ·Πm·(ops)·ψ̄ → scalar; `ops` are (s′, s) operator tensors on site legs.
-function TI.fused_norm_scalar(ψ::ITensor, sinds, incoming::Vector, ops::Vector)
+function TI.fused_norm_scalar(ψ::Tensor, sinds, incoming::Vector, ops::Vector)
     setup = fused_setup(ψ, incoming)
     isnothing(setup) && return nothing
     a, dims, ψinds, slots, covered = setup
     for o in ops
-        slot = o isa ITensor ? fused_message_slot(o, ψinds) : nothing
+        slot = o isa Tensor ? fused_message_slot(o, ψinds) : nothing
         isnothing(slot) && return nothing
         k, _ = slot
         (ψinds[k] in sinds && !covered[k]) || return nothing

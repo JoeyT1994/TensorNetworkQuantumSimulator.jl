@@ -101,20 +101,6 @@ function kept_singular_values(s::AbstractVector{<:Real}, maxdim, cutoff)
     return k, discarded / scale
 end
 
-# From the leading rows of a factored slice, the reflector overlaps `S = VᴴV` and the reflector
-# scalars `τ`: the factor R, and K with Q = [I; 0] - V K (the compact WY form, as LAPACK's larft).
-function qr_factors(top::AbstractMatrix{W}, S, τ) where {W}
-    r = size(top, 1)
-    R = triu(top)
-    V1 = tril(top[:, 1:r], -1) + I
-    Tm = zeros(W, r, r)
-    for i in 1:r
-        Tm[i, i] = τ[i]
-        i > 1 && (Tm[1:(i - 1), i] = -τ[i] * (UpperTriangular(Tm[1:(i - 1), 1:(i - 1)]) * S[1:(i - 1), i]))
-    end
-    return R, Tm * V1'
-end
-
 function robust_svd(Θ)
     try
         return svd(Θ)
@@ -169,6 +155,13 @@ function apply_gate_layer!(ψ_bpc::BeliefPropagationCache, gates::Vector, gate_v
     if batched && length(gates) > 1 && ψ isa TensorNetworkState && all(in(BATCHED_GATE_KWARGS), keys(apply_kwargs))
         T = scalartype(ψ)
         W = promote_type(T, Float64)
+        if all(v -> isgraded(ψ[v]), vertices(ψ)) && T <: LinearAlgebra.BlasFloat && (T <: Complex || all(o -> scalartype(o) <: Real, gates))
+            chunk_size = max(2, floor(Int, length(gates) * free_memory_share(ψ, gate_vertices)))
+            for chunk in Iterators.partition(serial, chunk_size)
+                errs[chunk] = apply_symmetric_gate_batch!(ψ_bpc, gates[chunk], gate_vertices[chunk]; apply_kwargs...)
+            end
+            return errs
+        end
         taken = Int[]
         sides = GateSide{vertextype(ψ)}[]
         arrays = Array{W, 4}[]
@@ -215,6 +208,12 @@ function apply_gate_layer!(ψ_bpc::BeliefPropagationCache, gates::Vector, gate_v
     return errs
 end
 
+# The share of a layer that fits on the device several times over
+function free_memory_share(ψ, gate_vertices)
+    bytes = sum(vs -> sum(v -> sizeof(ψ[v]), vs), gate_vertices)
+    return min(1, TensorInterface.free_memory(device_reference(ψ)) / (12 * bytes))
+end
+
 # Apply the batch in place and return the truncation errors, or `nothing` (with the cache
 # untouched) if a message is not positive, which the generic simple update knows how to treat.
 function apply_gate_batch!(
@@ -254,11 +253,8 @@ function apply_gate_batch!(
         r = min(rows, n)
         τ = batched_qr!(A)
         top = to_cpu(A[1:r, :, :])
-        # the reflectors: the unit lower trapezoid of the factored slices
-        below = copyto!(similar(A, rows, r), [i > j ? one(T) : zero(T) for i in 1:rows, j in 1:r])
-        eye = copyto!(similar(A, rows, r), [i == j ? one(T) : zero(T) for i in 1:rows, j in 1:r])
-        Vr = A[:, 1:r, :] .* below .+ eye
-        release_unless(nothing, below, eye, weighted, stacked, X, A)
+        Vr = reflectors(A, r)
+        release_unless(nothing, weighted, stacked, X, A)
         S = to_cpu(batched_mul('C', 'N', Vr, Vr))
         threaded_slices(nb) do k
             i = members[k]

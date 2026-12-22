@@ -48,6 +48,8 @@ ip_bmps = inner(ψ, ϕ; alg = "boundarymps", env_maxdim = 10)
 function inner(ψ::TensorNetworkState, ϕ::TensorNetworkState; alg, kwargs...)
     algorithm_check(ψ, "inner", alg)
     algorithm_check(ϕ, "inner", alg)
+    # states of different charge are orthogonal
+    total_charge(ψ) == total_charge(ϕ) || return zero(promote_type(scalartype(ψ), scalartype(ϕ)))
     return inner(Algorithm(alg), ψ, ϕ; kwargs...)
 end
 

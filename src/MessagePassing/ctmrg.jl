@@ -30,7 +30,7 @@ struct CTMRGCache{V, N <: AbstractTensorNetwork{V}} <: AbstractBeliefPropagation
     rules::CTMRGRules{V}
     env_maxdim::Int
     projector::Symbol
-    bonds::Dict{Tuple{V, V}, Vector{Index}}    # dart → the network's legs on that edge
+    bonds::Dict{Tuple{V, V}, Vector{Index}}    # dart (u, v) → the legs of u's tensors on that edge
     sides::Dict{Tuple{V, V}, Index}            # interface → its current truncated leg
     messages::Dictionary{Edge, Tensor}    # u => v → the message from u into v
     corners::Dict{Tuple{V, Int}, Tensor}       # (p, f) → the corner at p in face f
@@ -57,6 +57,7 @@ function CTMRGCache(
         projector::Symbol = :svd,
     )
     projector in (:svd, :eig) || throw(ArgumentError("projector must be :svd or :eig, got $(repr(projector))"))
+    projector === :eig && require_ungraded(network, "CTMRG with projector = :eig")
     emb = planar_embedding(graph(network); positions)
     rules = ctmrg_rules(emb; jacobi = projector === :eig)
     return fresh_cache(network, emb, rules, env_maxdim, projector, Dict{Any, Any}())
@@ -71,7 +72,8 @@ function fresh_cache(network, emb::PlanarEmbedding{V}, rules::CTMRGRules{V}, env
     bonds = Dict{Tuple{V, V}, Vector{Index}}()
     for e in edges(graph(network))
         u, v = src(e), dst(e)
-        bonds[(u, v)] = bonds[(v, u)] = shared_legs(network, u, v)
+        bonds[(u, v)] = shared_legs(network, u, v)
+        bonds[(v, u)] = dag.(bonds[(u, v)])
     end
     sides = Dict{Tuple{V, V}, Index}(I => new_index(1; tags = "Link,ctm") for I in rules.interfaces)
     cache = CTMRGCache(
@@ -101,17 +103,20 @@ function shared_legs(network, u, v)
     return Index[i for i in legs(u) if i in lv]
 end
 
-# Every block starts as a tensor of ones on its legs: the bonds it cuts and its interfaces.
+# Every block starts as a tensor of ones on its legs: the bonds it cuts and its interfaces. On graded
+# bonds that would break the symmetry, so they start from the messages of belief propagation.
 function initialize_blocks!(cache::CTMRGCache)
     emb = cache.embedding
     ref = first(bp_factors(network(cache), first(vertices(graph(cache)))))
     ones_on(legs) = adapt_like(ref, from_array(ones(scalartype(ref), dim.(legs)...), legs))
     for (u, v) in darts(emb)
-        legs = copy(cache.bonds[(u, v)])
+        graded = any(isgraded, cache.bonds[(u, v)])
+        legs = graded ? Index[] : copy(cache.bonds[(u, v)])
         for h in (face_of_dart(emb, u, v), face_of_dart(emb, v, u))
             isinner(h) && push!(legs, cache.sides[interface_dart(emb, h, u, other_neighbor(emb, h, u, v))])
         end
-        set!(cache.messages, Edge(u => v), ones_on(legs))
+        m = ones_on(legs)
+        set!(cache.messages, Edge(u => v), graded ? default_message(network(cache), Edge(u => v)) * m : m)
     end
     for (p, f) in corner_keys(emb)
         w = face_walk(emb, f, p)
@@ -162,7 +167,7 @@ const PINV_RTOL = 1.0e-3
 function pseudo_inverse(M, l1, l2, rtol)
     U, S, V = svd(M, [l1])
     cut = rtol * maximum(abs, diagonal(S))
-    return conj(U * map_diag(s -> abs(s) > cut ? inv(s) : zero(s), S) * V)
+    return dag(U * map_diag(s -> abs(s) > cut ? inv(s) : zero(s), S) * V, [l1])
 end
 
 # B with a new leg of dimension one, and that leg.
@@ -218,7 +223,8 @@ end
 
 # A random isometry for the first pass: lossless at lossless env_maxdim, so that pass is already exact.
 function random_projector(cache::CTMRGCache, ins, rng)
-    k = new_index(min(cache.env_maxdim, dim(ins)))
+    ins = dag.(ins)     # the projector P_A contracts with the legs of the blocks on side A
+    k = any(isgraded, ins) ? dag(link_index(ins, dag.(ins), cache.env_maxdim)) : new_index(min(cache.env_maxdim, dim(ins)))
     ref = first(cache.messages)
     Q, _ = qr(adapt_like(ref, random_tensor(rng, real(scalartype(ref)), [ins; k])), ins)
     return Q, dag(Q, ins), only(uniqueinds(Q, ins))
@@ -232,7 +238,7 @@ function set_projectors!(cache::CTMRGCache, projectors)
     return cache
 end
 
-# The legs of interface I: its bonds, and the leg of the interface its ray continues into.
+# The legs of interface I on side A: its bonds, and the leg of the interface its ray continues into.
 function interface_legs(cache::CTMRGCache, I, side_of)
     J = cache.rules.next[I]
     return isnothing(J) ? cache.bonds[I] : Index[cache.bonds[I]; side_of(J)]

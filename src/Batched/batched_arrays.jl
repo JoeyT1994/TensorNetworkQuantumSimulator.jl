@@ -1,6 +1,6 @@
 # Array helpers shared by the batched gate layers and batched belief propagation. A batch is an
 # array whose last dimension runs over tensors of one shape, so that one device call serves them all.
-using .TensorInterface: batched_mul, batched_qr!, batched_device, threaded_slices, wrap_array, release!
+using .TensorInterface: batched_mul, batched_qr!, qr_factors, reflectors, batched_device, threaded_slices, wrap_array, release!
 
 # A reference array on the device of the network.
 device_reference(tn) = TensorInterface.array(tn[first(vertices(tn))])

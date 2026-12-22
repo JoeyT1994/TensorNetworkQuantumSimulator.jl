@@ -53,6 +53,12 @@ end
 # site is the most significant. Integer matrices are promoted to floating point.
 function operator_tensor(m::AbstractMatrix, sites::Vector)
     data = isconcretetype(eltype(m)) ? float(m) : float.(m)
+    if any(is_fermionic, sites)
+        # the order of the legs says which site's fermions are created first
+        n = length(sites)
+        A = reshape(data, repeat(reverse(dim.(sites)), 2)...)
+        return from_array(permutedims(A, [n:-1:1; (2n):-1:(n + 1)]), prime.(sites), sites)
+    end
     return from_array(data, reverse(prime.(sites)), reverse(sites))
 end
 
@@ -71,7 +77,21 @@ Build the operator `name` on `sites` from the package's operator registry.
 # Returns
 - A tensor with legs (sites′..., sites...).
 """
-function op(name::AbstractString, sites...; kwargs...)
+op(name::AbstractString, sites...; kwargs...) = operator_tensor(op_matrix(name, sites...; kwargs...), collect(sites))
+
+# The product of one-site operators in the order given, `sites[position[k]]` being the site of factor k,
+# as a matrix on `sites`. An odd operator collects a sign from the fermions on the sites before its own.
+function product_matrix(factors, position, sites)
+    any(is_fermionic, sites) || return reduce(kron, factors[sortperm(position)])
+    parity(i) = LinearAlgebra.Diagonal([isodd(sum(q)) ? -1.0 : 1.0 for q in charges(i)])
+    return mapreduce(*, factors, position) do m, p
+        P = parity(sites[p])
+        odd = !iszero(P * m - m * P)
+        reduce(kron, [k == p ? m : k < p && odd ? parity(i) : identity_matrix(dim(i)) for (k, i) in enumerate(sites)])
+    end
+end
+
+function op_matrix(name::AbstractString, sites...; kwargs...)
     isempty(sites) && throw(ArgumentError("op needs at least one site."))
     site = site_type(first(sites))
     d = dim(first(sites))
@@ -92,7 +112,7 @@ function op(name::AbstractString, sites...; kwargs...)
         throw(ArgumentError("No operator \"$name\" on $(length(sites)) site(s) of $label. Register one with register_op!."))
     end
     size(m) == (n, n) || throw(DimensionMismatch("Expected a $n × $n matrix for \"$name\", got $(size(m))."))
-    return operator_tensor(m, collect(sites))
+    return m
 end
 
 function basis_vector(d, k)
@@ -106,7 +126,9 @@ end
 
 Build a one-leg tensor for a named state on the physical index `site`.
 """
-function state(name::AbstractString, site)
+state(name::AbstractString, site) = from_array(state_vector(name, site), [site])
+
+function state_vector(name::AbstractString, site)
     spec = site_type(site)
     d = dim(site)
     isnothing(spec) && throw(ArgumentError("No state \"$name\" for dimension $d."))
@@ -115,9 +137,9 @@ function state(name::AbstractString, site)
         k = isnothing(spec.basis_index) ? nothing : spec.basis_index(name, d)
         isnothing(k) && throw(ArgumentError("No state \"$name\" on a $(spec.name) site of dimension $d."))
         k isa Integer && 1 <= k <= d || throw(ArgumentError("Invalid basis position $k for $(spec.name)."))
-        return from_array(basis_vector(d, k), [site])
+        return basis_vector(d, k)
     end
     v = entry isa Function ? entry(d) : entry
     size(v) == (d,) || throw(DimensionMismatch("Expected a vector of length $d for \"$name\"."))
-    return from_array(float(v), [site])
+    return float(v)
 end

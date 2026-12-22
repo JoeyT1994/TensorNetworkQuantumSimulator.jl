@@ -8,10 +8,12 @@ include("siteinds.jl")
 include("operators.jl")
 include("SiteTypes/spin.jl")
 include("SiteTypes/boson.jl")
+include("SiteTypes/fermion.jl")
 include("TensorNetworks/abstracttensornetwork.jl")
 include("TensorNetworks/tensornetwork.jl")
 include("TensorNetworks/tensornetworkstate.jl")
 include("TensorNetworks/tensornetworkstate_constructors.jl")
+include("TensorNetworks/symmetry.jl")
 include("contraction_sequences.jl")
 include("contract.jl")
 include("Forms/abstractform.jl")
@@ -27,6 +29,7 @@ include("utils.jl")
 include("kernel_hooks.jl")
 
 include("Batched/batched_arrays.jl")
+include("Batched/batched_tensors.jl")
 include("Batched/batched_bp.jl")
 include("Batched/batched_gates.jl")
 
@@ -48,7 +51,7 @@ include("truncate.jl")
 include("rdm.jl")
 
 # extends the backend library's own functions for package types, so it comes last
-include(BACKEND_COMPAT)
+isnothing(BACKEND_COMPAT) || include(BACKEND_COMPAT)
 
 
 # The graph layer is FastSimpleGraphs: its names are available from this package too.
@@ -146,6 +149,7 @@ export
     reduced_density_matrix,
     rdm,
     norm_factors,
+    drop_symmetry,
     toriccode_groundstate,
     ising_partitionfunction
 end

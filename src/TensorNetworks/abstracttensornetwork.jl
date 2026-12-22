@@ -22,12 +22,13 @@ message_legs(tn::AbstractTensorNetwork, l) = l
 message_inds(tn::AbstractTensorNetwork, e) = message_legs(tn, virtualinds(tn, e))
 
 function default_message(tn::AbstractTensorNetwork, e::AbstractEdge, adapt_message = tensor_adapter(tn))
-    return adapt_message(dense(delta(message_inds(tn, e))))
+    return adapt_message(gram(dense(delta(message_inds(tn, e)))))
 end
 
 maxvirtualdim(tn::AbstractTensorNetwork) = maximum(e -> maximum(dim, virtualinds(tn, e)), edges(tn); init = 1)
 
-uniqueinds(tn::AbstractTensorNetwork, v) = setdiff(inds(tn[v]), (i for vn in neighbors(tn, v) for i in inds(tn[vn])))
+uniqueinds(tn::AbstractTensorNetwork, v) =
+    filter!(!is_charge_leg, setdiff(inds(tn[v]), (i for vn in neighbors(tn, v) for i in inds(tn[vn]))))
 
 function setindex_preserve!(tn::AbstractTensorNetwork, value::Tensor, vertex)
     tensors(tn)[vertex] = value

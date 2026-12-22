@@ -4,11 +4,11 @@ using StatsBase
 # probability, the trace of the unnormalised marginal and the projector onto the configuration.
 function sample_vertex(cache::AbstractBeliefPropagationCache, v)
     ψv = network(cache)[v]
-    ρ = contract_optimal([incoming_messages(cache, v); ψv; dag(prime(ψv))])
+    ρ = gram(contract_optimal([incoming_messages(cache, v); ψv; dag(prime(ψv))]))
     ρ_tr = tr(ρ)
     p = to_cpu(real.(diagonal(ρ) ./ ρ_tr))
     k = StatsBase.sample(eachindex(p), Weights(p))
-    return k, p[k], ρ_tr, adapt_like(ρ, onehot(only(inds(ρ; plev = 0)) => k))
+    return k, p[k], ρ_tr, adapt_like(ρ, basis_projector(only(inds(ρ; plev = 0)), k))
 end
 
 # Each sampler also returns the state it sampled from (gauged and rescaled, if `gauge_state`), which
@@ -260,7 +260,7 @@ function certify_sample(
     s = siteinds(ψ)
     qv = sqrt(exp(inv(oftype(logq, length(vertices(ψ)))) * logq))
     for v in vertices(ψ)
-        P = adapt_like(ψproj[v], onehot(only(s[v]) => bitstring[v] + 1))
+        P = adapt_like(ψproj[v], basis_projector(only(s[v]), bitstring[v] + 1))
         setindex_preserve!(ψproj, ψproj[v] * P * inv(qv), v)
     end
 

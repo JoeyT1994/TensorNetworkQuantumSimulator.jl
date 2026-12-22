@@ -81,7 +81,7 @@ function renyi_entropy(
     edge_ind = only(virtualinds(bp_cache, e))
     root_m2 = first(pseudo_sqrt_inv_sqrt(m2))
 
-    ρ =(m1 * replaceind(root_m2, prime(edge_ind), prime(edge_ind, 2)))* root_m2
+    ρ =(gram(m1) * replaceind(root_m2, prime(edge_ind), prime(edge_ind, 2)))* root_m2
     ρ= replaceind(ρ, prime(edge_ind, 2), prime(edge_ind))
     return renyi_entropy(ρ; α)
 end

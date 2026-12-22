@@ -10,11 +10,11 @@ A `TensorNetwork` is the simpler of the two types: a collection of tensors livin
 
 ```julia
 using TensorNetworkQuantumSimulator
-using ITensors: Index, random_itensor
+using TensorNetworkQuantumSimulator.TensorInterface: new_index, random_tensor
 using Dictionaries: Dictionary
 
-i, j = Index(2, "i"), Index(2, "j")
-t_a, t_b, t_c = random_itensor(i), random_itensor(i, j), random_itensor(j)
+i, j = new_index(2), new_index(2)
+t_a, t_b, t_c = random_tensor(Float64, [i]), random_tensor(Float64, [i, j]), random_tensor(Float64, [j])
 # Construct from a dictionary of tensors (graph is inferred from shared indices)
 tn = TensorNetwork(Dictionary(["a", "b", "c"], [t_a, t_b, t_c]))
 
@@ -210,6 +210,64 @@ register_site!
 register_state!
 register_op!
 ```
+
+## Conserving a Charge
+
+Site indices can carry a U(1) charge: 2Sz for spins and the particle number for bosons. Tensors then store
+only the blocks that conserve it, and no approximation can mix sectors.
+
+```julia
+s = siteinds("S=1/2", g; symmetry = "U1")
+ψ = tensornetworkstate(ComplexF64, v -> isodd(sum(v)) ? "↑" : "↓", g, s)
+layer = [("Rxxyyzz", e, 0.1) for es in edge_coloring(g) for e in es]
+ψ, errors = apply_gates(layer, ψ; apply_kwargs = (; maxdim = 16))
+expect(ψ, ("XX", [(1, 1), (1, 2)]); alg = "bp")
+```
+
+Start from a product state in which every site has a definite charge. A gate that
+does not conserve the charge, such as `Rx`, throws an error. An observable can
+contain operators that change it: only the part that conserves the total contributes.
+
+Every algorithm takes a state with a charge, except CTMRG with `projector = :eig`.
+`drop_symmetry` returns the same state without one.
+
+The blocks have a fixed cost, so small bond dimensions are faster without them. To
+give your own site type a charge, pass `charges = d -> [...]` to [`register_site!`](@ref).
+
+```@docs
+drop_symmetry
+```
+
+## Fermions
+
+There are also fermionic sites. They always conserve at least the
+fermion parity, and `symmetry` chooses more:
+
+| Site | States | Operators | `symmetry` |
+| --- | --- | --- | --- |
+| `"Fermion"` | `"0"`, `"1"` | `N`, `C`, `Cdag` | `"fZ2"` (default), `"fU1"` |
+| `"Electron"` | `"0"`, `"↑"`, `"↓"`, `"↑↓"` | `Cup`, `Cdagup`, `Cdn`, `Cdagdn`, `Nup`, `Ndn`, `N`, `NupNdn`, `Sz`, `S+`, `S-` | `"fZ2"` (default), `"fU1"`, `"fU1xfU1"` |
+
+`"fZ2"` conserves the parity, `"fU1"` the number of fermions and `"fU1xfU1"` the
+number of each spin.
+
+```julia
+g = grid((4, 4))
+s = siteinds("Electron", g; symmetry = "fU1xfU1")
+ψ = tensornetworkstate(v -> isodd(sum(v)) ? "↑" : "↓", g, s)
+H = Hamiltonian("Hubbard", g; t = 1, U = 8)
+for _ in 1:50
+    ψ, _ = apply_gates(trotter_gates(H, s, -0.05), ψ; apply_kwargs = (; maxdim = 8))
+end
+expect(ψ, H; alg = "ctmrg", env_maxdim = 32)
+expect(ψ, (["Cdagup", "Cup"], [(1, 1), (1, 2)]); alg = "bp")
+```
+
+Operators act in the order you write them, so `(["Cdagup", "Cup"], [v, w])` is
+``c^\dagger_{v\uparrow} c_{w\uparrow}``, at any distance and without Jordan–Wigner strings. The
+doubly occupied state is ``c^\dagger_\uparrow c^\dagger_\downarrow |0\rangle``. A single `C` changes the
+parity, so it can only appear together with another one. `Hamiltonian("SpinlessFermions", g; t, V, μ)`
+is the model for `"Fermion"` sites.
 
 ## Shared Interface
 

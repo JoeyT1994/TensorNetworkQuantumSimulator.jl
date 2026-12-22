@@ -1,8 +1,10 @@
 # The square root of a Hermitian message and its inverse, its spectrum shifted by `regularization`.
 function regularized_roots(m::Tensor, regularization)
-    D, U = safe_eigen(m; ishermitian = true, cutoff = nothing)
+    D, U = safe_eigen(gram(m); ishermitian = true, cutoff = nothing)
     D = map_diag(x -> x + regularization, D)
-    root(f) = U * map_diag(f, D) * prime(dag(U, commoninds(U, m)))
+    k = commonind(U, D)
+    Uk = replaceind(U, k, prime(k))
+    root(f) = Uk * map_diag(f, D) * prime(dag(U, commoninds(U, m)), uniqueinds(U, k))
     return root(sqrt), root(inv ∘ sqrt)
 end
 
@@ -40,12 +42,12 @@ function symmetric_gauge!(bp_cache::BeliefPropagationCache; regularization = 10 
 
         sqrtS = map_diag(sqrt, S)
         ψvsrc = noprime(ψvsrc * sqrtS)
-        ψvdst = noprime(ψvdst * sqrtS)
+        ψvdst = noprime(ψvdst * dag(sqrtS))
         setindex_preserve!(bp_cache, ψvsrc, vsrc)
         setindex_preserve!(bp_cache, ψvdst, vdst)
 
-        setmessage!(bp_cache, e, S)
-        setmessage!(bp_cache, reverse(e), dag(S))
+        setmessage!(bp_cache, e, gram(dag(S)))
+        setmessage!(bp_cache, reverse(e), gram(S))
     end
 
     return bp_cache

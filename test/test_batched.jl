@@ -2,7 +2,7 @@
 using LinearAlgebra
 using Random
 using TensorNetworkQuantumSimulator
-using TensorNetworkQuantumSimulator.TensorInterface: batched_mul, batched_qr!, dim
+using TensorNetworkQuantumSimulator.TensorInterface: batched_mul, batched_qr!, batched_thin_qr!, dim
 using Test: @testset, @test
 const TNQS = TensorNetworkQuantumSimulator
 
@@ -30,6 +30,8 @@ const TNQS = TensorNetworkQuantumSimulator
                 @test Q' * Q ≈ I
                 @test Q * R ≈ X[:, :, k]
             end
+            Q, R = batched_thin_qr!(copy(X))
+            @test all(k -> Q[:, :, k]' * Q[:, :, k] ≈ I && Q[:, :, k] * R[:, :, k] ≈ X[:, :, k], 1:3)
         end
     end
 end

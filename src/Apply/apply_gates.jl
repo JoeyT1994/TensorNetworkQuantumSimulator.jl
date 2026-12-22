@@ -130,13 +130,10 @@ function apply_gate!(
     ψ⃗ = Tensor[network(ψ_bpc)[v] for v in v⃗]
     updated_tensors, s_values, err = simple_update(gate, ψ⃗; envs, apply_kwargs...)
     if nv == 2
-        v1, v2 = v⃗
-        e = Edge(v1 => v2)
-        ind2 = commonind(s_values, first(updated_tensors))
-        δuv = map_diag(sign, replaceind(dag(s_values), ind2, prime(ind2)))
-        s_values = dense(s_values) * dense(δuv)
-        setmessage!(ψ_bpc, e, dag(s_values))
-        setmessage!(ψ_bpc, reverse(e), s_values)
+        e = Edge(first(v⃗) => last(v⃗))
+        forward, backward = bond_messages(s_values, first(updated_tensors))
+        setmessage!(ψ_bpc, e, forward)
+        setmessage!(ψ_bpc, reverse(e), backward)
     end
 
     for (i, v) in enumerate(v⃗)
@@ -144,6 +141,14 @@ function apply_gate!(
     end
 
     return ψ_bpc, err
+end
+
+# The messages across the bond that a gate has split, out of its first tensor and back
+function bond_messages(s_values, first_tensor)
+    ind2 = commonind(s_values, first_tensor)
+    δuv = map_diag(sign, replaceind(dag(s_values), ind2, prime(ind2)))
+    m = dense(s_values) * dense(δuv)
+    return gram(dag(m)), gram(m)
 end
 
 const apply_circuit = apply_gates
