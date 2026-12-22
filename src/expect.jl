@@ -9,7 +9,7 @@ function expect(
     denom = norm_sqr(alg, ψ; contraction_sequence_kwargs)
     out = map(parsed) do (op_strings, vs, coeff)
         iszero(coeff) && return coeff * zero(denom)
-        op_string_f = op_string_function(op_strings, vs)
+        op_string_f = op_string_function(ψ, op_strings, vs)
         ψOψ_tensors = norm_factors(ψ, collect(vertices(ψ)); op_strings = op_string_f)
         numer_seq = contraction_sequence(ψOψ_tensors; contraction_sequence_kwargs...)
         numer = scalar(contract(ψOψ_tensors; sequence = numer_seq))
@@ -68,7 +68,7 @@ function expect(
     region = observable_region(cache, obs_vs)
 
     numer, denom = with_kernel_workspace() do
-        region_scalar(cache, region, op_string_function(op_strings, obs_vs)), region_scalar(cache, region, v -> "I")
+        region_scalar(cache, region, op_string_function(network(cache), op_strings, obs_vs)), region_scalar(cache, region, v -> "I")
     end
 
     return coeff * numer / denom
@@ -83,7 +83,7 @@ function expect(
     op_strings, obs_vs, coeff = collectobservable(obs, graph(cache))
     iszero(coeff) && return zero(coeff)
 
-    op_string_f = op_string_function(op_strings, obs_vs)
+    op_string_f = op_string_function(network(cache), op_strings, obs_vs)
 
     numer, denom = path_contract(cache, obs_vs, op_string_f; bmps_messages_up_to_date)
     return coeff * scalar(numer) / denom
@@ -117,7 +117,7 @@ function expect(
             iszero(coeff) && return zero(coeff)
             region = observable_region(cache, obs_vs)
             denom = get!(() -> region_scalar(cache, region, v -> "I"), denominators, region)
-            return coeff * region_scalar(cache, region, op_string_function(op_strings, obs_vs)) / denom
+            return coeff * region_scalar(cache, region, op_string_function(network(cache), op_strings, obs_vs)) / denom
         end
     end
 end
@@ -169,9 +169,12 @@ function collectobservable(obs::Tuple, g::Graph)
     return op_strings, verts, coeff
 end
 
-# Map each vertex to its operator string, defaulting to the identity "I" off the observable's support.
-function op_string_function(op_strings, vs)
-    op_dict = Dict(zip(vs, op_strings))
+# Map each vertex to its operator, defaulting to the identity "I" off the observable's support. An
+# operator is a name, or a tensor if it changes the charge of its site.
+function op_string_function(tns, op_strings, vs)
+    s = siteinds(tns)
+    graded = any(v -> any(isgraded, s[v]), vs)
+    op_dict = Dict(zip(vs, graded ? charge_linked_operators(op_strings, [only(s[v]) for v in vs]) : op_strings))
     return v -> get(op_dict, v, "I")
 end
 

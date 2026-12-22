@@ -25,6 +25,10 @@ Each function is evaluated once per edge or vertex when the model is built.
 - `"Heisenberg"` uses `Jx = Jy = Jz = J` (default 1).
 - `"BoseHubbard"` adds `-J a†ᵢaⱼ` and its Hermitian conjugate on each edge and
   `U Nᵢ(Nᵢ - 1)/2 - μ Nᵢ` on each vertex (`J = 1`, `U = μ = 0` by default).
+- `"SpinlessFermions"` adds `-t c†ᵢcⱼ` and its Hermitian conjugate and `V NᵢNⱼ` on each edge and
+  `-μ Nᵢ` on each vertex, for `"Fermion"` sites (`t = 1`, `V = μ = 0` by default).
+- `"Hubbard"` adds `-t c†ᵢσcⱼσ` and its Hermitian conjugate for both spins on each edge and
+  `U N↑ᵢN↓ᵢ - μ Nᵢ` on each vertex, for `"Electron"` sites (`t = 1`, `U = μ = 0` by default).
 """
 mutable struct Hamiltonian{V}
     const graph::Graph{V}
@@ -72,7 +76,9 @@ function Hamiltonian(model::AbstractString, g::Graph; kwargs...)
     name == "xxz" && return xxz_hamiltonian(g; kwargs...)
     name == "heisenberg" && return heisenberg_hamiltonian(g; kwargs...)
     name == "bosehubbard" && return bose_hubbard_hamiltonian(g; kwargs...)
-    throw(ArgumentError("Unknown Hamiltonian '$model'. Choose TFI, XYZ, XXZ, Heisenberg or BoseHubbard."))
+    name == "spinlessfermions" && return spinless_fermion_hamiltonian(g; kwargs...)
+    name == "hubbard" && return hubbard_hamiltonian(g; kwargs...)
+    throw(ArgumentError("Unknown Hamiltonian '$model'. Choose TFI, XYZ, XXZ, Heisenberg, BoseHubbard, SpinlessFermions or Hubbard."))
 end
 
 coupling(c::Number, x) = c
@@ -125,6 +131,36 @@ function bose_hubbard_hamiltonian(g; J = 1, U = 0, μ = 0)
     return H
 end
 
+function add_hopping!(H, e, t, create, annihilate)
+    push!(H, ([create, annihilate], [src(e), dst(e)], -t))
+    push!(H, ([create, annihilate], [dst(e), src(e)], -conj(t)))
+    return H
+end
+
+function spinless_fermion_hamiltonian(g; t = 1, V = 0, μ = 0)
+    H = Hamiltonian(g)
+    for e in edges(g)
+        add_hopping!(H, e, coupling(t, e), "Cdag", "C")
+        push!(H, (["N", "N"], e, coupling(V, e)))
+    end
+    for v in vertices(g)
+        push!(H, ("N", v, -coupling(μ, v)))
+    end
+    return H
+end
+
+function hubbard_hamiltonian(g; t = 1, U = 0, μ = 0)
+    H = Hamiltonian(g)
+    for e in edges(g), σ in ("up", "dn")
+        add_hopping!(H, e, coupling(t, e), "Cdag$σ", "C$σ")
+    end
+    for v in vertices(g)
+        push!(H, ("NupNdn", v, coupling(U, v)))
+        push!(H, ("N", v, -coupling(μ, v)))
+    end
+    return H
+end
+
 function expect(alg::Algorithm, ψ::Union{TensorNetworkState, AbstractBeliefPropagationCache}, H::Hamiltonian; kwargs...)
     isempty(H) && return zero(scalartype(ψ))
     return sum(expect(alg, ψ, observables(H); kwargs...))
@@ -159,8 +195,9 @@ end
 
 # Build the product in the supplied vertex order. Only the key is undirected.
 function local_hamiltonians(g::Graph{V}, obs, s) where {V}
-    onsite = Dictionary{V, Tensor}()
-    bonds = Dictionary{Edge{V}, Tensor}()
+    # Sum matrices: single terms such as XX can break a symmetry that the whole bond respects.
+    onsite = Dictionary{V, Matrix}()
+    bonds = Dictionary{Edge{V}, Matrix}()
     for (names, vs, c) in obs
         if length(vs) == 1
             blocks, key = onsite, only(vs)
@@ -169,13 +206,17 @@ function local_hamiltonians(g::Graph{V}, obs, s) where {V}
         else
             throw(ArgumentError("Trotter gates require a single vertex or two neighbours, got $vs."))
         end
-        h = c * prod(op(name, only(s[v])) for (name, v) in zip(names, vs))
+        ends = length(vs) == 1 ? vs : [src(key), dst(key)]
+        factors = [op_matrix(name, only(s[v])) for (name, v) in zip(names, vs)]
+        h = Matrix(c * product_matrix(factors, [findfirst(==(v), ends) for v in vs], [only(s[v]) for v in ends]))
         set!(blocks, key, haskey(blocks, key) ? blocks[key] + h : h)
     end
     # Even an identity gate can truncate a bond during application.
     filter!(!iszero, onsite)
     filter!(!iszero, bonds)
-    return onsite, bonds
+    sites(v) = only(s[v])
+    return Dictionary{V, Tensor}(keys(onsite), [operator_tensor(m, [sites(v)]) for (v, m) in pairs(onsite)]),
+        Dictionary{Edge{V}, Tensor}(keys(bonds), [operator_tensor(m, [sites(src(e)), sites(dst(e))]) for (e, m) in pairs(bonds)])
 end
 
 # Sufficient for commutation: every bond uses the same operator at each shared site.

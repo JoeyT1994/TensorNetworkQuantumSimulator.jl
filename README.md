@@ -4,7 +4,7 @@
 
 ![Overview of TensorNetworkQuantumSimulator.jl](docs/src/mainfig.svg)
 
-A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks (TNs) of near-arbitrary geometry. Built on top of [ITensors](https://github.com/ITensor/ITensors.jl) and [FastSimpleGraphs](https://github.com/JoeyT1994/FastSimpleGraphs.jl).
+A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks (TNs) of near-arbitrary geometry. Built on its own tensor library and [FastSimpleGraphs](https://github.com/JoeyT1994/FastSimpleGraphs.jl).
 
 The main workhorses of the simulation are _belief propagation_ (BP) and the _singular value decomposition_ for applying gates, and _BP_, _boundary MPS_, or _CTMRG_ for estimating expectation values, partition functions, and sampling. Circuits can be built directly in Julia or imported from OpenQASM 2 and [Qiskit.jl](https://github.com/Qiskit/Qiskit.jl).
 
@@ -358,7 +358,6 @@ or
 - J. Tindall and M. Fishman, "Gauging tensor networks with belief propagation," SciPost Physics **15**, 222 (2023). [Link](https://www.scipost.org/SciPostPhys.15.6.222)
 
 ## Upcoming Features
-- Fermions
 - Infinite tensor network states 
 
 ## Authors and Acknowledgements
@@ -368,6 +367,10 @@ The package is developed and maintained by Joseph Tindall ([JoeyT1994](https://g
 The package was strongly influenced by [ITensorNetworks](https://github.com/ITensor/ITensorNetworks.jl), a general tensor network package developed by Matt Fishman ([mtfishman](https://github.com/mtfishman)), Joseph Tindall ([JoeyT1994](https://github.com/JoeyT1994)) and others. The next generation of ITensorNetworks is currently being developed [here](https://github.com/ITensor/ITensorNetworksNext.jl). A quantum simulation package such as this will hopefully then be able to utilize many of its general features for working with tensor networks.
 
 ## Upgrading from v0.6 to v0.7
+
+The package now uses its own tensors by default. Code that passes `ITensor`s to `TensorNetwork` or calls
+ITensors functions on tensors of a state can build tensors with `TensorInterface` instead, or
+[switch back to ITensors](docs/src/tensor_interface.md#indices-and-tensors).
 
 Existing gate tuples, site aliases and `register_op!(...; sitedim = ...)` still work.
 The spin tags remain `S=1/2` and `S=1`. If you override a spin site’s dimension

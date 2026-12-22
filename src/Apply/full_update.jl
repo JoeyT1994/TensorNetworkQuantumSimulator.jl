@@ -8,7 +8,8 @@ environment. For a gate on (v₁, v₂):
   4. Start from the truncated SVD, then sweep, each tensor in turn solving a small linear system.
   5. Re-split with an SVD, undo the gauge, and multiply back the Qs.
 N is contracted where the tensors are (on a GPU, if they are there); the rest runs on the CPU.
-Dense (non-graded) backends only.
+With a symmetry, the matrices of steps 2 to 4 are full ones on the basis states of their legs, with the
+zeros between the blocks. They act on the ket as `matrix` represents it, so fermions need no more signs.
 =#
 
 # ψᵥ = Qᵥ Rᵥ with Rᵥ on `keep` (the site and the bond) and a new leg rᵥ. A tensor with no other
@@ -46,7 +47,7 @@ end
 
 # Apply the matrix `M` to the leg `r` of `t`, in place of `r`.
 function apply_to_leg(M::AbstractMatrix, t::Tensor, r)
-    Mt = from_array(Matrix(transpose(M)), [r, prime(r)])
+    Mt = from_matrix(M, [prime(dag(r))], [dag(r)])      # r is the leg of Q, so t has its dual
     return replaceinds(t * Mt, [prime(r)], [r])
 end
 
@@ -96,6 +97,8 @@ end
 Apply the two-site gate `o` to the tensors `ψ₁`, `ψ₂` of neighbouring vertices and truncate their
 shared bond to maximise the fidelity of the result in the environment `envs` (tensors of the norm
 network with the bra's virtual legs primed, as returned by `incoming_messages`).
+If they conserve a charge, so does the result, and each charge keeps the number of bond states that the
+starting SVD gives it.
 
 # Keyword Arguments
 - `maxdim::Integer`: The maximum bond dimension.
@@ -151,7 +154,7 @@ function full_update(
         Θ = apply_to_leg(L₂, apply_to_leg(L₁, Θ, r₁), r₂)
     end
     Θ̄ = reduced_bra(Θ, [s₁, s₂])
-    Ñ = from_array(reshape(X * X', d₁, d₂, d₁, d₂), [prime(r₁), prime(r₂), r₁, r₂])
+    Ñ = from_matrix(X * X', dag.([prime(r₁), prime(r₂)]), dag.([r₁, r₂]))
     nΘ = real(scalar(contract([Θ̄, Ñ, Θ])))
 
     # 4. start from the truncated SVD, then sweep
@@ -160,27 +163,29 @@ function full_update(
     ĀB̄Ñ = contract([reduced_bra(A, [s₁]), reduced_bra(B, [s₂]), Ñ])
     initial_fidelity = abs2(scalar(ĀB̄Ñ * Θ)) / (real(scalar(contract([ĀB̄Ñ, A, B]))) * nΘ)
 
-    # with `other` fixed, the tensor maximising the fidelity (K x = h), and that fidelity
-    function solve(other, s_other, r, s)
+    # with `other` fixed, the tensor maximising the fidelity (K x = h), and that fidelity. `bond` is its
+    # leg c. K is positive as `gram(K)`, which acts on x with the parity of the legs concerned.
+    function solve(other, s_other, r, bond, s)
         ōÑ = reduced_bra(other, [s_other]) * Ñ
         n = dim(r) * dim(c)
         rows = (prime(r), prime(c))
-        Km = matrix(ōÑ * other, rows, (r, c))
+        K = ōÑ * other
+        Km = matrix(gram(K), rows, (r, c))
         hm = matrix(ōÑ * Θ, rows, (s,))
         Km = (Km + Km') / 2
         ε = regularization * real(LinearAlgebra.tr(Km)) / n
         # if rounding makes the Cholesky factorisation fail, solve on the eigenvalues above ε
         F = LinearAlgebra.cholesky(LinearAlgebra.Hermitian(Km + ε * LinearAlgebra.I); check = false)
         x = LinearAlgebra.issuccess(F) ? F \ hm : hermitian_map(λ -> λ > ε ? inv(λ) : zero(λ), Km) * hm
-        return from_array(reshape(x, dim(r), dim(c), dim(s)), [r, c, s]),
+        return twist(from_matrix(x, [dag(r), bond], [dag(s)]), outward(K, [r, c])),
             abs2(LinearAlgebra.dot(x, hm)) / (real(LinearAlgebra.dot(x, Km * x)) * nΘ)
     end
 
     f = initial_fidelity
     sweeps = 0
     for sweep in 1:maxsweeps
-        A, _ = solve(B, s₂, r₁, s₁)
-        B, f_new = solve(A, s₁, r₂, s₂)
+        A, _ = solve(B, s₂, r₁, c, s₁)
+        B, f_new = solve(A, s₁, r₂, dag(c), s₂)
         sweeps = sweep
         converged = abs(f_new - f) <= tol * abs(f_new)
         f = f_new

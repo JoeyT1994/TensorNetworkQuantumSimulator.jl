@@ -51,6 +51,10 @@ bp = (; maxiter = 25, tolerance = 1e-5, batched = false)
 ψ_bpc_gpu = update(ψ_bpc_gpu; bp...)
 ```
 
+States with U(1) charges or fermions are batched in the same way. Their
+blocks have many sizes, so they are padded to a few sizes to be multiplied together. When the bonds are
+small, a CPU can still be faster.
+
 Pass `batched = true` to use the same code on the CPU, where it is rarely faster.
 BP always respects an explicit `edge_sequence` and keeps the exact sequential sweep on trees.
 It also falls back to sequential updates for unsupported message updates or when the

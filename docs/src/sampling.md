@@ -17,6 +17,9 @@ BP-based sampling is also available and works on non-planar graphs, but scales q
 bitstrings = sample(ψ, 100; alg = "bp")
 ```
 
+On a graph with loops the BP samples are approximate. A few can then break a parity or charge that the state
+conserves, even for a state in symmetric blocks. Boundary MPS samples never do.
+
 ## Directly Certified Sampling
 
 Samples are drawn from an approximate distribution ``q(x)`` and for each sample ``\langle x|\psi\rangle`` is calculated on-the-fly to estimate ``p(x)/q(x)``:
@@ -29,7 +32,7 @@ results = sample_directly_certified(ψ, 100;
 ```
 
 Each result is a `NamedTuple` with fields:
-- `poverq`: Approximate value of ``p(x)/q(x)`` for the sampled bitstring ``x``.
+- `poverq`: Approximate value of ``p(x)/q(x)`` for the sampled bitstring ``x``, with ``p(x) = |⟨x|ψ⟩|^2``. The state is rescaled by belief propagation first, so its norm is close to one but not exactly one. With exact environments every sample has the same value, ``⟨ψ|ψ⟩``. The spread between samples shows the error, not the distance from one.
 - `logq`: Log probability of drawing the bitstring under ``q``.
 - `bitstring`: The sampled bitstring as a `Dictionary` mapping vertices to configurations (0, 1, ..., d-1).
 

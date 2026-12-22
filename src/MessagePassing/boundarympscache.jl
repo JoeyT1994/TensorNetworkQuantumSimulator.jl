@@ -148,11 +148,15 @@ end
 all_quotientedges(pg::PartitionedGraph) = PartitionEdge.(directed_edges(quotient(pg)))
 all_quotientedges(bmps_cache::BoundaryMPSCache) = all_quotientedges(supergraph(bmps_cache))
 
-#Initialise all the interpartition message tensors
+#Initialise all the interpartition message tensors. One-site fitting can't change the charges on the
+#links between them, so graded ones start at random with more states than `env_maxdim`, and the first
+#fit truncates them to the best ones.
 function set_interpartition_messages!(
         bmps_cache::BoundaryMPSCache,
         partition_edges = all_quotientedges(bmps_cache),
     )
+    # charged messages of a single layer are only known once the zip-up builds them
+    network(bmps_cache) isa TensorNetwork && has_symmetry(network(bmps_cache)) && return bmps_cache
     m_keys = keys(messages(bmps_cache))
     for pe in partition_edges
         es = sorted_edges(bmps_cache, pe)
@@ -160,6 +164,10 @@ function set_interpartition_messages!(
             if e ∉ m_keys
                 setmessage!(bmps_cache, e, default_message(bmps_cache, e))
             end
+        end
+        if any(e -> isgraded(message(bmps_cache, e)), es)
+            set_graded_messages!(bmps_cache, es)
+            continue
         end
         for i in 1:(length(es) - 1)
             virt_dim = virtual_index_dimension(bmps_cache, es[i], es[i + 1])
@@ -173,11 +181,31 @@ function set_interpartition_messages!(
     return bmps_cache
 end
 
+const LINK_OVERSAMPLING = 2
+function set_graded_messages!(bmps_cache::BoundaryMPSCache, es::Vector{<:Edge})
+    legs = [inds(message(bmps_cache, e)) for e in es]
+    n = length(es)
+    links = [link_index(reduce(vcat, legs[1:i]), reduce(vcat, legs[(i + 1):n]), env_maxdim(bmps_cache);
+        tags = "m$(i)$(i + 1)", oversample = LINK_OVERSAMPLING) for i in 1:(n - 1)]
+    rng = Xoshiro(1)    # fixed, so that every cache of a network starts the same
+    for (i, e) in enumerate(es)
+        m = message(bmps_cache, e)
+        is = Index[legs[i]; (i > 1 ? [links[i - 1]] : Index[]); (i < n ? [dag(links[i])] : Index[])]
+        t = adapt_like(m, random_tensor(rng, real(scalartype(m)), is))
+        setmessage!(bmps_cache, e, iszero(norm(t)) ? t : t / norm(t))
+    end
+    return bmps_cache
+end
+
+#The bra of a message on `e` that the fitting projects with, and back
+message_adjoint(bmps_cache::BoundaryMPSCache, e::Edge, m; kwargs...) =
+    metric_dag(m, commoninds(m, message_inds(network(bmps_cache), e)); kwargs...)
+
 #Switch the message tensors on partition edges with their reverse (and dagger them)
 function switch_message!(bmps_cache::BoundaryMPSCache, e::Edge)
     me, mer = message(bmps_cache, e), message(bmps_cache, reverse(e))
-    setmessage!(bmps_cache, e, dag(mer))
-    setmessage!(bmps_cache, reverse(e), dag(me))
+    setmessage!(bmps_cache, e, message_adjoint(bmps_cache, e, mer; inverse = true))
+    setmessage!(bmps_cache, reverse(e), message_adjoint(bmps_cache, e, me))
     return bmps_cache
 end
 
@@ -268,7 +296,7 @@ function inserter!(
         update_e::Edge,
         m::Tensor
     )
-    setmessage!(bmps_cache, reverse(update_e), dag(m))
+    setmessage!(bmps_cache, reverse(update_e), message_adjoint(bmps_cache, update_e, m))
     return bmps_cache
 end
 
@@ -282,10 +310,15 @@ function extracter(
     return updated_message(message_update_alg, bmps_cache, update_e)
 end
 
-function updater!(alg::Algorithm"fitting", bmps_cache::BoundaryMPSCache, partition_graph::AbstractGraph, prev_e, update_e)
+function updater!(alg::Algorithm"fitting", bmps_cache::BoundaryMPSCache, partition_graph::AbstractGraph, prev_e, update_e; truncate_links = false)
     prev_e == nothing && return bmps_cache
 
-    gauge_step!(alg, bmps_cache, reverse(prev_e), reverse(update_e))
+    maxdim = nothing
+    if truncate_links && prev_e != update_e
+        link = only(commoninds(message(bmps_cache, reverse(prev_e)), message(bmps_cache, reverse(update_e))))
+        dim(link) > env_maxdim(bmps_cache) && (maxdim = env_maxdim(bmps_cache))
+    end
+    gauge_step!(alg, bmps_cache, reverse(prev_e), reverse(update_e); maxdim)
     update_seq = shortest_path(partition_graph, src(prev_e), src(update_e))
     update_partition!(bmps_cache, update_seq; keep_sequences = true)
     return bmps_cache
@@ -311,8 +344,9 @@ function update_message!(
         if i == alg.kwargs.niters
             push!(update_seq, es[1])
         end
-        for update_e in update_seq
-            updater!(alg, bmps_cache, g, prev_e, update_e)
+        for (k, update_e) in enumerate(update_seq)
+            # once the messages have been fitted from one end to the other, wide links can be truncated
+            updater!(alg, bmps_cache, g, prev_e, update_e; truncate_links = i > 1 || k > length(es))
             m = extracter(alg, bmps_cache, update_e)
             n = norm(m)
             cf += n

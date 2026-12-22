@@ -40,7 +40,7 @@ for f in [
         # index/tensor transforms
         :dag, :prime, :noprime, :sim, :replaceind, :replaceinds,
         # construction
-        :new_index, :from_array, :random_tensor, :onehot, :delta, :dense,
+        :new_index, :charge_leg, :from_array, :random_tensor, :onehot, :delta, :dense,
         :combiner, :combinedind, :directsum,
         # contraction / evaluation
         :contract, :scalar, :apply, :inner,
@@ -59,6 +59,102 @@ Whether indices `i` and `j` have interchangeable spaces, including sector struct
 and direction. Index identities, prime levels and tags may differ.
 """
 function same_space end
+
+"""
+    ungraded(t)
+
+The tensor or index without its symmetry: every entry stored, on legs without charges.
+"""
+ungraded(x) = x
+
+"""
+    charges(i)
+
+The charge of every basis state of the graded index `i`, in order.
+"""
+function charges end
+
+"""
+    symmetry(i)
+
+The name of the symmetry whose charges the index `i` carries, or `nothing`.
+"""
+symmetry(i) = nothing
+
+"""
+    reduce_charge(symmetry, q)
+
+The charge `q` as the indices of a symmetry give it, such as 0 or 1 for a parity.
+"""
+function reduce_charge end
+
+"""
+    is_fermionic(x)
+
+Whether the index or tensor `x` has fermionic states, so that the order of its legs matters.
+"""
+is_fermionic(x) = false
+
+"""
+    twist(t, is)
+
+`t` with its sign changed wherever the states on the legs `is` hold an odd number of fermions.
+"""
+twist(t, is) = t
+
+"""
+    outward(t, is)
+
+Those of the legs `is` along which charge flows out of `t`. Without a symmetry there are none.
+"""
+outward(t, is) = eltype(is)[]
+
+"""
+    metric_dag(t, is; inverse = false)
+
+The bra of `t`, for closing its legs `is` with their own scalar product. If `ts` is a network whose
+open legs are the `is` of all its tensors, contracting it with `metric_dag.(ts, is)` gives its squared
+norm. With fermions that differs from the contraction with its bra by the parity of some legs.
+
+Isometries `Q`, with a new leg, that project a network onto `is` by `Q * (Q† * t)` have
+`Q† = metric_dag(Q, is)`, and `inverse` recovers `Q` from `Q†`.
+"""
+metric_dag(t, is; inverse = false) = dag(t)
+
+"""
+    basis_projector(i, k)
+
+The bra of basis state `k` of the site index `i`. If `i` is graded, a charge leg of its own takes the
+charge of that state out of a projected tensor.
+"""
+basis_projector(i, k) = onehot(i => k)
+
+"""
+    link_index(before, after, maxdim; tags, oversample = 1)
+
+A graded index `l` for joining two parts of a tensor network with the open legs `before` and `after`,
+such that a part with the legs `[before; dag(l)]` and one with `[l; after]` conserve charge. Every
+charge gets the dimension of a lossless link if that is at most `maxdim` in total. Otherwise about
+`oversample * maxdim` states are shared among the charges in proportion to those dimensions.
+"""
+function link_index end
+
+"""
+    gram(m)
+
+The message or density matrix `m`, between legs `i` of a ket and `i′` of its bra, as a positive
+operator: contracting a ket with its own bra gives one up to the fermion parity of the legs that
+point out of the ket. Applying `gram` again returns `m`.
+"""
+gram(m) = m
+
+"""
+    is_charge_leg(i)
+
+Whether `i` is the one-dimensional leg that carries the total charge of a state, as made by
+`charge_leg(n)`. It is not a site index, and it has no primed copy.
+"""
+is_charge_leg(i) = false
 
 """
     to_cpu(t[, T])
@@ -87,6 +183,14 @@ function matrix end
 Return the diagonal of a two-index tensor as a vector on the same device.
 """
 function diagonal end
+
+"""
+    from_matrix(M, outs, ins)
+
+The tensor `t` with `matrix(t, outs, dag.(ins)) == M`, on the legs `outs` and `dag.(ins)`. Entries that
+break a symmetry of the legs are dropped, so `M` can carry rounding errors.
+"""
+from_matrix(M, outs, ins) = from_array(reshape(M, dim(collect(outs)), dim(collect(ins))), collect(outs), collect(ins))
 
 """
     factorize_svd(t, left; kwargs...)
@@ -244,12 +348,19 @@ The products `op(A[:, :, k]) * op(B[:, :, k])` for every `k`, as one three-dimen
 `tA` and `tB` are `'N'`, `'T'` or `'C'`, as in BLAS.
 """
 function batched_mul(tA::Char, tB::Char, A::AbstractArray{T, 3}, B::AbstractArray{T, 3}) where {T}
-    op(t, X) = t == 'N' ? X : t == 'T' ? transpose(X) : X'
-    nb = size(A, 3)
     rows = size(A, tA == 'N' ? 1 : 2)
     cols = size(B, tB == 'N' ? 2 : 1)
-    C = similar(A, rows, cols, nb)
-    threaded_slices(nb) do k
+    return batched_mul!(similar(A, rows, cols, size(A, 3)), tA, tB, A, B)
+end
+
+"""
+    batched_mul!(C, tA, tB, A, B)
+
+[`batched_mul`](@ref) into the array `C`.
+"""
+function batched_mul!(C::AbstractArray{T, 3}, tA::Char, tB::Char, A::AbstractArray{T, 3}, B::AbstractArray{T, 3}) where {T}
+    op(t, X) = t == 'N' ? X : t == 'T' ? transpose(X) : X'
+    threaded_slices(size(A, 3)) do k
         LinearAlgebra.mul!(view(C, :, :, k), op(tA, view(A, :, :, k)), op(tB, view(B, :, :, k)))
     end
     return C
@@ -268,6 +379,108 @@ function batched_qr!(X::AbstractArray{T, 3}) where {T}
     end
     return tau
 end
+
+# From the leading rows of a factored slice, the reflector overlaps `S = VᴴV` and the reflector
+# scalars `τ`: the factor R, and K with Q = [I; 0] - V K (the compact WY form, as LAPACK's larft).
+function qr_factors(top::AbstractMatrix{W}, S, τ) where {W}
+    r = size(top, 1)
+    R = LinearAlgebra.triu(top)
+    V1 = LinearAlgebra.tril(top[:, 1:r], -1) + LinearAlgebra.I
+    Tm = zeros(W, r, r)
+    for i in 1:r
+        Tm[i, i] = τ[i]
+        i > 1 && (Tm[1:(i - 1), i] = -τ[i] * (LinearAlgebra.UpperTriangular(Tm[1:(i - 1), 1:(i - 1)]) * S[1:(i - 1), i]))
+    end
+    return R, Tm * V1'
+end
+
+# The reflectors V of factored slices, as the unit lower trapezoids they are stored in
+function reflectors(A::AbstractArray{T, 3}, r) where {T}
+    m = size(A, 1)
+    below = copyto!(similar(A, m, r), [i > j ? one(T) : zero(T) for i in 1:m, j in 1:r])
+    eye = copyto!(similar(A, m, r), [i == j ? one(T) : zero(T) for i in 1:m, j in 1:r])
+    V = A[:, 1:r, :] .* below .+ eye
+    release!(below)
+    release!(eye)
+    return V
+end
+
+"""
+    batched_thin_qr!(A)
+
+The factors `Q` and `R` of every slice `A[:, :, k]`, whose data is lost. `R` is on the CPU in double
+precision.
+"""
+function batched_thin_qr!(A::AbstractArray{T, 3}) where {T}
+    m, n, nb = size(A)
+    r = min(m, n)
+    W = promote_type(T, Float64)
+    τ = batched_qr!(A)
+    top = to_cpu(A[1:r, :, :])
+    V = reflectors(A, r)
+    S = to_cpu(batched_mul('C', 'N', V, V))
+    R, K = zeros(W, r, n, nb), zeros(T, r, r, nb)
+    threaded_slices(nb) do k
+        Rk, Kk = qr_factors(W.(view(top, :, :, k)), W.(view(S, :, :, k)), W.(view(τ, :, k)))
+        R[:, :, k] = Rk
+        K[:, :, k] = -Kk
+    end
+    Q = batched_mul('N', 'N', V, copyto!(similar(V, size(K)), K))
+    release!(V)
+    eye = copyto!(similar(Q, m, r), [i == j ? one(T) : zero(T) for i in 1:m, j in 1:r])
+    Q .+= eye
+    return Q, R
+end
+
+# Batches of tensors
+"""
+    batch(ts)
+
+The tensors `ts` stored together, as a vector of tensors that the functions `batched_…` work on with
+few device calls, however their sizes and charges differ. `b[ks]` selects some without copying, `dag`,
+`prime`, `noprime`, `to_cpu` and `adapt` act on all, and `b[ks] = c` overwrites a range. Contractions of
+the same structure can share a dictionary `plans`, which saves working out the data movement again.
+"""
+function batch end
+
+# Whether two batches are selections from the same one
+function shares_data end
+
+"""
+    batched_contract(a, b; plans = nothing)
+
+The batch of `a[k] * b[k]`.
+"""
+function batched_contract end
+
+"""
+    batched_inner(a, b; plans = nothing)
+
+The scalar products `inner(a[k], b[k])` in double precision, as an array on the device of the batches.
+"""
+function batched_inner end
+
+"""
+    batched_scale(b, factors; plans = nothing)
+
+The batch of `b[k] * factors[k]`, with `factors` on the device of `b`.
+"""
+function batched_scale end
+
+"""
+    batched_qr(b, lefts)
+
+The factors `Q` and `R` of every `b[k]`, as two batches, with the legs `lefts[k]` on `Q`. The batch `R` is
+on the CPU in double precision.
+"""
+function batched_qr end
+
+"""
+    parallel_for(f, ref, n, args...)
+
+Call `f(k, args...)` for `k` in `1:n`, in any order, on the device of the array `ref`.
+"""
+parallel_for(f::F, ref, n, args...) where {F} = foreach(k -> f(k, args...), 1:n)
 
 """
     threaded_slices(f, n)

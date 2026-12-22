@@ -4,7 +4,7 @@ CurrentModule = TensorNetworkQuantumSimulator
 
 # TensorNetworkQuantumSimulator.jl
 
-A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks of near-arbitrary geometry. Built on top of [ITensors.jl](https://github.com/ITensor/ITensors.jl) and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl).
+A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks of near-arbitrary geometry. Built on its own tensor library and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl).
 
 ![Overview of TensorNetworkQuantumSimulator.jl](mainfig.svg)
 

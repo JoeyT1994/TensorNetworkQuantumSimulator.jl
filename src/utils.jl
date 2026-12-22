@@ -1,9 +1,9 @@
 # The square root and pseudo-inverse square root of a Hermitian two-leg tensor, with eigenvalues
-# at or below `cutoff` in magnitude dropped.
+# at or below `cutoff` in magnitude dropped. A message is Hermitian as `gram(M)`.
 function pseudo_sqrt_inv_sqrt(M::Tensor; cutoff = 10 * eps(real(scalartype(M))))
     @assert length(inds(M)) == 2
     l, r = inds(M)
-    D, U = safe_eigen(M, l, r; ishermitian = true)
+    D, U = safe_eigen(gram(M), l, r; ishermitian = true)
     Ul = replaceinds(U, [r, commonind(D, U)], [l, noncommonind(D, U)])
     root(f) = Ul * map_diag(x -> abs(x) <= cutoff ? zero(x) : f(x), D) * dag(U, [r])
     return root(sqrt), root(inv ∘ sqrt)
@@ -103,9 +103,9 @@ end
 """
     safe_eigen(m::Tensor, args...; kwargs...)
 
-Compute the eigendecomposition of `m` in at least double precision. The ITensors
-backend promotes small single-precision CUDA matrices on the CPU and larger dense
-ones on the GPU. The factors return on the original device in the original precision.
+Compute the eigendecomposition of `m` in at least double precision. By
+default this happens on the CPU. The ITensors backend promotes larger dense CUDA
+matrices on the GPU. The factors return on the original device in the original precision.
 """
 function safe_eigen(m::Tensor, args...; kwargs...)
     T = promote_type(eltype(m), Float64)

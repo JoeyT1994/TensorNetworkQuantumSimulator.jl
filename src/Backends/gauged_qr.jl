@@ -94,18 +94,18 @@ function apply_weight!(dest, src, M; take_adjoint = false)
     end
 end
 
-function TI.fused_gauged_qr(ψ::ITensor, right, envs::Vector, cutoff)
-    isempty(envs) && return nothing
+function TI.fused_gauged_qr(ψ::Tensor, right, envs::Vector, cutoff)
+    (isempty(envs) || TI.isgraded(ψ)) && return nothing
     setup = fused_setup(ψ, envs)
     isnothing(setup) && return nothing
     data, dims, legs, slots, covered = setup
     data isa DenseVector{<:LinearAlgebra.BlasFloat} && !isempty(data) || return nothing
     # CUDA.jl dispatches the LAPACK calls below to cuSOLVER and rdiv! to cuBLAS.
-    (data isa Vector || NDTensors.iscu(data)) || return nothing
+    (data isa Vector || on_gpu(data)) || return nothing
     rest = legs[.!covered]
     issetequal(rest, right) || return nothing
     T = eltype(data)
-    compatible(M) = promote_type(eltype(M), T) == T && NDTensors.iscu(M) == NDTensors.iscu(data)
+    compatible(M) = promote_type(eltype(M), T) == T && on_gpu(M) == on_gpu(data)
     all(slot -> compatible(last(slot)), slots) || return nothing
 
     weights = [environment_roots(M, cutoff, T) for (_, M) in slots]
@@ -115,7 +115,7 @@ function TI.fused_gauged_qr(ψ::ITensor, right, envs::Vector, cutoff)
     buffers = fused_buffers(data, eltype(data), length(data))
     Q, R = weighted_qr(data, dims, order, weights, buffers)
     q = Index(size(R, 1), "Link,qr")
-    return ITensors.itensor(Q, legs[left]..., q), ITensors.itensor(R, q, rest...)
+    return TI.wrap_array(Q, Index[legs[left]; q]), TI.wrap_array(R, Index[q; rest])
 end
 
 function weighted_qr(data::DenseVector{T}, dims, order, weights, (a, b)) where {T}

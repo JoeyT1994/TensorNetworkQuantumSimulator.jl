@@ -200,7 +200,8 @@ end
 function normalize_message(m)
     n = norm(m)
     iszero(n) && return m
-    s = sum(m)
+    # with fermions the entries depend on the order of the legs, but not those of the matrix
+    s = is_fermionic(m) ? sum(matrix(gram(m), inds(m; plev = 0), inds(m; plev = 1))) : sum(m)
     phase = abs(s) > sqrt(eps(real(typeof(s)))) * n ? s / abs(s) : one(s)
     return m / (n * phase)
 end

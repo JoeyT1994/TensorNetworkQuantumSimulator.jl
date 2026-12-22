@@ -1,6 +1,6 @@
-# The first basis vector is |↑⟩. The spin-1/2 gates follow Qiskit's conventions.
-register_site!("S=1/2"; dimension = 2, aliases = ("Qubit", "Spin1/2", "SpinHalf"))
-register_site!("S=1"; dimension = 3, aliases = ("Qutrit", "Spin1"))
+# The first basis vector is |↑⟩. Charges are 2Sz. The spin-1/2 gates follow Qiskit's conventions.
+register_site!("S=1/2"; dimension = 2, aliases = ("Qubit", "Spin1/2", "SpinHalf"), charges = d -> [1, -1])
+register_site!("S=1"; dimension = 3, aliases = ("Qutrit", "Spin1"), charges = d -> [2, 0, -2])
 SITE_TYPES[2] = site_type("S=1/2")
 SITE_TYPES[3] = site_type("S=1")
 
@@ -137,7 +137,7 @@ function spin_basis_index(label, d)
     return 0 <= offset < 2d && iseven(offset) ? 1 + offset ÷ 2 : nothing
 end
 
-register_site!("Spin"; dimension = spin_dimension, basis_index = spin_basis_index)
+register_site!("Spin"; dimension = spin_dimension, basis_index = spin_basis_index, charges = d -> (d - 1):-2:(1 - d))
 for name in ("↑", "Up", "Z+")
     register_state!(name, d -> basis_vector(d, 1); sitetype = "Spin")
 end
