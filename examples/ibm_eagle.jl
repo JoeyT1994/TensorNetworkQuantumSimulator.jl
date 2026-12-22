@@ -1,8 +1,7 @@
 using TensorNetworkQuantumSimulator
-using Printf: @printf
 
 # Angles in radians in the released data for Kim et al., Nature 618, Fig. 4b.
-const EAGLE_ANGLES = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.5707]
+const EAGLE_ANGLES = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.5707)
 
 # Keep IBM's qubit labels, including zero. The bridge qubits join adjacent rows.
 function eagle_graph()
@@ -41,9 +40,13 @@ function eagle_ising(; θh = 0.7, maxdim = 8)
     g = eagle_graph()
     ψ = tensornetworkstate(ComplexF64, q -> "↑", g, "S=1/2")
     layer = eagle_layer(g, θh)
-    evolve(cache) = first(apply_gates(layer, cache; apply_kwargs = (; maxdim, cutoff = 1e-12)))
+    initial = BeliefPropagationCache(ψ)
+    function evolve(cache)
+        cache, _ = apply_gates(layer, cache; apply_kwargs = (; maxdim, cutoff = 1e-12))
+        return cache
+    end
     measure(cache) = real(expect(cache, ("Z", 62)))
-    return (; initial = BeliefPropagationCache(ψ), evolve, measure, g, θh)
+    return (; initial, evolve, measure, g, θh)
 end
 
 function eagle_z62(θh; maxdim = 8, steps = 20)
@@ -55,27 +58,24 @@ function eagle_z62(θh; maxdim = 8, steps = 20)
     return model.measure(cache)
 end
 
-if abspath(PROGRAM_FILE) == @__FILE__
-    length(ARGS) <= 2 || error("Usage: julia --project=. examples/ibm_eagle.jl [8,16,32,64] [plot.svg]")
-    dims = isempty(ARGS) ? [8] : parse.(Int, split(first(ARGS), ','))
-    all(>(0), dims) || error("Bond dimensions must be positive")
-    length(ARGS) == 2 && length(dims) > 4 && error("Choose up to four bond dimensions for the plot")
+# Each point in Figure 4b is a separate 20-step circuit.
+function eagle_sweep(maxdim)
+    println("IBM Eagle after 20 steps, χ = $maxdim")
+    magnetizations = Float64[]
+    for θh in EAGLE_ANGLES
+        z = eagle_z62(θh; maxdim)
+        push!(magnetizations, z)
+        println("θh = $θh   ⟨Z₆₂⟩ = ", round(z; digits = 6))
+    end
+    return magnetizations
+end
 
-    curves = map(dims) do maxdim
-        println("20 steps on IBM Eagle, maxdim = $maxdim")
-        println("θh (rad)      ⟨Z₆₂⟩")
-        z62 = map(EAGLE_ANGLES) do θh
-            z = eagle_z62(θh; maxdim)
-            @printf("%8.4f   %10.6f\n", θh, z)
-            return z
-        end
-        return "χ = $maxdim" => z62
-    end
-    if length(ARGS) == 2
-        include(joinpath(@__DIR__, "..", "docs", "eagle_plot.jl"))
-        fig = eagle_plot(EAGLE_ANGLES, curves)
-        open(ARGS[2], "w") do io
-            show(io, MIME"text/html"(), fig)
-        end
-    end
+# Start with χ = 8. To compare a single point, try eagle_z62(0.6; maxdim = 16).
+if isempty(ARGS) || abspath(PROGRAM_FILE) != @__FILE__
+    z8 = eagle_sweep(8)
+    nothing
+else
+    # From the terminal, pass e.g. 8,16,32,64 eagle.svg to plot all four curves.
+    include("../docs/eagle_plot.jl")
+    run_eagle_sweeps(ARGS)
 end

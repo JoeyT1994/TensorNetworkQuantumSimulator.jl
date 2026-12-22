@@ -46,3 +46,19 @@ function eagle_plot(angles, curves)
             (; label = "IBM raw", color = "#57677a", filled = true, data = IBM_RAW),
         ))
 end
+
+# Optional command-line arguments for examples/ibm_eagle.jl.
+function run_eagle_sweeps(args)
+    length(args) <= 2 || error("Usage: julia --project=. examples/ibm_eagle.jl [8,16,32,64] [plot.svg]")
+    dims = parse.(Int, split(first(args), ','))
+    all(>(0), dims) || error("Bond dimensions must be positive")
+    length(args) == 2 && length(dims) > 4 && error("Choose up to four bond dimensions for the plot")
+
+    curves = ["χ = $χ" => eagle_sweep(χ) for χ in dims]
+    if length(args) == 2
+        fig = eagle_plot(EAGLE_ANGLES, curves)
+        open(args[2], "w") do io
+            show(io, MIME"text/html"(), fig)
+        end
+    end
+end

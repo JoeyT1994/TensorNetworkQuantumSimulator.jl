@@ -1,15 +1,16 @@
 using TensorNetworkQuantumSimulator
 using Random: Xoshiro
-using Printf: @printf
+using Statistics: mean
 
-# Quench a Néel state with Heisenberg exchange and a frozen longitudinal field.
-# Reuse the seed when varying W to scale the same field pattern.
-function heisenberg_quench(; L = 2, maxdim = 4, dt = 0.1, J = 1.0, W = 6.0, seed = 1234)
+# How long does a cube of spins remember its initial checkerboard pattern?
+function heisenberg_quench(; L = 2, J = 1.0, W = 6.0, seed = 1234, dt = 0.1, maxdim = 4)
     g = grid((L, L, L))
     sublattice(v) = iseven(sum(v)) ? 1 : -1
     spin(v) = sublattice(v) == 1 ? "↑" : "↓"
     ψ = tensornetworkstate(ComplexF64, spin, g, "S=1/2")
+    initial = BeliefPropagationCache(ψ)
 
+    # Draw one field per site from [-W, W] and hold it fixed for the whole run.
     rng = Xoshiro(seed)
     fields = W .* (2 .* rand(rng, nvertices(g)) .- 1)
     H = Hamiltonian("Heisenberg", g; J)
@@ -17,28 +18,38 @@ function heisenberg_quench(; L = 2, maxdim = 4, dt = 0.1, J = 1.0, W = 6.0, seed
         push!(H, ("Sz", v, h))
     end
     gates = trotter_gates(H, siteinds(ψ), -im * dt)
+    function evolve(cache)
+        cache, _ = apply_gates(gates, cache; apply_kwargs = (; maxdim, cutoff = 1e-10))
+        return cache
+    end
 
-    # Z = 2Sz gives an initial imbalance of one on cubes of either parity.
+    # Z = 2Sz gives +1 for an up spin and -1 for a down spin.
     signs = sublattice.(vertices(g))
     observables = [("Z", v) for v in vertices(g)]
-    evolve(cache) = first(apply_gates(gates, cache; apply_kwargs = (; maxdim, cutoff = 1e-10)))
     measure(cache) = real.(expect(cache, observables))
-    return (; initial = BeliefPropagationCache(ψ), evolve, measure, g, signs, fields, dt, J)
+    return (; initial, evolve, measure, g, signs, fields, dt, J)
 end
 
-imbalance(z, signs) = sum(z .* signs) / length(z)
+# Each spin that agrees with its initial orientation contributes +1.
+function imbalance(z, signs)
+    return mean(z .* signs)
+end
 
 function show_quench(; steps = 6, kwargs...)
     model = heisenberg_quench(; kwargs...)
     cache = model.initial
-    println(" time   imbalance     total Sz")
+
     for step in 0:steps
-        step > 0 && (cache = model.evolve(cache))
+        if step > 0
+            cache = model.evolve(cache)
+        end
         z = model.measure(cache)
-        @printf("%5.2f   %9.6f   %10.7f\n", step * model.dt, imbalance(z, model.signs), sum(z) / 2)
+        t = round(step * model.dt; digits = 3)
+        memory = round(imbalance(z, model.signs); digits = 6)
+        total_Sz = round(sum(z) / 2; sigdigits = 3)
+        println("t = $t   imbalance = $memory   total Sz = $total_Sz")
     end
 end
 
-if abspath(PROGRAM_FILE) == @__FILE__
-    show_quench()
-end
+# Try W = 0 to switch off the random fields.
+show_quench(L = 2, W = 6.0, dt = 0.1, maxdim = 4, steps = 6)

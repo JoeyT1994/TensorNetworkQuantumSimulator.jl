@@ -4,8 +4,14 @@ using Printf: @printf, @sprintf
 using Random: seed!
 using Statistics: median
 
+# Each script runs its example at the end. Only load imports, constants
+# and function definitions here so a single benchmark runs just its own case.
+function example_definition(expr)
+    return Meta.isexpr(expr, (:using, :const, :function)) ? expr : nothing
+end
+
 for file in readdir(joinpath(@__DIR__, "..", "examples"); join = true)
-    endswith(file, ".jl") && include(file)
+    endswith(file, ".jl") && include(example_definition, file)
 end
 include("references.jl")
 
@@ -169,4 +175,6 @@ end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     run_benchmarks(ARGS...)
+elseif isinteractive()
+    println("Run the full suite with run_benchmarks() or try run_benchmarks(\"small\", \"thermal_state\").")
 end

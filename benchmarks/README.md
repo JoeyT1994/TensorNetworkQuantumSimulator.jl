@@ -10,6 +10,19 @@ OPENBLAS_NUM_THREADS=1 julia --project=. --startup-file=no --threads=4 benchmark
 OPENBLAS_NUM_THREADS=1 julia --project=. --startup-file=no --threads=4 benchmarks/run.jl medium eagle
 ```
 
+In the Julia REPL, load the runner once and choose what to time. If
+`pwd()` already ends in `benchmarks`, use `include("run.jl")` on the first line.
+
+```julia
+include("benchmarks/run.jl")
+run_benchmarks("small", "thermal_state")  # One case
+run_benchmarks()                          # All seven
+```
+
+To see the calculation itself, run `include("examples/thermal_state.jl")`
+from the repository root or `include("../examples/thermal_state.jl")`
+from the benchmarks directory.
+
 To compare a change with the baseline, save a fresh report and diff it.
 Keep the machine, Julia version, dependencies and thread counts fixed.
 Check the numerical results alongside the timings. Update the baseline
@@ -81,7 +94,8 @@ expansion after timing.
 
 ## Adding a workload
 
-Keep the calculation in `examples/` and guard standalone printing with
-`if abspath(PROGRAM_FILE) == @__FILE__`. Add a case to [run.jl](run.jl).
+Put the calculation in a `function` in `examples/`, then call it at the
+bottom of the script. The runner loads only `using`, `const` and `function`
+statements. Add a case to [run.jl](run.jl).
 Use `simulate` for a trajectory with an initial cache, `evolve(cache)` and
 `measure(cache)`, or `benchmark` for a single calculation.

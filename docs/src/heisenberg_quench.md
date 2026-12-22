@@ -90,12 +90,11 @@ z = real.(expect(cache, [("Z", v) for v in vertices(g)]))
 (; imbalance = mean(signs .* z), total_Sz = sum(z) / 2)
 ```
 
-The example follows the same cube for six steps. Look at the last two
-columns together.
+The example follows the same cube for six steps. Keep an eye on both
+the imbalance and total spin.
 
 ```@example quench
 include("examples/heisenberg_quench.jl")
-show_quench()
 ```
 
 By ``t=0.6`` the imbalance has dropped to about 0.70 while the total

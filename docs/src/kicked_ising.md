@@ -41,8 +41,13 @@ This runs 44 circuits. Most of the time goes into the ``\chi=64`` curve.
 julia --project=. examples/ibm_eagle.jl 8,16,32,64 eagle.svg
 ```
 
-If you'd like to see how it works, start `julia --project=.` in the same
-directory and follow along for one angle.
+To follow along in the REPL, start `julia --project=.` in the same directory.
+Including the script runs all eleven angles at ``\chi=8`` and saves the
+magnetizations in `z8`. We'll follow one of those angles through the circuit.
+
+```@example eagle
+include("examples/ibm_eagle.jl")
+```
 
 ## Where is qubit 62?
 
@@ -51,7 +56,6 @@ coupler gets a bond. That way every two-qubit gate in the experiment
 acts on a pair of neighbouring tensors.
 
 ```@example eagle
-include("examples/ibm_eagle.jl")
 g = eagle_graph()
 (; qubits = nvertices(g), couplers = nedges(g), adjacent_to_62 = neighbors(g, 62))
 ```
@@ -128,17 +132,9 @@ At 0.6 radians, our first attempt gives 0.758. IBM's mitigated result
 is 0.546. Before blaming the hardware, we'd better find out how much
 of that difference comes from keeping only eight states on each bond.
 
-The example wraps all twenty steps in `eagle_z62`. Each call starts
-from a fresh all-up state. Let's run the eleven angles from IBM's data
-file, including their last value of 1.5707 radians.
-
-```@example eagle
-angles = EAGLE_ANGLES
-z8 = [eagle_z62(θ; maxdim = 8) for θ in angles]
-hcat(angles, z8)
-```
-
-If you're short on time, try increasing `maxdim` at just one angle.
+The script used `eagle_z62` to run all twenty steps for each angle,
+starting from a fresh all-up state every time. To see how much the bond
+dimension matters, try increasing `maxdim` at just one angle.
 
 ```julia
 for χ in (8, 16, 32, 64)

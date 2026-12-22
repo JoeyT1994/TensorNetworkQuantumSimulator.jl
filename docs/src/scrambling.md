@@ -98,9 +98,17 @@ nothing # hide
 The two gates have no indices in common. Their product lets us update
 the bond just once. The script repeats this for all the edges in
 [colour order](graphs.md#Edge-Coloring), then adds the single-site kicks.
+Run it to see the average signal at the centre, its four neighbours
+and the four corners, in that order.
 
 ```@example scrambling
 include("examples/scrambling.jl")
+```
+
+Let's take apart the first period. Reuse the gate list from the script
+and apply it to our original operator.
+
+```@example scrambling
 gates = scrambling_gates(g, s, θ, ϕ)
 cache, _ = apply_gates(gates, BeliefPropagationCache(O);
                        apply_kwargs = (; maxdim = 4, cutoff = 1e-10))

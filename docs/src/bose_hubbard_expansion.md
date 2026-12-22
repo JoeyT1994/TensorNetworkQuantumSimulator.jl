@@ -85,7 +85,6 @@ over four steps.
 
 ```@example bosons
 include("examples/bose_hubbard_expansion.jl")
-show_expansion()
 ```
 
 ## Turn up the repulsion
@@ -121,7 +120,7 @@ through a virtual state with one particle on each site.
 
 ## We still have two particles. Are they in the right places?
 
-Look back at the last column of the table. Our total particle number
+Look back at `total N` in the output. Our total particle number
 is within ``10^{-7}`` of two. Let's see how well we did on each site.
 
 With two particles on nine sites we can store a wavefunction ``\psi_{ij}``

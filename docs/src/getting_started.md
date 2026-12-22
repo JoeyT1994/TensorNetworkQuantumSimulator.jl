@@ -119,6 +119,14 @@ mz = expect(ψ_bpc, ("Z", (3, 3)))
 
 ## Examples
 
+If you've cloned the repository, start `julia --project=.` in its root
+directory. Each script runs when you include it. Try cooling eight spins
+and watch the high-temperature series drift away from the BP result.
+
+```julia
+include("examples/thermal_state.jl")
+```
+
 For a step-by-step calculation, try the [Bose–Hubbard expansion](bose_hubbard_expansion.md),
 [disordered Heisenberg quench](heisenberg_quench.md) or
 [operator scrambling](scrambling.md) tutorial. Each includes a small system
