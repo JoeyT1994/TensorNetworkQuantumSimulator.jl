@@ -1,5 +1,5 @@
 using LinearAlgebra
-using StatsBase
+using StatsBase: StatsBase, Weights
 
 using Dictionaries: Dictionary, set!
 

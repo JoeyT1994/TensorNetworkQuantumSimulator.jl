@@ -43,6 +43,11 @@ function set_default_kwargs(alg::Algorithm"fitting", bmps_cache::BoundaryMPSCach
 end
 
 function set_default_kwargs(alg::Algorithm"zipup", bmps_cache::BoundaryMPSCache)
+    # Zip-up contracts a single layer. Any open physical legs would accumulate across the row.
+    tn = network(bmps_cache)
+    tn isa TensorNetwork || throw(ArgumentError("Use the default fitting update for states and forms. Zip-up requires a single-layer TensorNetwork."))
+    all(v -> isempty(uniqueinds(tn, v)), vertices(tn)) ||
+        throw(ArgumentError("Zip-up requires a closed TensorNetwork. Project or contract the open site indices first."))
     return Algorithm("zipup"; merge((; cutoff = 1.0e-12, normalize = true), alg.kwargs)...)
 end
 
@@ -292,38 +297,34 @@ function gauge_walk!(
     return bmps_cache
 end
 
-function inserter!(
-        alg::Algorithm,
-        bmps_cache::BoundaryMPSCache,
-        update_e::Edge,
-        m::Tensor
-    )
-    setmessage!(bmps_cache, reverse(update_e), message_adjoint(bmps_cache, update_e, m))
-    return bmps_cache
-end
-
-#Default 1-site extracter
-function extracter(
-        alg::Algorithm"fitting",
-        bmps_cache::BoundaryMPSCache,
-        update_e::Edge
-    )
-    message_update_alg = set_default_kwargs(Algorithm("contract"; normalize = false), bmps_cache)
-    return updated_message(message_update_alg, bmps_cache, update_e)
-end
-
-function updater!(alg::Algorithm"fitting", bmps_cache::BoundaryMPSCache, partition_graph::AbstractGraph, prev_e, update_e; truncate_links = false)
-    prev_e == nothing && return bmps_cache
-
-    maxdim = nothing
-    if truncate_links && prev_e != update_e
-        link = only(commoninds(message(bmps_cache, reverse(prev_e)), message(bmps_cache, reverse(update_e))))
-        dim(link) > env_maxdim(bmps_cache) && (maxdim = env_maxdim(bmps_cache))
+# Leave the fitted bond and the bond towards the next site open. Closing the latter
+# gives the fitted tensor. Closing the former after QR advances the environment.
+function fitting_tensor(cache::BoundaryMPSCache, g, e, next_e, sequences)
+    v, w = src(e), src(next_e)
+    if !isnothing(sequences) && has_edge(g, v, w)
+        incoming = Edge(w => v)
+        ms = incoming_messages(cache, v; ignore_edges = (reverse(e), incoming))
+        partial = contract_memoized(sequences, Tensor[ms; bp_factors(cache, v)])
+        return partial * message(cache, incoming), partial
     end
-    gauge_step!(alg, bmps_cache, reverse(prev_e), reverse(update_e); maxdim)
-    update_seq = shortest_path(partition_graph, src(prev_e), src(update_e))
-    update_partition!(bmps_cache, update_seq; keep_sequences = true)
-    return bmps_cache
+    alg = set_default_kwargs(Algorithm("contract"; normalize = false), cache)
+    return updated_message(alg, cache, e), nothing
+end
+
+function advance_fit!(alg::Algorithm"fitting", cache::BoundaryMPSCache, g, prev_e, e, partial; truncate_links)
+    from, to = reverse(prev_e), reverse(e)
+    maxdim = nothing
+    if truncate_links && prev_e != e
+        link = only(commoninds(message(cache, from), message(cache, to)))
+        dim(link) > env_maxdim(cache) && (maxdim = env_maxdim(cache))
+    end
+    gauge_step!(alg, cache, from, to; maxdim)
+    if isnothing(partial)
+        update_partition!(cache, shortest_path(g, src(prev_e), src(e)); keep_sequences = true)
+    else
+        setmessage!(cache, Edge(src(prev_e) => src(e)), partial * message(cache, from))
+    end
+    return cache
 end
 
 function update_message!(
@@ -340,22 +341,30 @@ function update_message!(
     !isempty(init_gauge_seq) && gauge_walk!(alg, bmps_cache, init_gauge_seq)
     !isempty(init_update_seq) && update_partition!(bmps_cache, init_update_seq; keep_sequences = true)
 
-    prev_cf, prev_e = 0, nothing
+    # Preserve the original contraction order on outer rows and for graded fits.
+    tn = network(bmps_cache)
+    reuse = tn isa TensorNetworkState && !isnothing(prev_quotientedge(bmps_cache, pe)) &&
+        all(v -> !isgraded(tn[v]), vertices(g))
+    sequences = reuse ? Dict{Any, Vector}() : nothing
+    prev_cf, prev_e, partial = 0, nothing, nothing
     for i in 1:alg.kwargs.niters
         cf = 0
         if i == alg.kwargs.niters
             push!(update_seq, es[1])
         end
         for (k, update_e) in enumerate(update_seq)
-            # once the messages have been fitted from one end to the other, wide links can be truncated
-            updater!(alg, bmps_cache, g, prev_e, update_e; truncate_links = i > 1 || k > length(es))
-            m = extracter(alg, bmps_cache, update_e)
+            if !isnothing(prev_e)
+                # Truncate wide links only after the first pass across the row.
+                advance_fit!(alg, bmps_cache, g, prev_e, update_e, partial; truncate_links = i > 1 || k > length(es))
+            end
+            next_e = k == length(update_seq) ? first(update_seq) : update_seq[k + 1]
+            m, partial = fitting_tensor(bmps_cache, g, update_e, next_e, sequences)
             n = norm(m)
             cf += n
             if alg.kwargs.normalize && n != 0
                 m /= n
             end
-            inserter!(alg, bmps_cache, update_e, m)
+            setmessage!(bmps_cache, reverse(update_e), message_adjoint(bmps_cache, update_e, m))
             prev_e = update_e
         end
         cf /= length(update_seq)

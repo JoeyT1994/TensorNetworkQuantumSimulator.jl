@@ -5,7 +5,7 @@
 #
 # With fermions the order of the legs is part of the tensor: exchanging two odd legs costs a sign. All
 # entries of a block have the same parities, so every reordering gives a block one sign, which the
-# plans apply while they copy. prototypes/symmetric_tensors/SYMMETRIC_TENSORS.md derives the rules.
+# plans apply while they copy.
 
 const LegKind = Tuple{Sectors, Bool}
 

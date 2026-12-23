@@ -7,6 +7,8 @@ using LinearAlgebra: BlasFloat
 import TensorNetworkQuantumSimulator.TensorInterface as TI
 
 TI.batched_device(::CuArray) = true
+# similar(::CuArray, ...) allocates in the active CUDA context.
+TI.device_key(::CuArray) = (CuArray, CUDA.context())
 TI.release!(A::CuArray) = CUDA.unsafe_free!(A)
 
 function TI.parallel_for(f::F, ::CuArray, n, args...) where {F}
@@ -14,7 +16,7 @@ function TI.parallel_for(f::F, ::CuArray, n, args...) where {F}
     return
 end
 function call_for_thread(f::F, n, args...) where {F}
-    k = (CUDA.blockIdx().x - 1) * CUDA.blockDim().x + CUDA.threadIdx().x
+    k = (Int(CUDA.blockIdx().x) - 1) * CUDA.blockDim().x + CUDA.threadIdx().x
     k <= n && f(k, args...)
     return
 end
