@@ -77,7 +77,7 @@ steps_of(c::Copies, k) = ((c.dims[r], c.a_strides[r], c.b_strides[r]) for r in c
 function Moves(list::MoveList, ref, n)
     last_step(k) = k < length(list.blocks) ? list.blocks[k + 1][5] : length(list.steps)
     rank = maximum(k -> last_step(k) - list.blocks[k][5], eachindex(list.blocks); init = 0)
-    table = zeros(max(n, list.count[]) < typemax(Int32) ? Int32 : Int, 4 + 3rank, length(list.blocks))
+    table = zeros(device_index_type(max(n, list.count[])), 4 + 3rank, length(list.blocks))
     for (k, block) in enumerate(list.blocks)
         table[1:4, k] .= block[1:4]
         table[5:3:end, k] .= 1
@@ -221,7 +221,7 @@ function TI.batched_contract(a::Batch, b::Batch; plans = nothing)
     pairs = [pairing_of(a, b, k) for k in eachindex(a)]
     legs = Vector{Index}[Index[a.legs[k][p.fa]; b.legs[k][p.fb]] for (k, p) in enumerate(pairs)]
     build() = contraction_plan(a, b, pairs, legs)
-    plan = (isnothing(plans) ? build() : get!(build, plans, (typeof(a.data), a.offsets, b.offsets, pairs)))::ContractionPlan
+    plan = (isnothing(plans) ? build() : get!(build, plans, (TI.device_key(a.data), a.offsets, b.offsets, pairs)))::ContractionPlan
     T = promote_type(eltype(a.data), eltype(b.data))
     zeroed(n) = fill!(similar(a.data, T, n), 0)
     x, y = move_to_b!(zeroed(plan.lengths[1]), a.data, plan.a), move_to_b!(zeroed(plan.lengths[2]), b.data, plan.b)
@@ -290,7 +290,7 @@ end
 # The scalar products ⟨aₖ, bₖ⟩ in double precision, on the device of the batches.
 function TI.batched_inner(a::Batch, b::Batch; plans = nothing)
     build() = inner_plan(a, b)
-    ia, ib, longest = (isnothing(plans) ? build() : get!(build, plans, (:inner, typeof(a.data), a.offsets, b.offsets, a.layouts, b.layouts, a.legs, b.legs)))::Tuple
+    ia, ib, longest = (isnothing(plans) ? build() : get!(build, plans, (:inner, TI.device_key(a.data), a.offsets, b.offsets, a.layouts, b.layouts, a.legs, b.legs)))::Tuple
     column(v, moves) = move_to_b!(fill!(similar(v, longest * length(a)), 0), v, moves)
     x, y = column(a.data, ia), column(b.data, ib)
     W = promote_type(eltype(x), eltype(y), Float64)
@@ -324,7 +324,7 @@ end
 function TI.batched_scale(b::Batch, factors::AbstractVector; plans = nothing)
     length(factors) == length(b) || throw(DimensionMismatch("Expected one scale factor per tensor."))
     build() = (list = MoveList(); o = 0; for (k, n) in enumerate(entry_counts(b)); add_tensor!(list, nothing, n, b.offsets[k], o); o += n; end; Moves(list, b.data, length(b.data)))
-    moves = (isnothing(plans) ? build() : get!(build, plans, (:scale, typeof(b.data), length(b.data), b.offsets, entry_counts(b))))::Moves
+    moves = (isnothing(plans) ? build() : get!(build, plans, (:scale, TI.device_key(b.data), length(b.data), b.offsets, entry_counts(b))))::Moves
     data = similar(b.data, moves.count)
     TI.parallel_for(scale_entry!, b.data, moves.count, data, b.data, moves.table, factors)
     return Batch(data, b.legs, b.layouts)

@@ -223,6 +223,10 @@ datatype(A::AbstractArray) = typeof(A)
 # Array, CuArray, etc., independent of the element type and rank.
 storage_family(::Type{A}) where {A} = Base.typename(A).wrapper
 
+# Cache keys for buffers and index tables allocated with similar(ref, ...).
+# Device backends include the context in which that allocation will live.
+device_key(ref) = storage_family(typeof(ref))
+
 # Some backends return full contractions as raw numbers.
 scalar(x::Number) = x
 
@@ -232,17 +236,27 @@ scalar(x::Number) = x
 function kept_singular_values(s::AbstractVector{<:Real}, maxdim, cutoff, mindim = nothing)
     k = min(length(s), something(maxdim, length(s)))
     k >= 1 || throw(ArgumentError("An SVD must keep at least one singular value."))
+    isnothing(cutoff) || cutoff >= 0 || throw(ArgumentError("cutoff must be nonnegative."))
     k == length(s) && isnothing(cutoff) && return k, 0.0
-    total = sum(abs2, s)
-    scale = iszero(total) ? one(total) : total
-    discarded = sum(abs2, @view(s[(k + 1):end]); init = zero(total))
+
+    # Scale before squaring so a change of overall amplitude cannot overflow
+    # the weights or round the entire spectrum to zero.
+    scale = maximum(s)
+    isfinite(scale) || throw(DomainError(scale, "Expected finite singular values."))
+    lower = max(1, something(mindim, 1))
+    if iszero(scale)
+        return isnothing(cutoff) ? k : min(k, lower), 0.0
+    end
+    weight(x) = abs2(x / scale)
+    total = sum(weight, s)
+    discarded = sum(weight, @view(s[(k + 1):end]); init = zero(total))
     if !isnothing(cutoff)
-        while k > max(1, something(mindim, 1)) && discarded + abs2(s[k]) <= cutoff * scale
-            discarded += abs2(s[k])
+        while k > lower && discarded + weight(s[k]) <= cutoff * total
+            discarded += weight(s[k])
             k -= 1
         end
     end
-    return k, discarded / scale
+    return k, discarded / total
 end
 
 """
@@ -256,6 +270,11 @@ struct TruncationStrategy
     maxdim::Int
     rtol::Float64
     degtol::Float64
+    function TruncationStrategy(maxdim, rtol, degtol)
+        maxdim > 0 || throw(ArgumentError("maxdim must be positive."))
+        rtol >= 0 && degtol >= 0 || throw(ArgumentError("Truncation tolerances must be nonnegative."))
+        return new(maxdim, rtol, degtol)
+    end
 end
 """
     truncation_strategy(; maxdim, rtol = 0.0, degtol = 0.0)

@@ -6,7 +6,7 @@ function expect(
     )
     # Validate the whole batch before the first exact contraction.
     parsed = map(obs -> collectobservable(obs, graph(ψ)), observables)
-    denom = norm_sqr(alg, ψ; contraction_sequence_kwargs)
+    denom = checked_normalizer(norm_sqr(alg, ψ; contraction_sequence_kwargs))
     out = map(parsed) do (op_strings, vs, coeff)
         iszero(coeff) && return coeff * zero(denom)
         op_string_f = op_string_function(ψ, op_strings, vs)
@@ -71,7 +71,7 @@ function expect(
         region_scalar(cache, region, op_string_function(network(cache), op_strings, obs_vs)), region_scalar(cache, region, v -> "I")
     end
 
-    return coeff * numer / denom
+    return coeff * (numer / checked_normalizer(denom))
 end
 
 function expect(
@@ -86,7 +86,7 @@ function expect(
     op_string_f = op_string_function(network(cache), op_strings, obs_vs)
 
     numer, denom = path_contract(cache, obs_vs, op_string_f; bmps_messages_up_to_date)
-    return coeff * scalar(numer) / denom
+    return coeff * (scalar(numer) / checked_normalizer(denom))
 end
 
 function expect(
@@ -116,8 +116,11 @@ function expect(
             op_strings, obs_vs, coeff = collectobservable(obs, graph(cache))
             iszero(coeff) && return zero(coeff)
             region = observable_region(cache, obs_vs)
-            denom = get!(() -> region_scalar(cache, region, v -> "I"), denominators, region)
-            return coeff * region_scalar(cache, region, op_string_function(network(cache), op_strings, obs_vs)) / denom
+            denom = get!(denominators, region) do
+                checked_normalizer(region_scalar(cache, region, v -> "I"))
+            end
+            numer = region_scalar(cache, region, op_string_function(network(cache), op_strings, obs_vs))
+            return coeff * (numer / denom)
         end
     end
 end

@@ -1,7 +1,7 @@
 # ρ / tr(ρ), the trace taken with deltas in ρ's storage
 function normalize_rdm(ρ::Tensor)
     δ = reduce(*, (adapt(datatype(ρ))(delta(dag(i), prime(i))) for i in inds(ρ; plev = 0)))
-    return ρ / scalar(ρ * δ)
+    return ρ / checked_normalizer(scalar(ρ * δ))
 end
 
 """

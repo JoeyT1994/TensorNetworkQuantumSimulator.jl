@@ -13,9 +13,18 @@ end
 # 1 - |⟨a, b⟩|² / (‖a‖‖b‖)², in double precision: in single precision it can't resolve below ~1e-4.
 function message_diff(message_a::Tensor, message_b::Tensor)
     a, b = in_double(message_a), in_double(message_b)
-    n_a, n_b = norm(a), norm(b)
-    f = abs2(dot(a, b) / (n_a * n_b))
-    return 1 - f
+    n_a, n_b = norm(a)::Float64, norm(b)::Float64
+    # A projection can annihilate a message. Two zeros agree.
+    if iszero(n_a) || iszero(n_b)
+        return n_a == n_b ? 0.0 : 1.0
+    end
+    scale = n_a * n_b
+    overlap = if isfinite(scale) && scale >= floatmin(Float64)
+        dot(a, b) / scale
+    else
+        dot(a / n_a, b / n_b)
+    end
+    return max(0.0, 1 - (abs2(overlap)::Float64))
 end
 function in_double(t::Tensor)
     T = scalartype(t)
@@ -69,7 +78,7 @@ function rescale_vertices!(
     tn = network(bpc)
 
     for v in vertices
-        vn = vertex_scalar(bpc, v)
+        vn = checked_normalizer(vertex_scalar(bpc, v))
         s = isreal(vn) ? sign(vn) : one(vn)
         if tn isa TensorNetworkState
             setindex_preserve!(tn, tn[v] * s * inv(sqrt(vn)), v)
@@ -101,7 +110,7 @@ default_bp_update_kwargs(bp_cache::BeliefPropagationCache) = default_bp_update_k
 function rescale_messages!(bp_cache::BeliefPropagationCache, edges::Vector{<:AbstractEdge})
     for e in edges
         me, mer = normalize(message(bp_cache, e)), normalize(message(bp_cache, reverse(e)))
-        n = scalar(me * mer)
+        n = checked_normalizer(scalar(me * mer))
         if isreal(n)
             me *= sign(n)
             n *= sign(n)

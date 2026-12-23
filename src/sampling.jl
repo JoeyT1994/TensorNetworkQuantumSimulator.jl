@@ -5,7 +5,7 @@ using StatsBase
 function sample_vertex(cache::AbstractBeliefPropagationCache, v)
     ψv = network(cache)[v]
     ρ = gram(contract_optimal([incoming_messages(cache, v); ψv; dag(prime(ψv))]))
-    ρ_tr = tr(ρ)
+    ρ_tr = checked_normalizer(tr(ρ))
     p = to_cpu(real.(diagonal(ρ) ./ ρ_tr))
     k = StatsBase.sample(eachindex(p), Weights(p))
     return k, p[k], ρ_tr, adapt_like(ρ, basis_projector(only(inds(ρ; plev = 0)), k))
@@ -183,7 +183,6 @@ function get_one_sample(
         kwargs...,
     )
     norm_bmps_cache = copy(norm_bmps_cache)
-    cutoff, maxdim = 1.0e-10, projected_env_maxdim
 
     bit_string = Dictionary{vertextype(network(norm_bmps_cache)), Int}()
     p_over_q_approx = nothing
@@ -201,7 +200,7 @@ function get_one_sample(
             # Apply the (already projected) ket row to the running single-layer boundary MPS. The
             # cache messages are doubled ket/bra, so we feed the ket-only `incoming_mps` explicitly.
             mpo, mps, right_inds = bmps_apply_inputs(norm_bmps_cache, pe; incoming_mps)
-            outgoing_mps = generic_apply(mpo, mps, right_inds; cutoff, maxdim, normalize = false)
+            outgoing_mps = generic_apply(mpo, mps, right_inds; maxdim = projected_env_maxdim, normalize = false)
 
             es = sorted_edges(norm_bmps_cache, pe)
 

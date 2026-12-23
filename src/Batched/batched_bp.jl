@@ -85,8 +85,17 @@ function BatchedBP(ψ::TensorNetworkState, ref, ::Type{T}; check_convergence = t
         end
         push!(outs, slots[i])
     end
+    # Each norm message is quadratic in the site tensor. Scale the packed
+    # copies once so squaring the messages to normalize them stays in range.
+    function packed_sites(tensors)
+        X = stack_slices(ref, T, tensors)
+        flat = reshape(X, :, length(tensors))
+        scale = maximum(abs, flat; dims = 1)
+        flat ./= ifelse.(iszero.(scale), one(eltype(scale)), scale)
+        return X
+    end
     groups(stage) = [
-        BatchedBPGroup(stack_slices(ref, T, tensors), Int[shape[1:(end - 2)]...], ins, shape[end], outs)
+        BatchedBPGroup(packed_sites(tensors), Int[shape[1:(end - 2)]...], ins, shape[end], outs)
             for (shape, (tensors, ins, outs)) in stage
     ]
     return BatchedBP(es, bonds, slots, map(groups, stages))
@@ -152,14 +161,20 @@ function sweep!(bp::BatchedBP, H)
     return H
 end
 
+# Squared norms and overlap for one pair in either batched BP implementation.
+@inline function message_distance(overlap, a², b²)
+    (iszero(a²) || iszero(b²)) && return a² == b² ? 0.0 : 1.0
+    return max(0.0, 1 - abs2(overlap) / (a² * b²))
+end
+
 # The average of 1 - |⟨a, b⟩|² / (‖a‖‖b‖)² over the messages, in double precision as `message_diff`.
 function message_change(H, previous)
     total, count = 0.0, 0
     for (D, new) in H
         W = promote_type(eltype(new), Float64)
         a, b = W.(new), W.(previous[D])
-        overlap = abs2.(sum(conj.(a) .* b; dims = (1, 2)))
-        total += sum(1 .- overlap ./ (sum(abs2, a; dims = (1, 2)) .* sum(abs2, b; dims = (1, 2))))
+        overlap = sum(conj.(a) .* b; dims = (1, 2))
+        total += sum(message_distance.(overlap, sum(abs2, a; dims = (1, 2)), sum(abs2, b; dims = (1, 2))))
         count += size(new, 3)
     end
     return total / count

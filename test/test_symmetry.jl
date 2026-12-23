@@ -3,7 +3,7 @@ using LinearAlgebra
 using Random
 using Test
 using TensorNetworkQuantumSimulator
-using TensorNetworkQuantumSimulator: TensorInterface as TI, CTMRGCache, default_message, full_update, gate_list,
+using TensorNetworkQuantumSimulator: TensorInterface as TI, CTMRGCache, contract_optimal, default_message, full_update, gate_list,
     has_symmetry, incoming_messages, setmessage!, total_charge
 
 # States in U(1) blocks against the same calculation without the symmetry. The angles are random, so
@@ -156,19 +156,23 @@ end
             @test norm_sqr(ψ; alg, env_maxdim = 8) ≈ Z rtol = 1.0e-2
         end
 
-        # Full update in the same environment starts from the same point without its gauge, which without
-        # the symmetry also counts bond states that no charge allows. The sweeps can then end apart,
-        # because without the symmetry they may break it for a better fidelity.
-        ϕ, _ = apply_gates(circuit, ψ0; apply_kwargs = (; maxdim = 4))
-        cache = update(CTMRGCache(copy(ϕ), 32; projector = :svd))
-        for (gate, vs) in gate_list([("Rxxyyzz", e, 0.6) for e in first(edge_coloring(g))], ϕ)
+        # The two optimisations start at the same SVD, but the dense one can mix charges.
+        # Check each final fidelity against the exact nine-spin wavefunction.
+        cache = update(CTMRGCache(copy(ψ), 32; projector = :svd))
+        state = contract_optimal([ψ[w] for w in vertices(g)])
+        for (gate, vs) in gate_list([("Rxxyyzz", e, 0.6) for e in first(edge_coloring(g))], ψ)
             u, v = vs
             envs = incoming_messages(cache, vs)
-            _, _, d = full_update(gate, ϕ[u], ϕ[v], envs; maxdim = 4, gauge_fix = false)
-            _, _, d0 = full_update(TI.ungraded(gate), TI.ungraded(ϕ[u]), TI.ungraded(ϕ[v]), TI.ungraded.(envs); maxdim = 4, gauge_fix = false)
+            target = TI.apply(gate, state)
+            d, d0 = map((identity, TI.ungraded)) do f
+                a, b, result = full_update(f(gate), f(ψ[u]), f(ψ[v]), f.(envs); maxdim = 4, gauge_fix = false)
+                actual = contract_optimal([w == u ? a : w == v ? b : f(ψ[w]) for w in vertices(g)])
+                fidelity = abs2(dot(actual, f(target)) / (norm(actual) * norm(target)))
+                @test result.fidelity ≈ fidelity atol = 1.0e-5
+                @test result.fidelity >= result.initial_fidelity - 1.0e-12
+                result
+            end
             @test d.initial_fidelity ≈ d0.initial_fidelity atol = 1.0e-9
-            @test d.initial_fidelity - 1.0e-12 <= d.fidelity <= d0.fidelity + 1.0e-6
-            @test d.fidelity ≈ d0.fidelity atol = 1.0e-3
         end
         ψ, _ = apply_gates_full_update(circuit[1:21], ψ; maxdim = 4, env_maxdim = 32)
         @test has_symmetry(ψ) && maxvirtualdim(ψ) <= 4 && total_charge(ψ) == 3

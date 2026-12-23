@@ -34,12 +34,12 @@ function fused_message_slot(m::Tensor, ψinds::Vector{<:Index})
 end
 
 # Two buffers for the chain intermediates, pooled in the kernel workspace if one is open (see
-# `TI.with_kernel_workspace`), by storage family (Array, CuArray, ...) and element type. Kernels
+# `TI.with_kernel_workspace`), by device and element type. Kernels
 # never return a buffer.
 function fused_buffers(ref::AbstractArray, ::Type{T}, n::Integer) where {T}
     pool = TI.kernel_workspace()
     isnothing(pool) && return (similar(ref, T, n), similar(ref, T, n))
-    key = (TI.storage_family(typeof(ref)), T)
+    key = (TI.device_key(ref), T)
     bufs = get(pool, key, nothing)
     if bufs === nothing || length(bufs[1]) < n
         bufs = (similar(ref, T, n), similar(ref, T, n))

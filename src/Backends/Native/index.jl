@@ -22,7 +22,10 @@ parse_tags(s::AbstractString) = isempty(s) ? NO_TAGS : [Symbol(strip(t)) for t i
 
 const ID_RNG = Random.RandomDevice()
 
-Index(d::Integer; tags = NO_TAGS) = Index(rand(ID_RNG, UInt64), 0, Int(d), parse_tags(tags))
+function Index(d::Integer; tags = NO_TAGS)
+    d > 0 || throw(ArgumentError("Index dimension must be positive, got $d."))
+    return Index(rand(ID_RNG, UInt64), 0, Int(d), parse_tags(tags))
+end
 Index(d::Integer, tags) = Index(d; tags)
 Index(s::Sectors; tags = NO_TAGS, out = true) = Index(rand(ID_RNG, UInt64), 0, sum(s.dims), parse_tags(tags), s, out)
 
@@ -48,6 +51,7 @@ with_arrow(i::Index, out::Bool) = i.out == out ? i : Index(i.id, i.plev, i.dim, 
 # `charges` lists the charge of every basis state.
 function TI.new_index(d::Integer; tags = "", charges = nothing, symmetry = "U1")
     isnothing(charges) && return Index(d; tags)
+    d > 0 || throw(ArgumentError("Index dimension must be positive, got $d."))
     length(charges) == d || throw(DimensionMismatch("Got $(length(charges)) charges for an index of dimension $d."))
     return Index(Sectors(NativeBackend.symmetry(symmetry), collect(charges)); tags)
 end

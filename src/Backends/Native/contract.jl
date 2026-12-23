@@ -187,7 +187,7 @@ end
 function pooled(ref::AbstractVector, ::Type{T}, n, slot) where {T}
     pool = TI.kernel_workspace()
     isnothing(pool) && return similar(ref, T, n)
-    key = (:blocks, slot, TI.storage_family(typeof(ref)), T)
+    key = (:blocks, slot, TI.device_key(ref), T)
     buffer = get(pool, key, nothing)
     if isnothing(buffer) || length(buffer) < n
         buffer = pool[key] = similar(ref, T, n)
@@ -219,7 +219,7 @@ end
 const DEVICE_SUM_LENGTH = 256
 const DEVICE_SUM_WORK = 2^18
 function multiply_on_device!(data::AbstractVector{T}, C::Fusion, a, A::Fusion, b, B::Fusion) where {T}
-    table, entries, large = plan!(() -> device_products(C, A, B, data), C.products, (TI.storage_family(typeof(data)), A, B))
+    table, entries, large = plan!(() -> device_products(C, A, B, data), C.products, (TI.device_key(data), A, B))
     TI.parallel_for(sum_entry!, data, entries, data, a, b, table)
     part(x, o, m, n) = reshape(view(x, (o + 1):(o + m * n)), m, n)
     for (o, i, j, m, k, n) in large
@@ -241,22 +241,25 @@ function device_products(C::Fusion, A::Fusion, B::Fusion, ref)
             push!(large, (C.offsets[p], A.offsets[i], B.offsets[j], m, k, n))
         end
     end
-    table = Int32[small[p][r] for r in 1:6, p in eachindex(small)]
-    return copyto!(similar(ref, Int32, size(table)), table), entries, large
+    # A small product can sit after a large block in any of the three tensors.
+    I = device_index_type(max(A.offsets[end], B.offsets[end], C.offsets[end]))
+    table = I[small[p][r] for r in 1:6, p in eachindex(small)]
+    return copyto!(similar(ref, I, size(table)), table), entries, large
 end
 @inline function sum_entry!(e, c, a, b, table)
+    I = eltype(table)
     @inbounds begin
         p = block_of(e, table)
-        rest = (e % Int32) - one(Int32) - table[1, p]
+        rest = (e % I) - one(I) - table[1, p]
         m, n = table[5, p], table[6, p]
         column, row = divrem(rest, m)
-        i, j = table[3, p] + row + one(Int32), table[4, p] + column * n
+        i, j = table[3, p] + row + one(I), table[4, p] + column * n
         x = zero(eltype(c))
-        for l in one(Int32):n
+        for l in one(I):n
             x += a[i] * b[j + l]
             i += m
         end
-        c[table[2, p] + rest + one(Int32)] = x
+        c[table[2, p] + rest + one(I)] = x
     end
     return
 end

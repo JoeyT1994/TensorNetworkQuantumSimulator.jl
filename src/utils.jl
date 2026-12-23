@@ -1,3 +1,9 @@
+# A zero state is a valid projection result, but has no normalized observables.
+function checked_normalizer(z)
+    isfinite(z) && !iszero(z) || throw(DomainError(z, "Normalization requires a finite, nonzero norm or trace."))
+    return z
+end
+
 # The square root and pseudo-inverse square root of a Hermitian two-leg tensor, with eigenvalues
 # at or below `cutoff` in magnitude dropped. A message is Hermitian as `gram(M)`.
 function pseudo_sqrt_inv_sqrt(M::Tensor; cutoff = 10 * eps(real(scalartype(M))))

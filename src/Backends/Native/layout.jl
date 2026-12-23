@@ -23,7 +23,7 @@ struct Copies
     a_length::Int
     b_length::Int
     identity::Bool
-    on_device::Dict{Type, Tuple{AbstractVector, Union{Nothing, AbstractVector}}}    # see `device_positions`
+    on_device::Dict{Any, Tuple{AbstractVector, Union{Nothing, AbstractVector}}}    # see `device_positions`
 end
 
 # The tensor as one matrix per charge, from the legs that make up the rows to the others. `charges`
@@ -331,7 +331,7 @@ end
 
 # b ← a and a ← b. A `b` longer than `a` has entries that no copy reaches.
 to_b!(b::Vector, a::Vector, c::Copies) = (run_copies!(b, c.b_offsets, c.b_strides, a, c.a_offsets, c.a_strides, c); b)
-to_a!(a::Vector, b::Vector, c::Copies) = (run_copies!(a, c.a_offsets, c.a_strides, b, c.b_offsets, c.b_strides, c); a)
+to_a!(a::Vector, b::Union{Vector, Base.OneTo}, c::Copies) = run_copies!(a, c.a_offsets, c.a_strides, b, c.b_offsets, c.b_strides, c)
 # (Not as broadcasts over `view(b, positions)`: checking the bounds of positions on a device waits for it,
 # which takes several times as long as the copy.)
 function to_b!(b::AbstractVector, a::AbstractVector, c::Copies)
@@ -353,16 +353,26 @@ end
 @inline with_sign(x, ::Nothing, k) = x
 @inline with_sign(x, signs, k) = @inbounds signs[k] * x
 
-# The position in `b` of every entry of `a`, and its sign if some are negative
+# Use the largest one-based index a kernel can address, including any offsets.
+device_index_type(n) = n <= typemax(Int32) ? Int32 : Int64
+
+# The position in `b` of every entry of `a`, and its sign if some are negative.
+# A range avoids allocating all of `b` just to index its occupied blocks.
 function device_positions(c::Copies, ref::AbstractVector)
-    return @lock LAYOUT_LOCK get!(c.on_device, TI.storage_family(typeof(ref))) do
-        signed = to_a!(zeros(Int32, c.a_length), collect(Int32, 1:(c.b_length)), c)
+    return plan!(c.on_device, TI.device_key(ref)) do
+        I = device_index_type(c.b_length)
+        positions = to_a!(Vector{I}(undef, c.a_length), Base.OneTo(I(c.b_length)), c)
         on_device(x) = copyto!(similar(ref, eltype(x), length(x)), x)
-        on_device(abs.(signed)), any(c.negative) ? on_device(Int8.(sign.(signed))) : nothing
+        signs = nothing
+        if any(c.negative)
+            signs = on_device(Int8.(sign.(positions)))
+            positions .= abs.(positions)
+        end
+        return on_device(positions), signs
     end
 end
 
-function run_copies!(dst::Vector{T}, dst_offsets, ds, src::Vector{T}, src_offsets, ss, c::Copies) where {T}
+function run_copies!(dst::Vector{T}, dst_offsets, ds, src::AbstractVector{T}, src_offsets, ss, c::Copies) where {T}
     counter = zeros(Int, maximum(k -> c.first[k + 1] - c.first[k], eachindex(dst_offsets); init = 0))
     for k in eachindex(dst_offsets)
         r = c.first[k]:(c.first[k + 1] - 1)

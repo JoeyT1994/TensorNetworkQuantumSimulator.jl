@@ -56,6 +56,7 @@ function CTMRGCache(
         positions = nothing,
         projector::Symbol = :svd,
     )
+    env_maxdim > 0 || throw(ArgumentError("env_maxdim must be positive."))
     projector in (:svd, :eig) || throw(ArgumentError("projector must be :svd or :eig, got $(repr(projector))"))
     if projector === :eig && has_symmetry(network isa AbstractForm ? ket(network) : network)
         throw(ArgumentError("CTMRG with a symmetry requires projector = :svd."))

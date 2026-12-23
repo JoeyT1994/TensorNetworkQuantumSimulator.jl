@@ -26,8 +26,11 @@ function batched_symmetric_update!(alg::Algorithm"bp", bpc::BeliefPropagationCac
     vs = collect(vertices(g))
     isempty(edges(g)) && return false
     ref = device_reference(ψ)
-    # the kets and bras, two factors and a product per contraction, and the messages
-    12 * sum(v -> sizeof(ψ[v]), vs) <= TensorInterface.free_memory(ref) || return false
+    # The sweep needs kets, bras, factors, products and messages. The initial
+    # inner products temporarily pad every site to the largest site size.
+    sizes = [sizeof(ψ[v]) for v in vs]
+    required = max(12 * sum(sizes), 6 * length(vs) * maximum(sizes))
+    required <= TensorInterface.free_memory(ref) || return false
 
     # Every message has a place in one batch, by stage and degree.
     colour = vertex_colouring(g)
@@ -44,7 +47,11 @@ function batched_symmetric_update!(alg::Algorithm"bp", bpc::BeliefPropagationCac
     identities = batch(Tensor[default_message(ψ, e) for e in es])
     ms = batch(Tensor[message(bpc, e) for e in es])
     scalartype(ms) == scalartype(ψ) || return false
-    kets = batch(Tensor[ψ[v] for v in vs])
+    # As in BatchedBP, remove the arbitrary site scales before the first sweep.
+    sites = batch(Tensor[ψ[v] for v in vs])
+    norms = sqrt.(real.(batched_inner(sites, sites)))
+    kets = batched_scale(sites, ifelse.(iszero.(norms), one(eltype(norms)), inv.(norms)))
+    release!(sites)
     virtual = [reduce(vcat, [commoninds(ψ[v], ψ[n]) for n in neighbors(g, v)]; init = Index[]) for v in vs]
     bras = dag(prime(kets, virtual))
     plans = Dict{Any, Any}()
@@ -67,9 +74,10 @@ function batched_symmetric_update!(alg::Algorithm"bp", bpc::BeliefPropagationCac
             foreach((group, new) -> (ms[group.outs] = new; release!(new)), stage, updated)
         end
         isnothing(previous) && return nothing
-        overlap = abs2.(batched_inner(ms, previous; plans))
-        norms = real.(batched_inner(ms, ms; plans)) .* real.(batched_inner(previous, previous; plans))
-        return sum(1 .- overlap ./ norms) / length(es)
+        overlap = batched_inner(ms, previous; plans)
+        a² = real.(batched_inner(ms, ms; plans))
+        b² = real.(batched_inner(previous, previous; plans))
+        return sum(message_distance.(overlap, a², b²)) / length(es)
     end
     iterate_to_convergence(step!, alg.kwargs.maxiter, alg.kwargs.tolerance; name = "BP", verbose = alg.kwargs.verbose)
 

@@ -51,9 +51,9 @@ s_edge = von_neumann_entanglement_entropy(ψ, verts; alg = "ctmrg", env_maxdim =
 Use `renyi_entropy` directly for an arbitrary Rényi index `α`:
 
 ```julia
-# α = 1 → von Neumann, α = 2 → second Rényi, etc.
 s = renyi_entropy(ψ, e; alg = "bp", α = 3)
 s = renyi_entropy(ψ, verts; alg = "bp", α = 2)
+smin = renyi_entropy(ψ, verts; alg = "bp", α = Inf)
 ```
 
 The Rényi entropy of order `α` is defined as
@@ -62,4 +62,5 @@ The Rényi entropy of order `α` is defined as
 S_\alpha(\rho) = \frac{1}{1 - \alpha} \log \operatorname{tr}(\rho^\alpha)
 ```
 
-with the limit ``\alpha \to 1`` giving the von Neumann entropy ``S = -\operatorname{tr}(\rho \log \rho)``.
+At `α = 1` this gives the von Neumann entropy. At `α = Inf` it gives the min-entropy,
+the negative logarithm of the largest eigenvalue of the normalized density matrix.

@@ -118,6 +118,8 @@ function BoundaryMPSCache(
         gauge_state = false,
         set_messages = true,
     )
+    env_maxdim > 0 || throw(ArgumentError("env_maxdim must be positive."))
+    partition_by in ("row", "col") || throw(ArgumentError("partition_by must be \"row\" or \"col\"."))
     grouping_function = partition_by == "row" ? v -> first(v) : v -> last(v)
     group_sorting_function = partition_by == "row" ? v -> last(v) : v -> first(v)
 
