@@ -3,8 +3,6 @@ using Test
 using Adapt: adapt
 using TensorNetworkQuantumSimulator
 using TensorNetworkQuantumSimulator: TensorInterface as TI, bp_factors, setmessage!
-import ITensors as IT
-const ITENSORS = TensorNetworkQuantumSimulator.TENSOR_BACKEND == "itensors"
 
 @testset "Converting a cache preserves the original" begin
     ψ = zerostate(chain(2))
@@ -36,22 +34,5 @@ end
     @test TI.diagonal(S) ≈ [3]
     @test err ≈ 0.1
     @test TI.matrix(L * R, (i,), (k,)) ≈ [3 0; 0 0]
-end
-
-ITENSORS && @testset "Symmetry sectors" begin
-    i = IT.Index(IT.QN(0) => 1, IT.QN(1) => 1)
-    j = TI.dag(TI.prime(i))
-    ρ = IT.ITensor([3.0 0; 0 2], i, j)
-    @test TI.matrix(ρ, [i], [j]) == [3 0; 0 2]
-    @test TI.diagonal(ρ) == [3, 2]
-    @test_throws ArgumentError TI.truncated_svd(ρ, [i]; trunc = TI.truncation_strategy(; maxdim = 1))
-end
-
-ITENSORS && @testset "ITensors functions on package objects" begin
-    ψ = random_tensornetworkstate(ComplexF64, chain(3); bond_dimension = 2)
-    tn = random_tensornetwork(Float64, chain(3); bond_dimension = 2)
-    @test IT.contract(tn; alg = "exact") ≈ TensorNetworkQuantumSimulator.contract(tn; alg = "exact")
-    @test IT.inner(ψ, ψ; alg = "exact") ≈ inner(ψ, ψ; alg = "exact")
-    @test IT.datatype(ψ) == TensorNetworkQuantumSimulator.datatype(ψ)
 end
 end

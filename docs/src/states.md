@@ -224,12 +224,13 @@ layer = [("Rxxyyzz", e, 0.1) for es in edge_coloring(g) for e in es]
 expect(ψ, ("XX", [(1, 1), (1, 2)]); alg = "bp")
 ```
 
-Start from a product state in which every site has a definite charge. A gate that
+Start with a connected graph and a product state in which every site has a definite charge. A gate that
 does not conserve the charge, such as `Rx`, throws an error. An observable can
 contain operators that change it: only the part that conserves the total contributes.
 
-Every algorithm takes a state with a charge, except CTMRG with `projector = :eig`.
-`drop_symmetry` returns the same state without one.
+For CTMRG, use the default `projector = :svd` with charged states.
+You can remove the charge labels with `drop_symmetry(ψ)` for spins or bosons.
+Fermions need their labels to keep track of exchange signs.
 
 The blocks have a fixed cost, so small bond dimensions are faster without them. To
 give your own site type a charge, pass `charges = d -> [...]` to [`register_site!`](@ref).
@@ -254,10 +255,15 @@ number of each spin.
 ```julia
 g = grid((4, 4))
 s = siteinds("Electron", g; symmetry = "fU1xfU1")
-ψ = tensornetworkstate(v -> isodd(sum(v)) ? "↑" : "↓", g, s)
 H = Hamiltonian("Hubbard", g; t = 1, U = 8)
-for _ in 1:50
-    ψ, _ = apply_gates(trotter_gates(H, s, -0.05), ψ; apply_kwargs = (; maxdim = 8))
+gates = trotter_gates(H, s, -0.05)
+
+# Start with alternating spins and evolve in imaginary time.
+ψ = let state = tensornetworkstate(v -> isodd(sum(v)) ? "↑" : "↓", g, s)
+    for _ in 1:50
+        state, _ = apply_gates(gates, state; apply_kwargs = (; maxdim = 8))
+    end
+    state
 end
 expect(ψ, H; alg = "ctmrg", env_maxdim = 32)
 expect(ψ, (["Cdagup", "Cup"], [(1, 1), (1, 2)]); alg = "bp")

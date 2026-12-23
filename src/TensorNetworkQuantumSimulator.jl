@@ -50,10 +50,6 @@ include("entanglement.jl")
 include("truncate.jl")
 include("rdm.jl")
 
-# extends the backend library's own functions for package types, so it comes last
-isnothing(BACKEND_COMPAT) || include(BACKEND_COMPAT)
-
-
 # The graph layer is FastSimpleGraphs: its names are available from this package too.
 for name in names(FastSimpleGraphs)
     name === :FastSimpleGraphs || @eval export $name

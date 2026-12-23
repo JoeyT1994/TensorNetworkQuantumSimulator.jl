@@ -187,7 +187,7 @@ end
 function pooled(ref::AbstractVector, ::Type{T}, n, slot) where {T}
     pool = TI.kernel_workspace()
     isnothing(pool) && return similar(ref, T, n)
-    key = (:blocks, slot, Base.typename(typeof(ref)).wrapper, T)
+    key = (:blocks, slot, TI.storage_family(typeof(ref)), T)
     buffer = get(pool, key, nothing)
     if isnothing(buffer) || length(buffer) < n
         buffer = pool[key] = similar(ref, T, n)

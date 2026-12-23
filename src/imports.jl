@@ -14,10 +14,8 @@ using .TensorInterface: inds, commonind, commoninds, unioninds, noncommonind, no
     symmetry, is_fermionic, reduce_charge, twist, gram, metric_dag, outward, link_index, basis_projector, from_matrix,
     dag, prime, noprime, sim, replaceind, replaceinds,
     new_index, from_array, random_tensor, onehot, delta, dense, combiner, combinedind, directsum,
-    scalar, apply, map_diag, factorize_svd, truncated_svd, truncation_strategy,
+    scalar, apply, map_diag, factorize_svd, truncated_svd, truncation_strategy, kept_singular_values,
     to_cpu, matrix, diagonal, fused_norm_message, fused_norm_scalar, with_kernel_workspace
 import .TensorInterface: contract, truncate, inner, uniqueinds, datatype, scalartype
 
 using Adapt: adapt
-
-using TypeParameterAccessors: unspecify_type_parameters

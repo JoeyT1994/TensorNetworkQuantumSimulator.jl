@@ -2,8 +2,12 @@
 
 The [CPU baseline](baseline.md) covers all seven examples on the `small`
 preset. Run from the repository root after instantiating the package
-environment. The first command prints the same report. The second runs
+environment. The first command times all seven examples. The second runs
 one example at a larger bond dimension.
+
+The [ITensors timings](itensors.md) and the ITensors rows below are historical
+measurements from before the backend was removed. The current ITensors
+extension converts tensors and leaves the simulation code unchanged.
 
 ```sh
 OPENBLAS_NUM_THREADS=1 julia --project=. --startup-file=no --threads=4 benchmarks/run.jl
@@ -38,6 +42,20 @@ count and allocated MiB over three runs. Garbage collection runs before
 each sample, outside the timer. On Julia versions that report compilation
 time, the runner retries samples that include compilation. MiB measures
 the total bytes allocated during a run, which can exceed peak memory use.
+
+## Eagle at larger bond dimensions
+
+The same machine and thread counts as the [small run](baseline.md) were used
+for `medium eagle` and `large eagle`. Each run evolves the 127-qubit circuit
+for 20 steps at θₕ = 0.7 and measures after every step. Both backends gave
+the same final ⟨Z₆₂⟩ to the precision shown.
+
+| χ | Backend | Time (ms) | Allocations | MiB | ⟨Z₆₂⟩ |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 8 | Native | 1135.444 | 8689300 | 1929.23 | 0.738040 |
+| 8 | ITensors | 1539.949 | 14420565 | 3136.53 | 0.738040 |
+| 16 | Native | 3470.358 | 8589143 | 3074.68 | 0.631958 |
+| 16 | ITensors | 4018.199 | 14089883 | 5126.61 | 0.631958 |
 
 ## Physics tutorials
 

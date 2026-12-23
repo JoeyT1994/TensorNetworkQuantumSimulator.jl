@@ -57,7 +57,9 @@ function CTMRGCache(
         projector::Symbol = :svd,
     )
     projector in (:svd, :eig) || throw(ArgumentError("projector must be :svd or :eig, got $(repr(projector))"))
-    projector === :eig && require_ungraded(network, "CTMRG with projector = :eig")
+    if projector === :eig && has_symmetry(network isa AbstractForm ? ket(network) : network)
+        throw(ArgumentError("CTMRG with a symmetry requires projector = :svd."))
+    end
     emb = planar_embedding(graph(network); positions)
     rules = ctmrg_rules(emb; jacobi = projector === :eig)
     return fresh_cache(network, emb, rules, env_maxdim, projector, Dict{Any, Any}())

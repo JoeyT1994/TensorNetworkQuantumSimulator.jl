@@ -363,6 +363,7 @@ function TI.directsum(i::Index, j::Index; tags = "")
     TI.isgraded(i) || TI.isgraded(j) || return Index(i.dim + j.dim; tags)
     symmetry = (TI.isgraded(i) ? i : j).sectors.symmetry
     a, b = sectors_of(i, symmetry), sectors_of(j, symmetry)
+    a.symmetry == b.symmetry || throw(ArgumentError("Cannot sum indices with different symmetries."))
     TI.isgraded(i) && TI.isgraded(j) && i.out != j.out && (b = negate(b))
     return Index(Sectors(symmetry, [a.charges; b.charges], [a.dims; b.dims]); tags, out = TI.isgraded(i) ? i.out : j.out)
 end

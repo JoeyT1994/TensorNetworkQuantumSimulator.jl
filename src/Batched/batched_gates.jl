@@ -80,27 +80,6 @@ function message_roots(M::Array{<:Number, 3}, ::Type{T}, cutoff) where {T}
     return positive[] ? (F, Finv) : nothing
 end
 
-# How many singular values the backend's rule keeps, and the relative weight it discards: first
-# down to `maxdim`, then while the discarded weight stays within `cutoff` of the total.
-function kept_singular_values(s::AbstractVector{<:Real}, maxdim, cutoff)
-    p = abs2.(s)
-    scale = sum(p)
-    iszero(scale) && (scale = one(scale))
-    k = length(p)
-    discarded = zero(scale)
-    while k > max(1, something(maxdim, k))
-        discarded += p[k]
-        k -= 1
-    end
-    if !isnothing(cutoff)
-        while k > 1 && discarded + p[k] <= cutoff * scale
-            discarded += p[k]
-            k -= 1
-        end
-    end
-    return k, discarded / scale
-end
-
 function robust_svd(Θ)
     try
         return svd(Θ)
@@ -168,7 +147,7 @@ function apply_gate_layer!(ψ_bpc::BeliefPropagationCache, gates::Vector, gate_v
         if T <: LinearAlgebra.BlasFloat
             for (i, (gate, vs)) in enumerate(zip(gates, gate_vertices))
                 v, w = vs
-                has_edge(graph(ψ_bpc), Edge(v => w)) && (T <: Complex || scalartype(gate) <: Real) || continue
+                T <: Complex || scalartype(gate) <: Real || continue
                 a, b = gate_side(ψ_bpc, v, w, T), gate_side(ψ_bpc, w, v, T)
                 (isnothing(a) || isnothing(b)) && continue
                 G = gate_array(gate, a.site, b.site, W)
@@ -225,7 +204,7 @@ function apply_gate_batch!(
     sqrt_cutoff = something(sqrt_cutoff, 10 * eps(real(T)))
     groups = Dict{Any, Vector{Int}}()
     for (i, s) in enumerate(sides)
-        push!(get!(groups, side_shape(s), Int[]), i)
+        push!(get!(Vector{Int}, groups, side_shape(s)), i)
     end
 
     # Weighted QR of every side, by shape. Keep the reflectors on the device.
@@ -318,7 +297,7 @@ function apply_gate_batch!(
     # The singular values are the new messages on the gate bonds, stacked by bond dimension.
     by_dim = Dict{Int, Vector{Int}}()
     for i in 1:ng
-        push!(get!(by_dim, newdim(i), Int[]), i)
+        push!(get!(Vector{Int}, by_dim, newdim(i)), i)
     end
     for (χ, members) in by_dim
         M = zeros(T, χ, χ, length(members))

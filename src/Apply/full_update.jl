@@ -202,7 +202,7 @@ function full_update(
 
     diagnostics = (;
         fidelity = f, initial_fidelity, negativity, nonhermiticity, condition, sweeps,
-        singular_values = adapt(unspecify_type_parameters(datatype(Q₁)), S),
+        singular_values = adapt(TensorInterface.storage_family(datatype(Q₁)), S),
     )
     return Q₁ * adapt_like(Q₁, A), Q₂ * adapt_like(Q₂, B), diagnostics
 end

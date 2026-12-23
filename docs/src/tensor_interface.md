@@ -9,10 +9,6 @@ the interface for contributors working on tensor operations.
 TensorNetworkQuantumSimulator.TensorInterface
 ```
 
-```@meta
-CurrentModule = TensorNetworkQuantumSimulator.TensorInterface
-```
-
 ## A two-site split
 
 The order of the indices specifies how a tensor is read as a matrix. The left
@@ -35,19 +31,70 @@ julia> TI.diagonal(S) ≈ [3.0] && err ≈ 1 / 10
 true
 ```
 
-## Indices and tensors
+## Using ITensors
 
-`src/Backends/Backends.jl` selects the backend and binds `Tensor` and `Index`.
-The default is the native library. ITensors.jl can replace it for simulations without
-charges or fermions. For that, put this in a `LocalPreferences.toml` next to the
-active `Project.toml` and restart Julia:
+TNQS runs simulations with its own tensors. If you want to use an ITensors
+operation on part of a state, add ITensors to your simulation project once.
 
-```toml
-[TensorNetworkQuantumSimulator]
-tensor_backend = "itensors"
+```julia
+using Pkg
+Pkg.add("ITensors")
 ```
 
-Use these types for collections. A network can contain tensors of different
+Import both packages in either order. Julia loads the conversion methods
+automatically. You can do this halfway through a calculation.
+
+```julia
+import TensorNetworkQuantumSimulator as TNQS
+import ITensors as IT
+
+ψ = TNQS.zerostate(TNQS.chain(2))
+A = IT.ITensor(ψ[1])
+s = IT.Index(only(TNQS.siteinds(ψ, 1)))
+
+# Flip the first spin in ITensors and put it back into the TNQS state.
+A = IT.apply(IT.op("X", s), A)
+ψ[1] = TNQS.Tensor(A)
+TNQS.expect(ψ, ("Z", 1); alg = "exact")  # -1
+```
+
+Each conversion copies the tensor data. You can edit `A` without changing
+`ψ` until you assign the result back. `IT.Index(i)` and `TNQS.Index(j)`
+preserve index IDs and prime levels, so separately converted neighbours
+still share a bond. To import a whole chain in site order, use
+
+```julia
+B = IT.ITensor(ψ[2])
+ϕ = TNQS.TensorNetworkState(TNQS.Tensor.([A, B]))
+```
+
+A few details matter when exchanging tensors.
+
+- Use dense tensors without symmetry sectors. For a spin or boson state
+  with conserved charges, call `TNQS.drop_symmetry(ψ)` first if you want
+  a dense copy. Fermions need their charge labels for exchange signs.
+- ITensors stores tags as a set. Conversion fails if ITensors would truncate
+  a tag. TNQS identifies an index by its ID and prime level alone. If two
+  ITensors indices differ only in their tags and must stay distinct, give
+  one a fresh ID with `IT.sim` everywhere it occurs before converting.
+- Older development versions offered a `tensor_backend` preference. You can
+  remove it from `LocalPreferences.toml`. Importing ITensors enables conversion
+  while all TNQS simulation routines continue to use native tensors.
+
+## Indices and tensors
+
+The native backend defines the following two types.
+
+```@docs
+TensorNetworkQuantumSimulator.NativeBackend.Index
+TensorNetworkQuantumSimulator.NativeBackend.Tensor
+```
+
+```@meta
+CurrentModule = TensorNetworkQuantumSimulator.TensorInterface
+```
+
+Use `Index` and `Tensor` for collections. A network can contain tensors of different
 ranks and a complex gate can change their scalar type. Use `scalartype(t)`
 for numbers and `datatype(t)` for storage adaptation.
 
@@ -63,8 +110,8 @@ for numbers and `datatype(t)` for storage adaptation.
 | Transform diagonals | `map_diag(f, t)` applies `f` to diagonal entries. `dense(t)` expands structured storage. |
 
 Use `dag(t)` to build a bra. For the adjoint of a linear map, specify the
-codomain with `dag(t, codomain)`. Both give the same result on the current
-backend. Contracting an isometry with its map adjoint over the codomain
+codomain with `dag(t, codomain)`. For fermions, the codomain determines
+the exchange signs. Contracting an isometry with its map adjoint over the codomain
 gives the identity on the input space.
 
 A graded index has an arrow, which `dag(i)` reverses. A contraction joins opposite
@@ -132,9 +179,7 @@ The default calls `to_cpu(t, T)`. A backend can specialize `eigen_input`
 to promote on the device when that is faster.
 
 Reading a matrix or diagonal leaves the tensor's symmetry sectors intact.
-The returned array contains only the numerical values. The ITensors backend
-rejects graded inputs to `truncated_svd` because its replacement bonds
-would lose the sector labels.
+The returned array contains only the numerical values.
 
 ```@docs
 to_cpu

@@ -151,10 +151,10 @@ const BUSY_CALL_WORK = Ref(2^18)
 padded(d) = d <= 4 ? d : (p = nextpow(2, d); d <= 3p ÷ 4 ? 3p ÷ 4 : p)
 function group_by_size(items::Vector{Pair{S, X}}) where {S, X}
     exact, groups = Dict{S, Vector{X}}(), Dict{S, Vector{X}}()
-    foreach(((size, x),) -> push!(get!(exact, size, X[]), x), items)
+    foreach(((size, x),) -> push!(get!(Vector{X}, exact, size), x), items)
     for (size, xs) in exact
         busy = length(xs) * prod(size) >= BUSY_CALL_WORK[]
-        append!(get!(groups, busy ? size : map(padded, size), X[]), xs)
+        append!(get!(Vector{X}, groups, busy ? size : map(padded, size)), xs)
     end
     return groups
 end
@@ -298,13 +298,21 @@ function TI.batched_inner(a::Batch, b::Batch; plans = nothing)
     foreach(TI.release!, (x, y))
     return r
 end
+function matching_legs(a, b)
+    p = Int[something(findfirst(==(i), b), 0) for i in a]
+    length(a) == length(b) && isperm(p) && all(k -> TI.same_space(a[k], b[p[k]]), eachindex(a)) ||
+        throw(DimensionMismatch("Expected matching tensor indices in the two batches."))
+    return p
+end
+
 # As the columns of a matrix, with the legs of `b` in the order of `a`
 function inner_plan(a::Batch, b::Batch)
+    length(a) == length(b) || throw(DimensionMismatch("Inner products require batches of equal length."))
     longest = maximum(entry_counts(a))
     ia, ib = MoveList(), MoveList()
     for k in eachindex(a)
         len = entry_count(a, k)
-        p = Int[findfirst(==(i), b.legs[k]) for i in a.legs[k]]
+        p = matching_legs(a.legs[k], b.legs[k])
         add_tensor!(ia, nothing, len, a.offsets[k], (k - 1) * longest)
         add_tensor!(ib, is_identity(p) ? nothing : permutation(layout_in_blocks(b.layouts[k], b.legs[k]), p), len, b.offsets[k], (k - 1) * longest)
     end
@@ -314,6 +322,7 @@ end
 
 # Tensor k times factors[k]
 function TI.batched_scale(b::Batch, factors::AbstractVector; plans = nothing)
+    length(factors) == length(b) || throw(DimensionMismatch("Expected one scale factor per tensor."))
     build() = (list = MoveList(); o = 0; for (k, n) in enumerate(entry_counts(b)); add_tensor!(list, nothing, n, b.offsets[k], o); o += n; end; Moves(list, b.data, length(b.data)))
     moves = (isnothing(plans) ? build() : get!(build, plans, (:scale, typeof(b.data), length(b.data), b.offsets, entry_counts(b))))::Moves
     data = similar(b.data, moves.count)
@@ -332,8 +341,10 @@ compact(b::Batch) = is_compact(b) ? b : rearrange(b, fill(nothing, length(b)), b
 
 # Overwrite the tensors `ks` of `b`, which keep the order of their legs.
 function Base.setindex!(b::Batch, c::Batch, ks::AbstractUnitRange)
+    length(c) == length(ks) || throw(DimensionMismatch("Expected one tensor per destination."))
+    isempty(ks) && return b
     copies = map(enumerate(ks)) do (j, k)
-        p = Int[findfirst(==(i), c.legs[j]) for i in b.legs[k]]
+        p = matching_legs(b.legs[k], c.legs[j])
         is_identity(p) ? nothing : permutation(layout_in_blocks(c.layouts[j], c.legs[j]), p)
     end
     r = all(isnothing, copies) ? compact(c) : rearrange(c, copies, b.legs[ks], b.layouts[ks])

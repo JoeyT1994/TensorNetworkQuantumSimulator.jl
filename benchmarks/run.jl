@@ -17,7 +17,7 @@ include("references.jl")
 
 function report_header(preset, selection)
     println("# TNQS benchmarks · $preset · $selection\n")
-    println("- $(today()) · TNQS $(pkgversion(TensorNetworkQuantumSimulator)) · Julia $VERSION")
+    println("- $(today()) · TNQS $(pkgversion(TensorNetworkQuantumSimulator)) · Julia $VERSION · backend `native`")
     ram = round(Sys.total_memory() / 2^30; digits = 1)
     println("- $(first(Sys.cpu_info()).model) · $ram GiB RAM · $(Sys.CPU_THREADS) logical CPUs available")
     println("- $(Sys.MACHINE) · Julia CPU target `$(Sys.CPU_NAME)` · `$(BLAS.get_config())`")

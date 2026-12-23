@@ -9,23 +9,22 @@ description = "A Julia package for quantum simulation with tensor networks of ne
 Adapt = "79e6a3ab-5dfb-504d-930d-738a2a938a0e"
 Dictionaries = "85a47980-9c8c-11e8-2b9f-f7ca1fa99fb4"
 FastSimpleGraphs = "215f2378-4d19-4e2a-bce6-c2ea2078da4b"
-ITensors = "9136182c-28ba-11e9-034c-db9fb085ebd5"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 OMEinsumContractionOrders = "6f22d1fd-8eed-4bb7-9776-e7d684900715"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
-SplitApplyCombine = "03a91e81-4c3e-53e1-a0a4-9c0c8f19dd66"
 StatsBase = "2913bbd2-ae8a-5f71-8c99-4fb6c76f3a91"
-TypeParameterAccessors = "7e5a90cf-f82e-492e-a09b-e3e26432c138"
 
 [sources]
 FastSimpleGraphs = {url = "https://github.com/JoeyT1994/FastSimpleGraphs.jl.git", rev = "d9e076032bf3160064315885d571925b1fe0bcdf"}
 
 [weakdeps]
 CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"
+ITensors = "9136182c-28ba-11e9-034c-db9fb085ebd5"
 Qiskit = "91d9a17d-f964-4b6c-a3c4-2f4cfdea2c95"
 
 [extensions]
 TensorNetworkQuantumSimulatorCUDAExt = "CUDA"
+TensorNetworkQuantumSimulatorITensorsExt = "ITensors"
 TensorNetworkQuantumSimulatorQiskitExt = "Qiskit"
 
 [compat]
@@ -38,10 +37,8 @@ LinearAlgebra = "1.10"
 OMEinsumContractionOrders = "1.3"
 Qiskit = "0.6"
 Random = "1.10"
-SplitApplyCombine = "1.2.3"
 Statistics = "1.10"
 StatsBase = "0.34.4"
-TypeParameterAccessors = "0.3.10, 0.4"
 julia = "1.10"
 
 [extras]

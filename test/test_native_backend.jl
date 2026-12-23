@@ -3,14 +3,8 @@ using LinearAlgebra
 using Random
 using Test
 
-# Loaded on its own, so it is tested whichever backend the package was built with.
-module Host
-    const SRC = joinpath(@__DIR__, "..", "src")
-    include(joinpath(SRC, "tensor_interface.jl"))
-    include(joinpath(SRC, "Backends", "Native", "NativeBackend.jl"))
-end
-using .Host: TensorInterface as TI
-using .Host.NativeBackend: Tensor, Index, Sectors, permute, with_arrow
+using TensorNetworkQuantumSimulator: TensorInterface as TI
+using TensorNetworkQuantumSimulator.NativeBackend: Tensor, Index, Sectors, permute, with_arrow
 
 # The contraction of `a` and `b` summed entry by entry.
 function reference(a, b, out)
@@ -24,10 +18,10 @@ function reference(a, b, out)
 end
 
 @testset "The tensor library stays behind the interface" begin
-    for (root, _, files) in walkdir(Host.SRC), file in files
+    for (root, _, files) in walkdir(joinpath(@__DIR__, "..", "src")), file in files
         path = joinpath(root, file)
         endswith(file, ".jl") && !occursin("Backends", path) || continue
-        @test !occursin(r"NativeBackend|ITensors?Backend\b|\.(layout|legs|sectors)\b", read(path, String))
+        @test !occursin(r"NativeBackend|\bITensors\b|\.(layout|legs|sectors)\b", read(path, String))
     end
 end
 

@@ -105,9 +105,9 @@ apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
 
 ### Keyword Arguments
 
-- `apply_kwargs`: A `NamedTuple` controlling bond dimension truncation:
-  - `maxdim`: Maximum bond dimension after SVD truncation.
-  - `cutoff`: Singular value cutoff for truncation.
+- `apply_kwargs` controls the local SVD and normalization.
+  - `maxdim` caps the number of singular values kept on a bond.
+  - `cutoff` sets a target for the fraction of squared singular values discarded. The error can exceed this target when `maxdim` is too small.
   - `normalize_tensors` normalizes each updated tensor by default. Pass `false` to preserve the amplitude, including when an operator can annihilate the state.
 - `cache_update_kwargs` controls the initial BP environment and later sweeps.
 - `batched` batches disjoint two-site gates and BP sweeps by default on CUDA. To choose the BP schedule independently, set `batched` inside `cache_update_kwargs`. See [GPU Support](advanced.md#GPU-Support).
@@ -115,11 +115,17 @@ apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
 
 ### Return Values
 
-`apply_gates` returns a tuple `(ψ_updated, errors)` where:
-- `ψ_updated` is the updated state (or cache).
-- `errors` is a vector of truncation errors, one per gate.
+`apply_gates` returns the updated state or cache and one error per gate.
+Each error is the discarded weight divided by the total weight in that
+local SVD. Single-site gates have zero truncation error. The product
+`prod(1 .- errors)` estimates the fidelity without giving a general bound.
 
-The product `prod(1 .- errors)` tracks the weights retained by the local SVDs and is an approximate fidelity. It gives no general bound on it, however.
+If singular values 7 through 10 are equal, `maxdim = 8` keeps just two of
+the four corresponding directions. Serial and batched calculations can
+choose different directions with the same error. For a Hubbard model that
+conserves the number of each spin, choose `symmetry = "fU1xfU1"` to distinguish
+more sectors. In this example, increasing `maxdim` to 10 also gives the full
+group room to fit.
 
 ## Simple Update Algorithm
 

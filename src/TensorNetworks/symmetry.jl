@@ -3,13 +3,6 @@
 
 has_symmetry(tn::AbstractTensorNetwork) = any(v -> isgraded(tn[v]), vertices(tn))
 
-function require_ungraded(tn, method)
-    layer = tn isa AbstractForm ? ket(tn) : tn
-    has_symmetry(layer) &&
-        throw(ArgumentError("$method does not support states with a symmetry yet. Use drop_symmetry(ψ) to continue without it."))
-    return nothing
-end
-
 """
     drop_symmetry(ψ::TensorNetworkState)
 

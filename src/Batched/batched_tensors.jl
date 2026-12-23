@@ -4,9 +4,6 @@
 # every external leg in turn, then close the tensor or split it.
 using .TensorInterface: batch, batched_contract, batched_inner, batched_scale, batched_qr
 
-# The members of a list by the number of their external legs, so that every group takes the same steps
-by_degree(members, degree) = (groups = Dict{Int, Vector{Int}}(); foreach(k -> push!(get!(groups, degree(k), Int[]), k), members); groups)
-
 # The outgoing messages of some vertices, as a range of the batch of all messages
 struct MessageGroup
     outs::UnitRange{Int}
@@ -118,7 +115,7 @@ function apply_symmetric_gate_batch!(
     adapt_batch = tensor_adapter(ψ)
     sqrt_cutoff = something(sqrt_cutoff, 10 * eps(real(T)))
     sides = reduce(vcat, [[SymmetricSide(bpc, o, v, w), SymmetricSide(bpc, o, w, v)] for (o, (v, w)) in zip(gates, gate_vertices)])
-    groups = by_degree(eachindex(sides), k -> length(sides[k].messages))
+    groups = pairs(group_by(k -> length(sides[k].messages), eachindex(sides)))
     weights = Dict{Int, Any}()
     Qs = Dict{Int, Any}()
     Rs = Vector{Tensor}(undef, length(sides))

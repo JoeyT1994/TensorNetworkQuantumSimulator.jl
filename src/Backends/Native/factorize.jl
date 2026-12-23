@@ -58,23 +58,6 @@ function robust_svd(M)
     end
 end
 
-# How many singular values `s` to keep, and the discarded weight relative to the total: at most
-# `maxdim`, then as many more as fit in the weight `cutoff`, down to `mindim`.
-function truncation(s::Vector, maxdim, cutoff, mindim)
-    p = abs2.(s)
-    total = sum(p)
-    scale = iszero(total) ? one(total) : total
-    k = min(length(p), something(maxdim, length(p)))
-    discarded = sum(@view p[(k + 1):end]; init = zero(total))
-    if !isnothing(cutoff)
-        while k > max(1, something(mindim, 1)) && discarded + p[k] <= cutoff * scale
-            discarded += p[k]
-            k -= 1
-        end
-    end
-    return max(k, 1), discarded / scale
-end
-
 # A device factorises many small blocks far slower than the CPU, transfers included. If the blocks of `t`
 # are small, `f(t)` runs on the CPU and its tensors move to the device of `t`.
 const DEVICE_BLOCK_MINDIM = 128
@@ -83,7 +66,7 @@ function factorize_small_on_cpu(f, t::Tensor, left)
     rows = row_legs(t, left)
     F = fusion(t.layout, leg_positions(t, Index[rows; TI.uniqueinds(t, rows)]), length(rows))
     maximum(s -> min(s...), F.sizes; init = 0) < DEVICE_BLOCK_MINDIM || return f(t)
-    storage = Base.typename(typeof(t.data)).wrapper
+    storage = TI.storage_family(typeof(t.data))
     return map(x -> x isa Tensor ? adapt(storage, x) : x, f(TI.to_cpu(t)))
 end
 
@@ -98,30 +81,65 @@ end
 bond(F::BlockSVD; tags) = bond(F.U, length.(F.s); tags)
 
 # `rank(s)` returns how many of all singular values, in decreasing order, to keep, and the error.
-function block_svd(t::Tensor, left, rank = s -> (length(s), 0.0))
+function block_svd(t::Tensor, left, rank = nothing)
     rows = row_legs(t, left)
     cols = TI.uniqueinds(t, rows)
     B = blocks_of(t, rows, cols)
     Fs = map(robust_svd, B.matrices)
     U, Vt = similar_blocks(B, [F.U for F in Fs]), similar_blocks(B, [F.Vt for F in Fs])
+    isnothing(rank) && return BlockSVD(U, [F.S for F in Fs], Vt, rows, cols, 0.0)
     values = [TI.to_cpu(F.S) for F in Fs]
     dims, err = kept_per_block(values, rank)
     s = [length(F.S) == d ? F.S : F.S[1:d] for (F, d) in zip(Fs, dims) if d > 0]
     return BlockSVD(shrink(U, dims, 2), s, shrink(Vt, dims, 1), rows, cols, Float64(err))
 end
 
-# Values of different charges are often equal, such as those of q and -q in a norm network. Those that
-# agree to `TIE_RTOL` are taken in the order of the blocks, so that roundoff does not choose between them.
+# A tie can include several vectors from one charge sector. Their basis is
+# arbitrary, so prefer whole groups when the remaining rank allows it.
+function order_tie(tied, keep)
+    by_block = sort(tied; by = last)
+    last(by_block[keep]) == last(by_block[keep + 1]) || return by_block
+    take = falses(length(by_block))
+    start = 1
+    for j in 2:(length(by_block) + 1)
+        j <= length(by_block) && last(by_block[j]) == last(by_block[start]) && continue
+        if j - start <= keep
+            take[start:(j - 1)] .= true
+            keep -= j - start
+        end
+        start = j
+    end
+    return [by_block[take]; by_block[.!take]]
+end
+
+# Roundoff should not choose between charge sectors with equal singular values.
 const TIE_RTOL = 1.0e-6
 function kept_per_block(values, rank)
     length(values) == 1 && return ((k, err) = rank(only(values)); ([k], err))
     order = sort!([(-x, b) for (b, s) in enumerate(values) for x in s])
-    k, err = rank([-first(p) for p in order])
-    first_tie = 1
-    for j in 2:(length(order) + 1)
-        j <= length(order) && first(order[j]) <= (1 - TIE_RTOL) * first(order[j - 1]) && continue
-        first_tie <= k < j - 1 && sort!(view(order, first_tie:(j - 1)); by = last)
-        first_tie = j
+    spectrum = [-first(p) for p in order]
+    k, err = rank(spectrum)
+    k == length(order) && return length.(values), err
+
+    # Only reorder ties with nonzero weight. For a null space, keep the
+    # original block order so later updates see the same available sectors.
+    tied(j) = spectrum[j + 1] >= (1 - TIE_RTOL) * spectrum[j]
+    if k > 0 && !iszero(spectrum[k]) && tied(k)
+        lo, hi = k, k + 1
+        while lo > 1 && tied(lo - 1)
+            lo -= 1
+        end
+        while hi < length(order) && tied(hi)
+            hi += 1
+        end
+        preferred = order_tie(view(order, lo:hi), k - lo + 1)
+        # Recheck the cutoff and weight for the values actually retained.
+        spectrum[lo:hi] .= .-first.(preferred)
+        new_k, new_err = rank(spectrum)
+        if new_k == k
+            order[lo:hi] = preferred
+            err = new_err
+        end
     end
     dims = zeros(Int, length(values))
     foreach(p -> dims[last(p)] += 1, @view order[1:k])
@@ -129,7 +147,7 @@ function kept_per_block(values, rank)
 end
 
 svd_rank(maxdim, cutoff, mindim) =
-    isnothing(maxdim) && isnothing(cutoff) ? s -> (length(s), 0.0) : s -> truncation(s, maxdim, cutoff, mindim)
+    isnothing(maxdim) && isnothing(cutoff) ? nothing : s -> TI.kept_singular_values(s, maxdim, cutoff, mindim)
 
 function diagonal_matrix(s::AbstractVector)
     n = length(s)
@@ -207,8 +225,8 @@ function Base.exp(t::Tensor)
     return tensor_of_blocks(similar_blocks(B, map(LinearAlgebra.exp, B.matrices)), rows, cols)
 end
 
-thin_q(F, k) = convert(Base.typename(typeof(F.factors)).wrapper, F.Q)[:, 1:k]
-thin_q(F::LinearAlgebra.QRCompactWY{<:Any, <:Matrix}, k) = Matrix(F.Q)[:, 1:k]
+thin_q(F, k) = convert(TI.storage_family(typeof(F.factors)), F.Q)[:, 1:k]
+thin_q(F::LinearAlgebra.QRCompactWY{<:Any, <:Matrix}, k) = Matrix(F.Q)
 
 # M[l, r] = Σₖ U[l, k] D[k] conj(U[r, k]) for a Hermitian matrix, by decreasing magnitude within each
 # charge. `U` carries the legs `right` with the arrows of `left`, and `D` the bond k′ then k.

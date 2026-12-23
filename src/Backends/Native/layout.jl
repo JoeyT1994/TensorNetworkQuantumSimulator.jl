@@ -342,7 +342,7 @@ end
 
 # The position in `b` of every entry of `a`, and its sign if some are negative
 function device_positions(c::Copies, ref::AbstractVector)
-    return @lock LAYOUT_LOCK get!(c.on_device, Base.typename(typeof(ref)).wrapper) do
+    return @lock LAYOUT_LOCK get!(c.on_device, TI.storage_family(typeof(ref))) do
         signed = to_a!(zeros(Int32, c.a_length), collect(Int32, 1:(c.b_length)), c)
         on_device(x) = copyto!(similar(ref, eltype(x), length(x)), x)
         on_device(abs.(signed)), any(c.negative) ? on_device(Int8.(sign.(signed))) : nothing

@@ -1,6 +1,6 @@
 """
 Operations that TNQS algorithms use to construct, transform and contract tensors.
-The selected backend implements these operations for its tensor and index types.
+The native tensor library implements these operations for Tensor and Index.
 See `docs/src/tensor_interface.md` for the conventions used in TNQS.
 """
 module TensorInterface
@@ -220,10 +220,31 @@ scalartype(T::Type{<:Number}) = T
 scalartype(::Type{<:AbstractArray{T}}) where {T} = T
 datatype(A::AbstractArray) = typeof(A)
 
+# Array, CuArray, etc., independent of the element type and rank.
+storage_family(::Type{A}) where {A} = Base.typename(A).wrapper
+
 # Some backends return full contractions as raw numbers.
 scalar(x::Number) = x
 
 # Truncation strategies
+# Apply the bond dimension limit first. Then discard as much of the tail as
+# the relative weight cutoff allows, retaining at least mindim values.
+function kept_singular_values(s::AbstractVector{<:Real}, maxdim, cutoff, mindim = nothing)
+    k = min(length(s), something(maxdim, length(s)))
+    k >= 1 || throw(ArgumentError("An SVD must keep at least one singular value."))
+    k == length(s) && isnothing(cutoff) && return k, 0.0
+    total = sum(abs2, s)
+    scale = iszero(total) ? one(total) : total
+    discarded = sum(abs2, @view(s[(k + 1):end]); init = zero(total))
+    if !isnothing(cutoff)
+        while k > max(1, something(mindim, 1)) && discarded + abs2(s[k]) <= cutoff * scale
+            discarded += abs2(s[k])
+            k -= 1
+        end
+    end
+    return k, discarded / scale
+end
+
 """
     TruncationStrategy(maxdim, rtol, degtol)
 

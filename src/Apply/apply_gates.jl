@@ -87,6 +87,7 @@ function apply_gate_sequence!(
             empty!(affected)
         end
         if batched && length(vs) == 2
+            check_gate_edge(ψ_bpc, vs)
             push!(layer, ii)
             union!(layer_vertices, vs)
         else
@@ -103,7 +104,14 @@ function apply_gate_sequence!(
     return ψ_bpc, truncation_errors
 end
 
-#Apply function for a single gate
+function check_gate_edge(cache, vs)
+    v, w = vs
+    has_edge(graph(cache), Edge(v => w)) || error(
+        "apply_gate!: cannot apply a two-site gate on the non-adjacent vertices $v and $w. " *
+        "Simple update requires the two sites to share an edge of the tensor-network graph.",
+    )
+end
+
 function apply_gate!(
         gate::Tensor,
         ψ_bpc::BeliefPropagationCache;
@@ -117,13 +125,7 @@ function apply_gate!(
         "received a gate acting on $nv vertices: $v⃗.",
     )
 
-    if nv == 2
-        has_edge(graph(ψ_bpc), Edge(first(v⃗) => last(v⃗))) || error(
-            "apply_gate!: cannot apply a two-site gate on the non-adjacent vertices " *
-            "$(first(v⃗)) and $(last(v⃗)). Simple update requires the two sites to share an " *
-            "edge of the tensor-network graph.",
-        )
-    end
+    nv == 2 && check_gate_edge(ψ_bpc, v⃗)
 
     envs = nv == 1 ? nothing : incoming_messages(ψ_bpc, v⃗)
 

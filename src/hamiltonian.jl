@@ -151,8 +151,11 @@ end
 
 function hubbard_hamiltonian(g; t = 1, U = 0, μ = 0)
     H = Hamiltonian(g)
-    for e in edges(g), σ in ("up", "dn")
-        add_hopping!(H, e, coupling(t, e), "Cdag$σ", "C$σ")
+    for e in edges(g)
+        hopping = coupling(t, e)
+        for σ in ("up", "dn")
+            add_hopping!(H, e, hopping, "Cdag$σ", "C$σ")
+        end
     end
     for v in vertices(g)
         push!(H, ("NupNdn", v, coupling(U, v)))
@@ -176,7 +179,7 @@ function expect(alg::Algorithm"boundarymps", ψ::TensorNetworkState, H::Hamilton
         partition_by = isnothing(firstbond) ? "row" : boundarymps_partitioning([obs[firstbond][2]])
     end
     axis = partition_by == "row" ? first : last
-    batches = group(o -> allequal(axis.(o[2])), obs)
+    batches = group_by(o -> allequal(axis.(o[2])), obs)
     return sum(pairs(batches)) do (aligned, batch)
         aligned && return sum(expect(alg, ψ, batch; partition_by, kwargs...))
         sum(expect(alg, ψ, batch; kwargs...))
@@ -186,7 +189,7 @@ end
 # Reuse a supplied cache for every term it covers. Build the other direction only if needed.
 function expect(alg::Algorithm"boundarymps", cache::BoundaryMPSCache, H::Hamiltonian; kwargs...)
     isempty(H) && return zero(scalartype(cache))
-    batches = group(o -> allequal(partitions(cache, o[2])), observables(H))
+    batches = group_by(o -> allequal(partitions(cache, o[2])), observables(H))
     return sum(pairs(batches)) do (covered, batch)
         covered && return sum(expect(alg, cache, batch; kwargs...))
         sum(expect(alg, network(cache), batch; env_maxdim = env_maxdim(cache), gauge_state = false, kwargs...))

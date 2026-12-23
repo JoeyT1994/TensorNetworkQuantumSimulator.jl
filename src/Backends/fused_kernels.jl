@@ -1,5 +1,4 @@
-# Fused double-layer BP kernels on dense data, shared by the backends. A backend includes this file
-# and defines `flat_data`, `flat_dims`, `stored_matrix` and `on_gpu`. Each incoming message is absorbed along its bond into
+# Fused double-layer BP kernels on dense data. Each incoming message is absorbed along its bond into
 # a pair of reused buffers, and conj(ψ) is folded into the closing GEMM, so the peak is ψ plus two
 # buffers of ψ's size. On the CPU ψ's data is viewed as (pre, D, post) and middle bonds are absorbed
 # slice by slice, with no permutations. On other devices (GPUs) the many small GEMMs are slow, so the
@@ -40,7 +39,7 @@ end
 function fused_buffers(ref::AbstractArray, ::Type{T}, n::Integer) where {T}
     pool = TI.kernel_workspace()
     isnothing(pool) && return (similar(ref, T, n), similar(ref, T, n))
-    key = (Base.typename(typeof(ref)).wrapper, T)
+    key = (TI.storage_family(typeof(ref)), T)
     bufs = get(pool, key, nothing)
     if bufs === nothing || length(bufs[1]) < n
         bufs = (similar(ref, T, n), similar(ref, T, n))
@@ -69,10 +68,18 @@ function absorb_dim!(out::AbstractVector, cur::AbstractVector, M::AbstractMatrix
     return out
 end
 
+function chain_eltype(a, slots)
+    T = eltype(a)
+    for (_, M) in slots
+        T = promote_type(T, eltype(M))
+    end
+    return T
+end
+
 # Absorb the (k, M) `slots` into ψ's flat data `a` (never written). Returns a pooled buffer, or the
 # data itself when there is nothing to absorb.
 function fused_chain(a::AbstractVector, dims, slots::Vector)
-    T = promote_type(eltype(a), (eltype(M) for (_, M) in slots)...)
+    T = chain_eltype(a, slots)
     cur = T == eltype(a) ? a : T.(a)
     isempty(slots) && return cur
     n = length(a)
@@ -97,7 +104,7 @@ end
 # first permuted to the front. The leg `kout` (if any) is kept last throughout. Returns the chain
 # and ψ's data, both flat with their legs in the same order (ψ permuted into the free buffer).
 function rotated_chain(a::AbstractVector, dims, slots::Vector, kout)
-    T = promote_type(eltype(a), (eltype(M) for (_, M) in slots)...)
+    T = chain_eltype(a, slots)
     a = T == eltype(a) ? a : T.(a)
     n = length(a)
     b1, b2 = fused_buffers(a, T, n)
@@ -132,6 +139,10 @@ function close_bond!(R::AbstractMatrix, Ψ3::AbstractArray{<:Any, 3}, T3::Abstra
     T = eltype(R)
     if post == 1
         LinearAlgebra.mul!(R, adjoint(reshape(Ψ3, pre, D)), reshape(T3, pre, D))
+    elseif pre == 1
+        # The outgoing leg is first. There is no partial trace to take.
+        LinearAlgebra.mul!(R, reshape(Ψ3, D, post), adjoint(reshape(T3, D, post)))
+        conj!(R)
     elseif pre <= 8
         # G[(a, b′), (a2, b)] = Σ_c Ψ T̄, then a partial trace over a, using conj(Ψ) T = conj(Ψ T̄)
         G = reshape(Ψ3, pre * D, post) * adjoint(reshape(T3, pre * D, post))
@@ -152,15 +163,15 @@ end
 # The (k, M) slots of `incoming` on ψ's legs and the covered positions; nothing when a message is
 # not a doubled one or two messages share a bond.
 function fused_slots(ψinds::Vector{<:Index}, incoming::Vector)
-    slots = Tuple{Int, AbstractMatrix}[]
-    covered = falses(length(ψinds))
-    for m in incoming
+    slots = Vector{Tuple{Int, AbstractMatrix}}(undef, length(incoming))
+    covered = fill(false, length(ψinds))
+    for (j, m) in enumerate(incoming)
         m isa Tensor || return nothing
         sl = fused_message_slot(m, ψinds)
         sl === nothing && return nothing
         covered[sl[1]] && return nothing
         covered[sl[1]] = true
-        push!(slots, sl)
+        slots[j] = sl
     end
     return slots, covered
 end
@@ -170,7 +181,8 @@ end
 function fused_setup(ψ::Tensor, incoming::Vector)
     data = fused_data(ψ)
     data === nothing && return nothing
-    ψinds = collect(Index, TI.inds(ψ))
+    ψinds = TI.inds(ψ)
+    ψinds isa Vector || (ψinds = collect(Index, ψinds))
     sc = fused_slots(ψinds, incoming)
     sc === nothing && return nothing
     return data..., ψinds, sc...
@@ -180,9 +192,13 @@ function TI.fused_norm_message(ψ::Tensor, sinds, incoming::Vector)
     setup = fused_setup(ψ, incoming)
     isnothing(setup) && return nothing
     a, dims, ψinds, slots, covered = setup
-    outgoing = [k for k in eachindex(ψinds) if !covered[k] && !(ψinds[k] in sinds)]
-    length(outgoing) == 1 || return nothing
-    kout = only(outgoing)
+    kout = nothing
+    for k in eachindex(ψinds)
+        (covered[k] || ψinds[k] in sinds) && continue
+        isnothing(kout) || return nothing
+        kout = k
+    end
+    isnothing(kout) && return nothing
     D = dims[kout]
     if a isa Array
         Tm, Ψ = fused_chain(a, dims, slots), a

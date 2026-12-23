@@ -20,6 +20,9 @@ energy = expect(ψ, H; alg = "bp")
 mz = expect(ψ, ("Z", (3, 3)); alg = "bp")
 ```
 
+If you already use ITensors.jl, see [Using ITensors](tensor_interface.md#Using-ITensors)
+to convert individual tensors or bring an existing chain into TNQS.
+
 ## Step-by-step Walkthrough
 
 ### 1. Define the Geometry

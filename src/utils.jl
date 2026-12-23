@@ -13,11 +13,21 @@ end
 # For a circuit, compute the network-wide types once before the first gate.
 function tensor_adapter(ref)
     T = scalartype(ref)
-    storage = unspecify_type_parameters(datatype(ref))
+    storage = TensorInterface.storage_family(datatype(ref))
     return t -> adapt(storage, adapt(scalartype(t) <: Complex ? complex(T) : T, t))
 end
 
 adapt_like(ref, t) = tensor_adapter(ref)(t)
+
+# Keep both the groups and their members in first-seen order for graph sweeps.
+function group_by(f, items::AbstractVector{T}) where {T}
+    labels = map(f, items)
+    groups = Dictionary{eltype(labels), Vector{T}}()
+    for (label, item) in zip(labels, items)
+        push!(get!(Vector{T}, groups, label), item)
+    end
+    return groups
+end
 
 function identity_tensor(eltype, row_inds::Vector{<:Index}, col_inds::Vector{<:Index})
     c_row, c_col = combiner(row_inds), combiner(col_inds)
@@ -103,9 +113,9 @@ end
 """
     safe_eigen(m::Tensor, args...; kwargs...)
 
-Compute the eigendecomposition of `m` in at least double precision. By
-default this happens on the CPU. The ITensors backend promotes larger dense CUDA
-matrices on the GPU. The factors return on the original device in the original precision.
+Compute the eigendecomposition of `m` in at least double precision. When promotion
+is necessary, the backend chooses where to perform it. The factors return on the
+original device in the original precision.
 """
 function safe_eigen(m::Tensor, args...; kwargs...)
     T = promote_type(eltype(m), Float64)

@@ -28,13 +28,16 @@ Full documentation is available at **https://JoeyT1994.github.io/TensorNetworkQu
 - [2D quantum scrambling](docs/src/scrambling.md) — follow the spread of a local operator using an out-of-time-order correlator
 - [Simulating IBM's 127-qubit experiment](docs/src/kicked_ising.md) — plot the 20-step magnetization curve alongside IBM's raw and mitigated Eagle data
 - [API Reference](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/api/) — complete function reference
-- [Tensor Interface](docs/src/tensor_interface.md) — backend conventions for contributors
+- [Tensor Interface](docs/src/tensor_interface.md) — tensor operations and index conventions
 
 ## Installation
 
 ```julia
 julia> using Pkg; Pkg.add("TensorNetworkQuantumSimulator")
 ```
+
+TNQS includes its own tensor library. To work with [ITensors.jl](#using-itensors),
+add `ITensors` to your project and import it alongside TNQS.
 
 ## Quick Start
 
@@ -115,6 +118,24 @@ s = siteinds("S=1/2", g; inds_per_site = 2)
 ```
 
 The optional first argument sets the element type (`Float64` by default). Use `ComplexF32` or `ComplexF64` for complex-valued states.
+
+### Using ITensors
+
+Install ITensors once in your simulation project with `Pkg.add("ITensors")`.
+Importing it enables conversions in both directions, even if you already have a state.
+
+```julia
+import TensorNetworkQuantumSimulator as TNQS
+import ITensors as IT
+
+ψ = TNQS.zerostate(TNQS.chain(2))
+A = IT.ITensor(ψ[1])    # TNQS → ITensors
+ψ[1] = TNQS.Tensor(A)   # ITensors → TNQS
+```
+
+Use `IT.Index(i)` and `TNQS.Index(j)` for individual indices. The conversions
+copy the data and preserve shared bonds. They support dense tensors without
+symmetry sectors. [See how to flip a spin in ITensors and return it to TNQS](docs/src/tensor_interface.md#using-itensors).
 
 ### Building Circuits
 
@@ -368,9 +389,11 @@ The package was strongly influenced by [ITensorNetworks](https://github.com/ITen
 
 ## Upgrading from v0.6 to v0.7
 
-The package now uses its own tensors by default. Code that passes `ITensor`s to `TensorNetwork` or calls
-ITensors functions on tensors of a state can build tensors with `TensorInterface` instead, or
-[switch back to ITensors](docs/src/tensor_interface.md#indices-and-tensors).
+TNQS now stores all states as native tensors. If you passed a vector of dense
+`ITensor`s to `TensorNetwork`, use `TNQS.TensorNetwork(TNQS.Tensor.(ts))`.
+Call `TNQS.contract` and `TNQS.inner` on TNQS networks. For operations on individual
+tensors, [import ITensors and convert them](#using-itensors). You can remove any
+old `tensor_backend` setting from `LocalPreferences.toml`.
 
 Existing gate tuples, site aliases and `register_op!(...; sitedim = ...)` still work.
 The spin tags remain `S=1/2` and `S=1`. If you override a spin site’s dimension

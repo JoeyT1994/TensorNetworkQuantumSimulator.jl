@@ -1,5 +1,3 @@
-using SplitApplyCombine: group
-
 #TODO: Make this show() nicely.
 struct BoundaryMPSCache{V, N <: AbstractTensorNetwork{V}, M <: MessageDict} <: AbstractBeliefPropagationCache{V}
     network::N
@@ -130,8 +128,10 @@ function BoundaryMPSCache(
 
     planar_graph = add_edges(graph(tn), pseudo_edges)
 
-    vertex_groups = group(grouping_function, collect(vertices(planar_graph)))
-    vertex_groups = map(x -> sort(x; by = group_sorting_function), vertex_groups)
+    vertex_groups = group_by(grouping_function, vertices(planar_graph))
+    for row in vertex_groups
+        sort!(row; by = group_sorting_function)
+    end
     supergraph = PartitionedGraph(planar_graph, vertex_groups)
 
     pes = all_quotientedges(supergraph)
