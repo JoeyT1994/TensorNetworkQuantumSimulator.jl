@@ -1,5 +1,3 @@
-using StatsBase
-
 # Sample vertex v of the cache from its marginal. Returns the configuration (1, …, d), its
 # probability, the trace of the unnormalised marginal and the projector onto the configuration.
 function sample_vertex(cache::AbstractBeliefPropagationCache, v)

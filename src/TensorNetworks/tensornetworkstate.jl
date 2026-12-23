@@ -78,7 +78,7 @@ Generate a random `TensorNetworkState` on graph `g` with local state indices giv
 # Returns
 - A `TensorNetworkState` representing the random tensor network state.
 """
-function random_tensornetworkstate(eltype, g::AbstractGraph, siteinds::Dictionary = default_siteinds(g); bond_dimension::Integer = 1)
+function random_tensornetworkstate(eltype::Type, g::AbstractGraph, siteinds::Dictionary = default_siteinds(g); bond_dimension::Integer = 1)
     vs = collect(vertices(g))
     any(isgraded, Iterators.flatten(siteinds)) &&
         throw(ArgumentError("Random states with a symmetry are not supported. Apply gates to a product state instead."))
@@ -108,7 +108,7 @@ Generate a random `TensorNetworkState` on graph `g` with local state indices gen
 # Returns
 - A `TensorNetworkState` representing the random tensor network state.
 """
-function random_tensornetworkstate(eltype, g::AbstractGraph, sitetype::String, d::Union{Nothing, Integer} = nothing; bond_dimension::Integer = 1, kwargs...)
+function random_tensornetworkstate(eltype::Type, g::AbstractGraph, sitetype::String, d::Union{Nothing, Integer} = nothing; bond_dimension::Integer = 1, kwargs...)
     return random_tensornetworkstate(eltype, g, siteinds(sitetype, g, d; kwargs...); bond_dimension)
 end
 
@@ -128,7 +128,7 @@ The local states can be given as strings (e.g. `"↑"`, `"↓"`, `"0"`, `"1"`) o
 # Returns
 - A `TensorNetworkState` representing the constructed tensor network state.
 """
-function tensornetworkstate(eltype, f::Function, g::AbstractGraph, siteinds::Dictionary = default_siteinds(g))
+function tensornetworkstate(eltype::Type, f::Function, g::AbstractGraph, siteinds::Dictionary = default_siteinds(g))
     vs = collect(vertices(g))
     local_states = map(vs) do v
         tnv = f(v)
@@ -166,7 +166,7 @@ The local states can be given as strings (e.g. `"↑"`, `"↓"`, `"0"`, `"1"`) o
 # Returns
 - A `TensorNetworkState` representing the constructed tensor network state.
 """
-function tensornetworkstate(eltype, f::Function, g::AbstractGraph, sitetype::String, d::Union{Nothing, Integer} = nothing; kwargs...)
+function tensornetworkstate(eltype::Type, f::Function, g::AbstractGraph, sitetype::String, d::Union{Nothing, Integer} = nothing; kwargs...)
     return tensornetworkstate(eltype, f, g, siteinds(sitetype, g, d; kwargs...))
 end
 
