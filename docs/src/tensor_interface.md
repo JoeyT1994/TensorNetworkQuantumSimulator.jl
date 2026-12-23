@@ -193,7 +193,8 @@ On a GPU the tensors of many vertices are worked on together. A backend with cha
 `batch` and the functions below, for tensors whose sizes and charges can all differ. The belief
 propagation and gate layers in `src/Batched/batched_tensors.jl` use nothing else. `batched_mul!`,
 `batched_qr!` and `parallel_for` are what they need from the device: they run threaded on the CPU, and the
-CUDA extension replaces them. Householder QR on CUDA runs in double precision, because the batched
+CUDA extension replaces them. Contractions of single tensors with charges use `parallel_for` and
+`matrix_mul!` there: one kernel computes the products of all small blocks. Householder QR on CUDA runs in double precision, because the batched
 routine of cuBLAS loses all accuracy on nearly dependent columns in single precision.
 
 ```@docs
@@ -204,6 +205,7 @@ batched_scale
 batched_qr
 batched_mul
 batched_mul!
+matrix_mul!
 batched_qr!
 batched_thin_qr!
 parallel_for

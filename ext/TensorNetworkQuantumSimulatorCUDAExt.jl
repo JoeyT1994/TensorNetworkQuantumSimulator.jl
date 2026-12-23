@@ -22,11 +22,27 @@ end
 # Memory the pool holds but no array uses is available too.
 TI.free_memory(::CuArray) = Int(CUDA.free_memory()) + Int(something(CUDA.cached_memory(), 0))
 
+# The factors 1 and 0 of a product. CUDA.jl uploads numbers at every call, so newer versions get them as
+# arrays that stay on the device.
+const FACTORS = Dict{Any, Any}()
+const FACTORS_LOCK = ReentrantLock()
+function factors(::Type{T}) where {T}
+    return @lock FACTORS_LOCK get!(FACTORS, (CUDA.context(), T)) do
+        arrays = Tuple{Char, Char, CuArray{T, 1}, CuArray{T, 2}, CuArray{T, 2}, CuArray{T, 1}, CuArray{T, 2}}
+        hasmethod(CUDA.CUBLAS.gemm!, arrays) ? (CuArray([one(T)]), CuArray([zero(T)])) : (one(T), zero(T))
+    end
+end
+function TI.matrix_mul!(C::CuArray{T, 2}, A::CuArray{T, 2}, B::CuArray{T, 2}) where {T <: BlasFloat}
+    α, β = factors(T)
+    return CUDA.CUBLAS.gemm!('N', 'N', α, A, B, β, C)
+end
+
 # cuBLAS is up to ten times slower than the device when the summed index is much longer than the others,
 # as when a message is closed. It is then split into pieces, whose products are summed.
 function TI.batched_mul!(C::CuArray{T, 3}, tA::Char, tB::Char, A::CuArray{T, 3}, B::CuArray{T, 3}) where {T <: BlasFloat}
+    α, β = factors(T)
     len = piece_length(size(A, tA == 'N' ? 2 : 1), max(size(C, 1), size(C, 2)))
-    size(C, 3) > 1 && len > 0 || return CUDA.CUBLAS.gemm_strided_batched!(tA, tB, one(T), A, B, zero(T), C)
+    size(C, 3) > 1 && len > 0 || return CUDA.CUBLAS.gemm_strided_batched!(tA, tB, α, A, B, β, C)
     if tA == 'N' && tB != 'N'
         return mul_in_pieces!(C, tB, A, B, len)
     elseif tA != 'N' && tB == 'N' && 4 * (sizeof(A) + sizeof(B)) <= TI.free_memory(A)
@@ -36,7 +52,7 @@ function TI.batched_mul!(C::CuArray{T, 3}, tA::Char, tB::Char, A::CuArray{T, 3},
         foreach(TI.release!, (X, Y))
         return tA == 'C' ? conj!(C) : C
     end
-    return CUDA.CUBLAS.gemm_strided_batched!(tA, tB, one(T), A, B, zero(T), C)
+    return CUDA.CUBLAS.gemm_strided_batched!(tA, tB, α, A, B, β, C)
 end
 
 # The divisor of n closest to 128, or 0 if it is not worth splitting
@@ -48,8 +64,9 @@ end
 function mul_in_pieces!(C::CuArray{T, 3}, tB, A, B, len) where {T}
     m, k, count = size(C)
     pieces = size(A, 2) ÷ len
+    α, β = factors(T)
     P = CuArray{T, 3}(undef, m, k, pieces * count)
-    CUDA.CUBLAS.gemm_strided_batched!('N', tB, one(T), reshape(A, m, len, :), reshape(B, k, len, :), zero(T), P)
+    CUDA.CUBLAS.gemm_strided_batched!('N', tB, α, reshape(A, m, len, :), reshape(B, k, len, :), β, P)
     sum!(reshape(C, m * k, 1, count), reshape(P, m * k, pieces, count))
     TI.release!(P)
     return C

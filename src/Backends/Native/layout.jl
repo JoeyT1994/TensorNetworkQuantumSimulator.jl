@@ -33,7 +33,9 @@ struct Fusion
     sizes::Vector{Tuple{Int, Int}}
     offsets::Vector{Int}
     copies::Copies
+    products::Dict{Any, Any}        # see `device_products`
 end
+Fusion(charges, sizes, offsets, copies) = Fusion(charges, sizes, offsets, copies, Dict())
 
 struct Layout
     kinds::Vector{LegKind}
@@ -330,15 +332,26 @@ end
 # b ← a and a ← b. A `b` longer than `a` has entries that no copy reaches.
 to_b!(b::Vector, a::Vector, c::Copies) = (run_copies!(b, c.b_offsets, c.b_strides, a, c.a_offsets, c.a_strides, c); b)
 to_a!(a::Vector, b::Vector, c::Copies) = (run_copies!(a, c.a_offsets, c.a_strides, b, c.b_offsets, c.b_strides, c); a)
+# (Not as broadcasts over `view(b, positions)`: checking the bounds of positions on a device waits for it,
+# which takes several times as long as the copy.)
 function to_b!(b::AbstractVector, a::AbstractVector, c::Copies)
-    positions, signs = device_positions(c, a)
-    isnothing(signs) ? (view(b, positions) .= a) : (view(b, positions) .= signs .* a)
+    check_lengths(a, b, c)
+    TI.parallel_for(put_entry!, b, c.a_length, b, a, device_positions(c, a)...)
     return b
 end
 function to_a!(a::AbstractVector, b::AbstractVector, c::Copies)
-    positions, signs = device_positions(c, a)
-    return isnothing(signs) ? (a .= view(b, positions)) : (a .= signs .* view(b, positions))
+    check_lengths(a, b, c)
+    TI.parallel_for(get_entry!, a, c.a_length, a, b, device_positions(c, a)...)
+    return a
 end
+function check_lengths(a, b, c::Copies)
+    length(a) == c.a_length && length(b) >= c.b_length && return
+    throw(DimensionMismatch("These copies need $(c.a_length) and $(c.b_length) entries, got $(length(a)) and $(length(b))."))
+end
+@inline put_entry!(k, b, a, positions, signs) = (@inbounds b[positions[k]] = with_sign(a[k], signs, k); nothing)
+@inline get_entry!(k, a, b, positions, signs) = (@inbounds a[k] = with_sign(b[positions[k]], signs, k); nothing)
+@inline with_sign(x, ::Nothing, k) = x
+@inline with_sign(x, signs, k) = @inbounds signs[k] * x
 
 # The position in `b` of every entry of `a`, and its sign if some are negative
 function device_positions(c::Copies, ref::AbstractVector)

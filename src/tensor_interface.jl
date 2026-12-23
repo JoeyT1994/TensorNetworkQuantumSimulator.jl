@@ -388,6 +388,13 @@ function batched_mul!(C::AbstractArray{T, 3}, tA::Char, tB::Char, A::AbstractArr
 end
 
 """
+    matrix_mul!(C, A, B)
+
+The matrix product `A * B` into `C`.
+"""
+matrix_mul!(C, A, B) = LinearAlgebra.mul!(C, A, B)
+
+"""
     batched_qr!(X)
 
 Householder QR of every slice `X[:, :, k]` in place, as LAPACK's `geqrf!` leaves it. Returns the

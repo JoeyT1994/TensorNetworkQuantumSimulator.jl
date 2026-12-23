@@ -3,7 +3,7 @@ using LinearAlgebra
 using Random
 using Test
 
-using TensorNetworkQuantumSimulator: TensorInterface as TI
+using TensorNetworkQuantumSimulator: NativeBackend as NB, TensorInterface as TI
 using TensorNetworkQuantumSimulator.NativeBackend: Tensor, Index, Sectors, permute, with_arrow
 
 # The contraction of `a` and `b` summed entry by entry.
@@ -143,6 +143,23 @@ end
         t = TI.random_tensor(Float64, [i, TI.dag(i')])
         @test_throws ArgumentError t * t
         @test TI.scalar(TI.random_tensor(Float64, [TI.charge_leg(3)])) == 0
+    end
+
+    # What a GPU runs in a contraction, here on arrays of the CPU
+    @testset "Kernels for a device, $symmetry" for symmetry in ("U1", "fU1")
+        leg() = with_arrow(TI.new_index(6; charges = rand(-1:1, 6), symmetry), rand(Bool))
+        move(f, x, y, copies) = invoke(f, Tuple{AbstractVector, AbstractVector, NB.Copies}, x, y, copies)
+        for _ in 1:20
+            i, j, k, l = (leg() for _ in 1:4)
+            a, b = TI.random_tensor(ComplexF64, [k, i, l]), TI.random_tensor(ComplexF64, [TI.dag(l), j, TI.dag(k)])
+            A, B = NB.fusion(a.layout, [2, 1, 3], 1), NB.fusion(b.layout, [3, 1, 2], 2; ordered = true)
+            C = NB.fusion(NB.layout(Index[i, j], a.layout.symmetry), [1, 2], 1; ordered = true)
+            x, y = NB.as_matrices(a.data, A), NB.as_matrices(b.data, B)
+            @test move(NB.to_b!, similar(x), a.data, A.copies) == x
+            @test move(NB.to_a!, similar(x), x, A.copies) == a.data
+            result() = fill(NaN + 0im, C.offsets[end])
+            @test NB.multiply_on_device!(result(), C, x, A, y, B) ≈ NB.multiply_blocks!(result(), C, x, A, y, B)
+        end
     end
 
     @testset "U(1) factorisations of $T" for T in (Float64, ComplexF64)

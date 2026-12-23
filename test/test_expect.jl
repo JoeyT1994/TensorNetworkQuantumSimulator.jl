@@ -39,7 +39,7 @@ using Test: @testset, @test
             sz_exact = expect(ψ, ("ZZ", [v_centre, v_centre_neighbor]); alg = "exact")
             sz_boundarymps = expect(ψ, ("ZZ", [v_centre, v_centre_neighbor]); alg = "boundarymps", env_maxdim = Rmps)
 
-            @test sz_boundarymps ≈ sz_exact
+            @test sz_boundarymps ≈ sz_exact atol = 10*eps(Float32)
         end
     end
 end

@@ -201,6 +201,7 @@ from_matrices(data, F::Fusion) = F.copies.identity ? data : to_a!(similar(data),
 charge_position(F::Fusion, c) = (r = searchsorted(F.charges, c); isempty(r) ? 0 : first(r))
 
 function multiply_blocks!(data::AbstractVector{T}, C::Fusion, a::AbstractVector{T}, A::Fusion, b::AbstractVector{T}, B::Fusion) where {T}
+    TI.batched_device(data) && return multiply_on_device!(data, C, a, A, b, B)
     for (k, c) in enumerate(C.charges)
         i, j = charge_position(A, c), charge_position(B, c)
         if i == 0 || j == 0
@@ -210,6 +211,54 @@ function multiply_blocks!(data::AbstractVector{T}, C::Fusion, a::AbstractVector{
         end
     end
     return data
+end
+
+# On a device every BLAS call has a fixed cost, so all small products share one call in which each entry of
+# the result is a sum of its own. Column p of their table holds how many entries come before product p, the
+# offsets of the three matrices, m and n.
+const DEVICE_SUM_LENGTH = 256
+const DEVICE_SUM_WORK = 2^18
+function multiply_on_device!(data::AbstractVector{T}, C::Fusion, a, A::Fusion, b, B::Fusion) where {T}
+    table, entries, large = plan!(() -> device_products(C, A, B, data), C.products, (TI.storage_family(typeof(data)), A, B))
+    TI.parallel_for(sum_entry!, data, entries, data, a, b, table)
+    part(x, o, m, n) = reshape(view(x, (o + 1):(o + m * n)), m, n)
+    for (o, i, j, m, k, n) in large
+        TI.matrix_mul!(part(data, o, m, k), part(a, i, m, n), part(b, j, n, k))
+    end
+    return data
+end
+function device_products(C::Fusion, A::Fusion, B::Fusion, ref)
+    small, large = NTuple{6, Int}[], NTuple{6, Int}[]
+    entries = 0
+    for (p, c) in enumerate(C.charges)
+        i, j = charge_position(A, c), charge_position(B, c)
+        m, k = C.sizes[p]
+        n = i == 0 || j == 0 ? 0 : A.sizes[i][2]        # without a term the entry is zero
+        if n <= DEVICE_SUM_LENGTH && m * k * n <= DEVICE_SUM_WORK
+            push!(small, (entries, C.offsets[p], n == 0 ? 0 : A.offsets[i], n == 0 ? 0 : B.offsets[j], m, n))
+            entries += m * k
+        else
+            push!(large, (C.offsets[p], A.offsets[i], B.offsets[j], m, k, n))
+        end
+    end
+    table = Int32[small[p][r] for r in 1:6, p in eachindex(small)]
+    return copyto!(similar(ref, Int32, size(table)), table), entries, large
+end
+@inline function sum_entry!(e, c, a, b, table)
+    @inbounds begin
+        p = block_of(e, table)
+        rest = (e % Int32) - one(Int32) - table[1, p]
+        m, n = table[5, p], table[6, p]
+        column, row = divrem(rest, m)
+        i, j = table[3, p] + row + one(Int32), table[4, p] + column * n
+        x = zero(eltype(c))
+        for l in one(Int32):n
+            x += a[i] * b[j + l]
+            i += m
+        end
+        c[table[2, p] + rest + one(Int32)] = x
+    end
+    return
 end
 
 # c[m×k] = a[m×n] b[n×k], each starting after its offset. BLAS costs more than the smallest products.
