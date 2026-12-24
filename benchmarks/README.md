@@ -95,6 +95,21 @@ a boundary MPS to the same boson state on each device, checks the densities
 against exact contraction and runs Eagle at χ = 8. The full run adds a
 500-step spin chain and Eagle at χ = 16, 32 and 64.
 
+To check backend switching on CUDA, use a Julia environment containing
+this TNQS checkout, Adapt, CUDA, ITensors and TensorKit. From the TNQS
+root, with that environment active, run
+
+```julia
+include("benchmarks/gpu/backends.jl")
+```
+
+The [backend checks](gpu/backends.jl) run the same dense, U(1) spin
+and fermion circuits through all three backends in both precisions.
+They disable scalar indexing, check that states and messages remain on
+the GPU and compare observables with native CPU evolution. All three use
+sequential gates and BP so the sweep order stays fixed. The standard
+GPU suite also covers FST's batched paths.
+
 The comparison needs the local Git tag `v0.6.2`. It exports that release
 into a separate directory and instantiates each version in its own Julia
 environment. [The comparison runner](compare_eagle.jl) exports the v0.7
