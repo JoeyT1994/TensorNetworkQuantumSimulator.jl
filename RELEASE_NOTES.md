@@ -34,7 +34,7 @@ With the same sweep order, the difference fell below 1.6 × 10⁻¹⁴.
 
 ## What else is new?
 
-- **Native Julia tensors.** TNQS now runs simulations with its own tensor library.
+- **Native Julia tensors.** TNQS uses FastSimpleTensors.jl for tensor operations.
   ITensors.jl is optional and provides conversions for dense tensors.
 - **Conserved charges and fermions.** Use U(1) symmetry to conserve spin
   magnetization or boson number. The new `Fermion` and `Electron` sites
@@ -50,7 +50,7 @@ With the same sweep order, the difference fell below 1.6 × 10⁻¹⁴.
 
 ## Try a spin chain
 
-Install v0.7 from Julia’s package prompt with `add TensorNetworkQuantumSimulator@0.7`.
+With the v0.7 environment active, start Julia in the TNQS checkout.
 This example evolves a Néel state by one XXZ time step while conserving total
 spin along the z axis, then measures the magnetization at site 6.
 

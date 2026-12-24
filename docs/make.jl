@@ -1,10 +1,11 @@
 using TensorNetworkQuantumSimulator
+using TensorNetworkQuantumSimulator: FastSimpleTensors
 using Documenter
 
 DocMeta.setdocmeta!(TensorNetworkQuantumSimulator, :DocTestSetup, :(using TensorNetworkQuantumSimulator); recursive = true)
 
 makedocs(;
-    modules = [TensorNetworkQuantumSimulator],
+    modules = [TensorNetworkQuantumSimulator, FastSimpleTensors],
     authors = "Joseph Tindall <jtindall@flatironinstitute.org> and contributors",
     sitename = "TensorNetworkQuantumSimulator.jl",
     workdir = dirname(@__DIR__),

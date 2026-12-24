@@ -6,7 +6,7 @@ using Dictionaries: Dictionary, set!
 using FastSimpleGraphs
 import FastSimpleGraphs: graph, vertices, edges, remove_vertex!
 
-# Tensor-level functions come from TensorInterface, never from a tensor library directly.
+# Use the shared interface so TNQS algorithms stay independent of tensor storage.
 # `import` for the names this package extends with its own methods.
 using .TensorInterface: Algorithm, @Algorithm_str
 using .TensorInterface: inds, commonind, commoninds, unioninds, noncommonind, noncommoninds,

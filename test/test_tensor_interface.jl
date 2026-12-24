@@ -1,8 +1,32 @@
 @eval module $(gensym())
 using Test
+import FastSimpleTensors as FST
 using Adapt: adapt
 using TensorNetworkQuantumSimulator
 using TensorNetworkQuantumSimulator: TensorInterface as TI, bp_factors, setmessage!
+
+@testset "The tensor library stays behind the interface" begin
+    for (root, _, files) in walkdir(joinpath(@__DIR__, "..", "src")), file in files
+        path = joinpath(root, file)
+        endswith(file, ".jl") && !occursin("Backends", path) || continue
+        @test !occursin(r"NativeBackend|\bITensors\b|\.(layout|legs|sectors)\b", read(path, String))
+    end
+end
+
+@testset "Shared tensor types and operations" begin
+    @test TensorNetworkQuantumSimulator.Index === FST.Index
+    @test TensorNetworkQuantumSimulator.Tensor === FST.Tensor
+    @test TI === FST.TensorInterface
+    @test contract === FST.contract
+    i = FST.Index(2)
+    a = FST.from_array([1.0, 2.0], (i,))
+    b = FST.from_array([3.0, 4.0], (i,))
+    tn = TensorNetwork([a, b])
+    @test contract(tn; alg = "exact") ≈ FST.scalar(a * b) ≈ 11
+    ψ = zerostate(chain(2))
+    @test ψ[1] isa FST.Tensor
+    @test FST.commonind(ψ[1], ψ[2]) == only(virtualinds(ψ, only(edges(ψ))))
+end
 
 @testset "Converting a cache preserves the original" begin
     ψ = zerostate(chain(2))

@@ -4,7 +4,7 @@ CurrentModule = TensorNetworkQuantumSimulator
 
 # TensorNetworkQuantumSimulator.jl
 
-A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks of near-arbitrary geometry. Built on its own tensor library and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl).
+A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks of near-arbitrary geometry. It uses FastSimpleTensors.jl for tensor operations and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl) for graph operations.
 
 ![Overview of TensorNetworkQuantumSimulator.jl](mainfig.svg)
 
@@ -33,9 +33,19 @@ A Julia package for simulating quantum circuits, quantum dynamics and equilibriu
 
 ## Installation
 
-```julia
-julia> using Pkg; Pkg.add("TensorNetworkQuantumSimulator")
+For a registered release, run `pkg> add TensorNetworkQuantumSimulator` in Julia.
+
+This development branch uses a sibling checkout of FastSimpleTensors.jl.
+With access to both repositories, place `FastSimpleTensors.jl/` and
+`TensorNetworkQuantumSimulator.jl/` in the same directory. From the TNQS
+checkout, run the following command on Julia 1.12 or later.
+
+```sh
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
 ```
+
+On Julia 1.10 or 1.11, run `pkg> dev ../FastSimpleTensors.jl` in the active
+TNQS environment before instantiating.
 
 ## Tutorials
 

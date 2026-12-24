@@ -4,7 +4,7 @@
 
 ![Overview of TensorNetworkQuantumSimulator.jl](docs/src/mainfig.svg)
 
-A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks (TNs) of near-arbitrary geometry. Built on its own tensor library and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl).
+A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks (TNs) of near-arbitrary geometry. It uses FastSimpleTensors.jl for tensor operations and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl) for graph operations.
 
 The main workhorses of the simulation are _belief propagation_ (BP) and the _singular value decomposition_ for applying gates, and _BP_, _boundary MPS_, or _CTMRG_ for estimating expectation values, partition functions, and sampling. Circuits can be built directly in Julia or imported from OpenQASM 2 and [Qiskit.jl](https://github.com/Qiskit/Qiskit.jl).
 
@@ -57,9 +57,19 @@ Full documentation is available at **https://JoeyT1994.github.io/TensorNetworkQu
 
 ## Installation
 
-```julia
-julia> using Pkg; Pkg.add("TensorNetworkQuantumSimulator")
+For a registered release, run `pkg> add TensorNetworkQuantumSimulator` in Julia.
+
+This development branch uses a sibling checkout of FastSimpleTensors.jl.
+With access to both repositories, place `FastSimpleTensors.jl/` and
+`TensorNetworkQuantumSimulator.jl/` in the same directory. From the TNQS
+checkout, run the following command on Julia 1.12 or later.
+
+```sh
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
 ```
+
+On Julia 1.10 or 1.11, run `pkg> dev ../FastSimpleTensors.jl` in the active
+TNQS environment before instantiating.
 
 Julia's package manager installs FastSimpleGraphs.jl automatically from
 [General](https://github.com/JuliaRegistries/General/tree/master/F/FastSimpleGraphs).
@@ -416,7 +426,7 @@ The package was strongly influenced by [ITensorNetworks](https://github.com/ITen
 
 ## Upgrading from v0.6 to v0.7
 
-TNQS now stores all states as native tensors. If you passed a vector of dense
+TNQS now uses `FastSimpleTensors.Tensor` for every state. If you passed a vector of dense
 `ITensor`s to `TensorNetwork`, use `TNQS.TensorNetwork(TNQS.Tensor.(ts))`.
 Call `TNQS.contract` and `TNQS.inner` on TNQS networks. For operations on individual
 tensors, [import ITensors and convert them](#using-itensors). You can remove any

@@ -4,7 +4,6 @@ using Test
 @testset "TensorNetworkQuantumSimulator.jl" begin
     include("test_constructors.jl")
     include("test_tensor_interface.jl")
-    include("test_native_backend.jl")
     include("test_symmetry.jl")
     include("test_fermions.jl")
     include("test_sites.jl")

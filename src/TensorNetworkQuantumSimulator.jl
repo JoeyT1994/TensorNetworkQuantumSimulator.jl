@@ -1,6 +1,5 @@
 module TensorNetworkQuantumSimulator
 
-include("tensor_interface.jl")
 include("Backends/Backends.jl")
 include("imports.jl")
 

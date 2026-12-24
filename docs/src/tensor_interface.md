@@ -1,11 +1,12 @@
 # Tensor Interface
 
-The package has its own tensor library in `src/Backends/Native`, for dense tensors and for tensors that
-conserve charges or hold fermions. To add a local
-basis, state or operator, use the [site registry](states.md). This page covers
-the interface for contributors working on tensor operations.
+FastSimpleTensors.jl provides dense, charge-conserving and fermionic tensors.
+TNQS imports `Tensor`, `Index` and `TensorInterface` directly from that package.
+A tensor created in either package can be used in the other without conversion.
+To add a local basis, state or operator, use the [site registry](states.md).
 
 ```@docs
+FastSimpleTensors
 TensorNetworkQuantumSimulator.TensorInterface
 ```
 
@@ -33,7 +34,7 @@ true
 
 ## Using ITensors
 
-TNQS runs simulations with its own tensors. If you want to use an ITensors
+TNQS uses FastSimpleTensors.jl for simulations. If you want to use an ITensors
 operation on part of a state, add ITensors to your simulation project once.
 
 ```julia
@@ -83,11 +84,11 @@ A few details matter when exchanging tensors.
 
 ## Indices and tensors
 
-The native backend defines the following two types.
+FastSimpleTensors.jl defines the following two types.
 
 ```@docs
-TensorNetworkQuantumSimulator.NativeBackend.Index
-TensorNetworkQuantumSimulator.NativeBackend.Tensor
+TensorNetworkQuantumSimulator.Index
+TensorNetworkQuantumSimulator.Tensor
 ```
 
 ```@meta

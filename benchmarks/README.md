@@ -7,7 +7,7 @@ one example at a larger bond dimension.
 
 The [ITensors timings](itensors.md) and the ITensors rows below are historical
 measurements from before the backend was removed. The current ITensors
-extension converts tensors and leaves the simulation code unchanged.
+extension in FastSimpleTensors.jl converts dense tensors.
 
 ```sh
 OPENBLAS_NUM_THREADS=1 julia --project=. --startup-file=no --threads=4 benchmarks/run.jl
@@ -66,8 +66,10 @@ bash benchmarks/gpu/popeye.sh full     # Add long evolution and larger Eagle siz
 bash benchmarks/gpu/popeye.sh compare  # Full run plus CPU and v0.6.2 Eagle timings
 ```
 
-This sends the current source, including local edits, to a fresh directory in
-your Popeye home. It submits one Slurm job to the `gpu` partition with a one-hour
+The runner expects FastSimpleTensors.jl next to the TNQS checkout. It sends
+both packages' working sources, including local edits, to a private directory
+in your Popeye home. Git history, manifests and credentials stay local.
+The runner submits one Slurm job to the `gpu` partition with a one-hour
 limit. The terminal prints the remote directory and local log path. The log
 comes back when the job finishes. The job loads Julia 1.12.7 from Popeye's
 `modules/2.5-20261027` collection.
