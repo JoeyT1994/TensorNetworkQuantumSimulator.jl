@@ -22,7 +22,7 @@ end
 
 # An explicit edge sequence disables batching when the BP options are resolved.
 function use_batched_bp(alg::Algorithm"bp", bpc::BeliefPropagationCache)
-    choice = get(alg.kwargs, :batched, nothing)
+    choice = native_batching(get(alg.kwargs, :batched, nothing))
     choice === false && return false
     network(bpc) isa TensorNetworkState && !isempty(vertices(bpc)) || return false
     update_alg = alg.kwargs.message_update_alg

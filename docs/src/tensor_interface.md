@@ -32,6 +32,53 @@ julia> TI.diagonal(S) ≈ [3.0] && err ≈ 1 / 10
 true
 ```
 
+## Choosing a tensor backend
+
+TNQS uses FastSimpleTensors by default. To enable the other two libraries
+in your simulation environment, run `pkg> add ITensors TensorKit` once.
+You can also install just one. Importing a package leaves the choice unchanged.
+
+```julia
+using TensorNetworkQuantumSimulator
+import ITensors, TensorKit
+ψ = zerostate(chain(3))
+set_tensor_backend!(:itensors)
+ϕ, _ = apply_gates([("Ry", 1, 0.4), ("CNOT", [1, 2])], ψ)
+z = with_tensor_backend(:tensorkit) do
+    expect(ϕ, ("Z", 2); alg = "exact")
+end
+@assert tensor_backend() == :itensors
+set_tensor_backend!(:fst)
+```
+
+| Choice | Dense contractions | Tensor SVD and QR |
+| --- | --- | --- |
+| `:fst` | FST labelled products and native fused kernels | FST with LinearAlgebra |
+| `:itensors` | ITensor multiplication | ITensors |
+| `:tensorkit` | TensorMap contractions | TensorKit |
+
+FST owns the labelled storage for all three choices. For a symmetric tensor,
+FST handles charge fusion and fermionic signs and calls the selected library
+on each compatible matrix block. The truncation policy stays the same.
+Ordinary array operations, Hermitian eigenproblems and the network contraction
+order are independent of the choice. This selection also affects standalone
+FST tensors in the same scope.
+
+The optional backends use the general gate and message algorithms.
+Leave `batched` unset or use `batched=false` with these backends. Explicit
+`batched=true` requires FST. For CUDA workflows use FST with CUDA.jl.
+Switching libraries does not transfer a state between CPU and GPU.
+
+Use a scoped choice for concurrent calculations. A session default applies
+to all tasks without an override. On Julia 1.10, explicitly select the
+backend inside each newly spawned task.
+
+```@docs
+TensorNetworkQuantumSimulator.tensor_backend
+TensorNetworkQuantumSimulator.set_tensor_backend!
+TensorNetworkQuantumSimulator.with_tensor_backend
+```
+
 ## Using ITensors
 
 TNQS uses FastSimpleTensors.jl for simulations. If you want to use an ITensors
@@ -78,9 +125,8 @@ A few details matter when exchanging tensors.
   a tag. TNQS identifies an index by its ID and prime level alone. If two
   ITensors indices differ only in their tags and must stay distinct, give
   one a fresh ID with `IT.sim` everywhere it occurs before converting.
-- Older development versions offered a `tensor_backend` preference. You can
-  remove it from `LocalPreferences.toml`. Importing ITensors enables conversion
-  while all TNQS simulation routines continue to use native tensors.
+- Replace the old `tensor_backend` preference in `LocalPreferences.toml`
+  with the runtime selector above.
 
 ## Indices and tensors
 

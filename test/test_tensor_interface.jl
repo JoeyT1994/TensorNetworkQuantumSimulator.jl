@@ -5,6 +5,13 @@ using Adapt: adapt
 using TensorNetworkQuantumSimulator
 using TensorNetworkQuantumSimulator: TensorInterface as TI, bp_factors, setmessage!
 
+@testset "Default tensor backend" begin
+    @test tensor_backend() === :fst
+    @test with_tensor_backend(tensor_backend, FST) === :fst
+    @test_throws ArgumentError set_tensor_backend!(:unknown)
+    @test tensor_backend() === :fst
+end
+
 @testset "The tensor library stays behind the interface" begin
     for (root, _, files) in walkdir(joinpath(@__DIR__, "..", "src")), file in files
         path = joinpath(root, file)

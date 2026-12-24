@@ -34,8 +34,9 @@ With the same sweep order, the difference fell below 1.6 × 10⁻¹⁴.
 
 ## What else is new?
 
-- **Native Julia tensors.** TNQS uses FastSimpleTensors.jl for tensor operations.
-  ITensors.jl is optional and provides conversions for dense tensors.
+- **Switchable tensor backends.** FastSimpleTensors.jl is the default.
+  Import ITensors.jl or TensorKit.jl to run contractions, SVD and QR with
+  that library on the same state. CUDA batching uses the default backend.
 - **Conserved charges and fermions.** Use U(1) symmetry to conserve spin
   magnetization or boson number. The new `Fermion` and `Electron` sites
   track exchange signs and support parity or particle-number conservation.
@@ -65,6 +66,19 @@ gates = trotter_gates(H, siteinds(ψ), -0.1im)
 ψ, _ = apply_gates(gates, ψ; apply_kwargs = (; maxdim = 16))
 real(expect(ψ, ("Z", 6); alg = "bp"))  # ≈ -0.990033
 ```
+
+With TensorKit installed, repeat the measurement on the same state.
+The previous backend is restored when the block finishes.
+
+```julia
+import TensorKit
+with_tensor_backend(:tensorkit) do
+    real(expect(ψ, ("Z", 6); alg = "bp"))
+end
+```
+
+To change the session default, use `set_tensor_backend!(:itensors)` after
+`import ITensors`, or `set_tensor_backend!(:fst)` to switch back.
 
 For a larger example, [compare your simulation with IBM’s Eagle data](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/docs/src/kicked_ising.md).
 New tutorials also cover [Bose–Hubbard expansion](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/docs/src/bose_hubbard_expansion.md),

@@ -6,8 +6,22 @@ environment. The first command times all seven examples. The second runs
 one example at a larger bond dimension.
 
 The [ITensors timings](itensors.md) and the ITensors rows below are historical
-measurements from before the backend was removed. The current ITensors
-extension in FastSimpleTensors.jl converts dense tensors.
+measurements from an earlier implementation. To benchmark today's backends,
+add the optional libraries to your simulation environment, then run from the
+TNQS checkout. Each report names the selected backend.
+
+```julia
+using TensorNetworkQuantumSimulator
+import ITensors, TensorKit
+include("benchmarks/run.jl")
+for backend in (:fst, :itensors, :tensorkit)
+    with_tensor_backend(backend) do
+        run_benchmarks("small")
+    end
+end
+```
+
+To benchmark the default without importing either optional library, run
 
 ```sh
 OPENBLAS_NUM_THREADS=1 julia --project=. --startup-file=no --threads=4 benchmarks/run.jl

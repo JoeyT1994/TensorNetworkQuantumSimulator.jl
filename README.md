@@ -73,8 +73,35 @@ TNQS environment before instantiating.
 
 Julia's package manager installs FastSimpleGraphs.jl automatically from
 [General](https://github.com/JuliaRegistries/General/tree/master/F/FastSimpleGraphs).
-To work with [ITensors.jl](#using-itensors), add `ITensors` to your project
-and import it alongside TNQS.
+FastSimpleTensors (FST) is the default. To try another tensor backend, add
+`ITensors` or `TensorKit` to your simulation project and import it alongside TNQS.
+
+## Choosing a tensor backend
+
+Switch for one calculation with `with_tensor_backend`, or set a default for
+the Julia session with `set_tensor_backend!`. Existing states work with all
+three choices.
+
+```julia
+using TensorNetworkQuantumSimulator
+import ITensors, TensorKit
+
+ψ = zerostate(chain(3))
+tensor_backend()                 # :fst
+mz = with_tensor_backend(:tensorkit) do
+    expect(ψ, ("Z", 2); alg = "exact")
+end
+tensor_backend()                 # :fst again
+set_tensor_backend!(:itensors)
+ϕ, errors = apply_gates([("Ry", 1, 0.4), ("CNOT", [1, 2])], ψ)
+set_tensor_backend!(:fst)
+```
+
+The selection controls tensor contractions, SVD and QR. FST supplies the
+shared storage, index labels, charge bookkeeping and fermion signs. Native
+batching requires `:fst`. See [backend details](docs/src/tensor_interface.md#choosing-a-tensor-backend)
+for scope and device support, or [Using ITensors](#using-itensors) to convert
+individual tensors.
 
 ## Quick Start
 
@@ -430,7 +457,9 @@ TNQS now uses `FastSimpleTensors.Tensor` for every state. If you passed a vector
 `ITensor`s to `TensorNetwork`, use `TNQS.TensorNetwork(TNQS.Tensor.(ts))`.
 Call `TNQS.contract` and `TNQS.inner` on TNQS networks. For operations on individual
 tensors, [import ITensors and convert them](#using-itensors). You can remove any
-old `tensor_backend` setting from `LocalPreferences.toml`.
+old `tensor_backend` setting from `LocalPreferences.toml`. Use the
+[runtime selector](#choosing-a-tensor-backend) to change the library used
+for contractions and decompositions.
 
 Existing gate tuples, site aliases and `register_op!(...; sitedim = ...)` still work.
 The spin tags remain `S=1/2` and `S=1`. If you override a spin site’s dimension
