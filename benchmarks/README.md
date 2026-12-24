@@ -43,6 +43,78 @@ each sample, outside the timer. On Julia versions that report compilation
 time, the runner retries samples that include compilation. MiB measures
 the total bytes allocated during a run, which can exceed peak memory use.
 
+## CPU and GPU comparisons
+
+The [release comparison](gpu/popeye.md) covers v0.6.2 and v0.7 on the
+127-qubit Eagle circuit. It reports Xeon and A100 timings on the same
+Popeye node and includes a separate CPU comparison on Apple M5 Max.
+For 20 steps at θₕ = 0.7, v0.7 ran faster on the CPU at χ = 8 and on
+the GPU at χ = 16, 32 and 64.
+
+| χ | v0.7 CPU (s) | v0.7 GPU (s) | CPU time / GPU time |
+| ---: | ---: | ---: | ---: |
+| 8 | 2.258 | 2.773 | 0.81× |
+| 16 | 5.235 | 3.652 | 1.43× |
+| 32 | 31.998 | 9.196 | 3.48× |
+| 64 | 335.193 | 40.042 | 8.37× |
+
+From the repository root on a Mac with an active `ssh popeye` connection, run
+
+```sh
+bash benchmarks/gpu/popeye.sh          # Smoke test
+bash benchmarks/gpu/popeye.sh full     # Add long evolution and larger Eagle sizes
+bash benchmarks/gpu/popeye.sh compare  # Full run plus CPU and v0.6.2 Eagle timings
+```
+
+This sends the current source, including local edits, to a fresh directory in
+your Popeye home. It submits one Slurm job to the `gpu` partition with a one-hour
+limit. The terminal prints the remote directory and local log path. The log
+comes back when the job finishes. The job loads Julia 1.12.7 from Popeye's
+`modules/2.5-20261027` collection.
+
+The smoke test times dense spins, U(1) spins and fermions in single and double
+precision. It measures the default CPU path and three GPU modes, with both
+updates sequential, gates batched, then gates and BP batched. It also fits
+a boundary MPS to the same boson state on each device, checks the densities
+against exact contraction and runs Eagle at χ = 8. The full run adds a
+500-step spin chain and Eagle at χ = 16, 32 and 64.
+
+The comparison needs the local Git tag `v0.6.2`. It exports that release
+into a separate directory and instantiates each version in its own Julia
+environment. [The comparison runner](compare_eagle.jl) exports the v0.7
+graph and ordered two-qubit gates so v0.6.2 runs the same circuit. Two
+workers use separate sets of four cores. One times the CPU trajectories
+while the other runs the GPU checks and timings. Both use one BLAS thread.
+
+To reproduce the CPU comparison locally, start in a checkout of v0.7
+with its environment instantiated. Use a temporary directory so the old
+release and its dependencies stay separate from your checkout.
+
+```sh
+dir=$(mktemp -d)
+git archive v0.6.2 Project.toml src ext | tar -xf - -C "$dir"
+julia --startup-file=no --project="$dir" -e 'using Pkg; Pkg.instantiate()'
+julia --startup-file=no --project=. benchmarks/compare_eagle.jl export "$dir/edges"
+for project in . "$dir"; do
+    OPENBLAS_NUM_THREADS=1 julia --startup-file=no --threads=4 --project="$project" \
+        benchmarks/compare_eagle.jl cpu "$dir/edges" 8 16 32 64
+done
+```
+
+On a machine with a CUDA GPU you can run the same checks directly.
+
+```sh
+julia --project=benchmarks/gpu -e 'using Pkg; Pkg.instantiate()'
+OPENBLAS_NUM_THREADS=1 julia --project=benchmarks/gpu --threads=4 benchmarks/gpu/run.jl full
+```
+
+Timings are medians of three runs after warm-up, with GPU synchronization.
+At χ = 64 the CPU comparison times one 20-step trajectory after a six-step
+warm-up. CPU and GPU MiB are cumulative allocations. The pool peak is the
+highest live allocation in the CUDA memory pool across those runs, when
+supported. A separate CUPTI trace reports copies during the batched
+single-precision dense circuit when available.
+
 ## Eagle at larger bond dimensions
 
 The same machine and thread counts as the [small run](baseline.md) were used

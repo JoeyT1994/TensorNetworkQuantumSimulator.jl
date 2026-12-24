@@ -1,0 +1,144 @@
+# CPU and GPU benchmarks for v0.6.2 and v0.7
+
+The A100 overtook the Xeon between χ = 8 and χ = 16 on the 127-qubit
+Eagle circuit. At χ = 64, v0.7 took **40.04 s on the GPU and 335.19 s on
+the CPU**. For the [small circuits](#small-circuits-on-v07), the CPU won
+every comparison.
+
+## Eagle timings on Popeye
+
+Each time covers 20 steps in ComplexF64 at θₕ = 0.7, with a measurement
+of qubit 62 after every step. The [runner](../compare_eagle.jl) exports
+the graph and ordered two-qubit gates from v0.7 so that both releases apply
+the same 127 Rx and 144 Rzz gates per step. Both use a cutoff of 1e-12,
+BP tolerance of 1e-8 and a limit of 25 BP iterations. Timings include
+gate construction, evolution and measurement. The initial state and its
+transfer to the GPU are outside the timer.
+
+| χ | v0.6.2 CPU (s) | v0.7 CPU (s) | CPU speedup | v0.6.2 GPU (s) | v0.7 GPU (s) | GPU speedup | v0.7 CPU time / GPU time |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 5.157 | 2.258 | 2.28× | 38.699 | 2.773 | 13.95× | 0.81× |
+| 16 | 9.878 | 5.235 | 1.89× | 42.317 | 3.652 | 11.59× | 1.43× |
+| 32 | 46.014 | 31.998 | 1.44× | 49.132 | 9.196 | 5.34× | 3.48× |
+| 64 | 379.659 | 335.193 | 1.13× | 67.767 | 40.042 | 1.69× | 8.37× |
+
+CPU and GPU speedups divide the v0.6.2 time by the v0.7 time on the
+same device. The last column compares devices within v0.7. A value above
+one there means the GPU was faster. Each release uses its own default
+execution path. In particular, v0.7 batches GPU updates by default.
+
+Times are medians of three runs after a full warm-up. At χ = 64, CPU
+time is one complete trajectory after a six-step warm-up. Each GPU
+trajectory finishes with a device synchronization.
+
+## Independent CPU comparison on Apple M5 Max
+
+The same ordered circuit ran on a single Mac with Julia 1.12.7, four Julia
+threads and one BLAS thread. The v0.6.2 environment used ITensors 0.9.32
+and NDTensors 0.4.32. Final ⟨Z₆₂⟩ agreed between releases within 1.36e-14.
+The largest relative improvement was at χ = 8. The small difference at
+χ = 64 is based on a single timed trajectory per release.
+
+| χ | v0.6.2 CPU (s) | v0.7 CPU (s) | CPU speedup |
+| ---: | ---: | ---: | ---: |
+| 8 | 2.604 | 1.096 | 2.38× |
+| 16 | 5.471 | 3.372 | 1.62× |
+| 32 | 35.811 | 30.449 | 1.18× |
+| 64 | 374.351 | 356.821 | 1.05× |
+
+## Popeye setup
+
+- 2026-12-23, Popeye job 2552438 on a single Intel Xeon Platinum 8362 node with one NVIDIA A100 PCIe 40 GB
+- Julia 1.12.7, CUDA.jl 6.6.0, runtime 12.9.0, NVIDIA driver 580.196.07
+- v0.6.2 at `8602af4` with ITensors 0.9.34 and NDTensors 0.4.35
+- v0.7 at `b74c28d` with the boundary initialization fix, using the native backend
+- FastSimpleGraphs.jl at `d9e0760`, with the same Julia source as registered v0.1.0
+- Two workers on separate sets of four cores, each with four Julia threads and one BLAS thread
+
+Run `bash benchmarks/gpu/popeye.sh compare` from the repository root with
+an active Popeye SSH connection and the local `v0.6.2` tag. The CPU and GPU
+workers run concurrently. The two releases run sequentially on each worker.
+CUDA.jl flagged the cluster's Julia module as an unofficial build.
+
+All 88 assertions in the v0.7 GPU suite passed with scalar GPU indexing
+disabled. The remaining sections describe v0.7.
+
+## Eagle accuracy and memory
+
+The CPU uses sequential updates and the v0.7 GPU batches gates and belief
+propagation (BP). On this loopy graph, the BP sweep order shifts the final
+observable slightly. The largest absolute CPU–GPU difference in the table
+is 1.40e-5. A separate batched CPU check with the same sweep order as the GPU
+agreed with all four GPU results within 1.56e-14.
+
+| χ | CPU ⟨Z₆₂⟩ | GPU ⟨Z₆₂⟩ | Absolute difference | GPU pool peak (GiB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 0.7380397760 | 0.7380257900 | 1.40e-5 | 1.23 |
+| 16 | 0.6319579019 | 0.6319508289 | 7.07e-6 | 3.86 |
+| 32 | 0.5497595747 | 0.5497631041 | 3.53e-6 | 19.94 |
+| 64 | 0.5112899212 | 0.5112917771 | 1.86e-6 | 36.20 |
+
+Peak memory is the highest live allocation in the CUDA pool across the
+three timed samples. The cumulative allocation counter in the log also
+counts memory that was freed and reused.
+
+## Small circuits on v0.7
+
+The CPU was faster on all six [small workloads](workloads.jl). The GPU
+benefited from batching in each case. Each simulation takes three steps
+on a 3×3 spin grid or a six-site ring, with χ capped at 4.
+
+All times are in milliseconds. The CPU and first GPU column use sequential
+updates. The next two GPU columns batch only the gates, then both the gates
+and BP. Batching speedup divides sequential GPU time by fully batched GPU
+time. Each numerical comparison uses the same precision and BP sweep order
+on both devices. The error is the largest across all three GPU modes.
+
+| Circuit | Type | CPU | GPU | GPU gates | GPU gates + BP | Batching speedup | Max CPU–GPU error |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dense | ComplexF32 | 13.588 | 208.218 | 161.428 | 151.307 | 1.38× | 5.97e-7 |
+| Dense | ComplexF64 | 12.794 | 227.257 | 172.419 | 91.572 | 2.48× | 2.78e-15 |
+| U(1) | ComplexF32 | 12.807 | 70.444 | 52.080 | 33.298 | 2.12× | 5.96e-7 |
+| U(1) | ComplexF64 | 11.926 | 92.339 | 48.716 | 32.603 | 2.83× | 1.55e-15 |
+| Fermions | ComplexF32 | 14.810 | 87.811 | 65.225 | 37.237 | 2.36× | 6.56e-7 |
+| Fermions | ComplexF64 | 14.211 | 109.070 | 62.649 | 36.810 | 2.96× | 1.22e-15 |
+
+A separate CUPTI trace of the fully batched dense ComplexF32 run recorded
+1,005 host-to-device copies (139,192 bytes), 541 device-to-host copies
+(39,277 bytes) and 937 device-to-device copies (398,256 bytes).
+
+## Boundary MPS on v0.7
+
+The 3×3 Bose–Hubbard test evolves the state for four steps on the CPU, then
+fits a boundary MPS and measures all nine densities on each device at
+χenv = 8. Fitting and readout took **27.330 ms on CPU and 51.369 ms on GPU**.
+The GPU pool peaked at 71.94 MiB.
+
+| Initial messages | Max CPU–GPU difference | Max CPU vs exact | Max GPU vs exact |
+| --- | ---: | ---: | ---: |
+| Repeated columns before the fix | 2.91e-4 | 3.06e-4 | 1.46e-5 |
+| Independent columns with a fixed seed | 6.66e-16 | 2.03e-5 | 2.03e-5 |
+
+The first QR factorization previously had to complete a rank-deficient
+basis. A CPU-only perturbation of size 1e-14 in the initial messages
+changed the measured density by 2.96e-4. The [regression test](../../test/test_boundarymps.jl)
+checks sensitivity to that perturbation, repeatability and agreement
+with exact contraction of the evolved network. Exact contraction here
+still includes the truncation from time evolution. The original CPU–GPU
+agreement threshold remains 1e-6.
+
+## 500-step spin chain
+
+The six-site XXZ chain used χ = 8 and zero cutoff. The GPU used batched
+gates in single precision, and the CPU reference used sequential gates in
+double precision. All five samples passed the 1e-3 limit for local Pauli Z
+and 1e-4 limit for total spin drift. The last three samples showed the same
+live GPU memory after garbage collection and synchronization.
+
+| Step | Max local Z difference | Absolute total Sz | Live pool bytes |
+| ---: | ---: | ---: | ---: |
+| 100 | 9.08e-7 | 6.01e-8 | 81,104,492 |
+| 200 | 1.05e-6 | 6.10e-8 | 17,478,424 |
+| 300 | 2.30e-6 | 3.50e-8 | 17,479,448 |
+| 400 | 3.04e-6 | 6.12e-8 | 17,479,448 |
+| 500 | 2.01e-6 | 5.48e-8 | 17,479,448 |

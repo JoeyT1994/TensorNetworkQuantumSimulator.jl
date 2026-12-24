@@ -4,9 +4,34 @@
 
 ![Overview of TensorNetworkQuantumSimulator.jl](docs/src/mainfig.svg)
 
-A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks (TNs) of near-arbitrary geometry. Built on its own tensor library and [FastSimpleGraphs](https://github.com/JoeyT1994/FastSimpleGraphs.jl).
+A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks (TNs) of near-arbitrary geometry. Built on its own tensor library and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl).
 
 The main workhorses of the simulation are _belief propagation_ (BP) and the _singular value decomposition_ for applying gates, and _BP_, _boundary MPS_, or _CTMRG_ for estimating expectation values, partition functions, and sampling. Circuits can be built directly in Julia or imported from OpenQASM 2 and [Qiskit.jl](https://github.com/Qiskit/Qiskit.jl).
+
+## Performance on 127 qubits
+
+On the [IBM Eagle kicked Ising circuit](examples/ibm_eagle.jl), v0.7 ran up to
+**13.95× faster on the GPU** and **2.28× faster on the CPU** than v0.6.2.
+The CPU was still faster at χ = 8. At χ = 64, the GPU ran v0.7 **8.37× faster**
+than the CPU, finishing in 40 seconds versus 5 minutes 35 seconds.
+
+| χ | CPU v0.6.2 | CPU v0.7 | CPU speedup | GPU v0.6.2 | GPU v0.7 | GPU speedup |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 5.16 s | **2.26 s** | 2.28× | 38.70 s | 2.77 s | 13.95× |
+| 16 | 9.88 s | 5.24 s | 1.89× | 42.32 s | **3.65 s** | 11.59× |
+| 32 | 46.01 s | 32.00 s | 1.44× | 49.13 s | **9.20 s** | 5.34× |
+| 64 | 379.66 s | 335.19 s | 1.13× | 67.77 s | **40.04 s** | 1.69× |
+
+χ is the maximum bond dimension. **Bold** marks the fastest time in each row.
+The speedup columns compare releases on the same device, an Intel Xeon
+Platinum 8362 (4 Julia threads, 1 BLAS thread) or an NVIDIA A100 PCIe 40 GB.
+Each run covers 20 steps at θₕ = 0.7 in `ComplexF64`, measuring ⟨Z₆₂⟩ after
+every step.
+
+Times are medians of three runs after warm-up, except for one timed CPU run
+per release at χ = 64. GPU batching in v0.7 changes the BP update order.
+[See the accuracy checks and memory use](benchmarks/gpu/popeye.md) or
+[reproduce the comparison](benchmarks/README.md#cpu-and-gpu-comparisons).
 
 ## Documentation
 
@@ -36,8 +61,10 @@ Full documentation is available at **https://JoeyT1994.github.io/TensorNetworkQu
 julia> using Pkg; Pkg.add("TensorNetworkQuantumSimulator")
 ```
 
-TNQS includes its own tensor library. To work with [ITensors.jl](#using-itensors),
-add `ITensors` to your project and import it alongside TNQS.
+Julia's package manager installs FastSimpleGraphs.jl automatically from
+[General](https://github.com/JuliaRegistries/General/tree/master/F/FastSimpleGraphs).
+To work with [ITensors.jl](#using-itensors), add `ITensors` to your project
+and import it alongside TNQS.
 
 ## Quick Start
 
