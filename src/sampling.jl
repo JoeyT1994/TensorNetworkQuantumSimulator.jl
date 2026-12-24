@@ -1,14 +1,12 @@
-using StatsBase
-
 # Sample vertex v of the cache from its marginal. Returns the configuration (1, …, d), its
 # probability, the trace of the unnormalised marginal and the projector onto the configuration.
 function sample_vertex(cache::AbstractBeliefPropagationCache, v)
     ψv = network(cache)[v]
-    ρ = contract_optimal([incoming_messages(cache, v); ψv; dag(prime(ψv))])
-    ρ_tr = tr(ρ)
-    p = collect(real.(diag(array(ρ / ρ_tr))))
+    ρ = gram(contract_optimal([incoming_messages(cache, v); ψv; dag(prime(ψv))]))
+    ρ_tr = checked_normalizer(tr(ρ))
+    p = to_cpu(real.(diagonal(ρ) ./ ρ_tr))
     k = StatsBase.sample(eachindex(p), Weights(p))
-    return k, p[k], ρ_tr, adapt_like(ρ, onehot(only(inds(ρ; plev = 0)) => k))
+    return k, p[k], ρ_tr, adapt_like(ρ, basis_projector(only(inds(ρ; plev = 0)), k))
 end
 
 # Each sampler also returns the state it sampled from (gauged and rescaled, if `gauge_state`), which
@@ -30,7 +28,7 @@ function sample(
     probs_and_bitstrings = NamedTuple[]
     for j in 1:nsamples
         projected_bp_cache = copy(bp_cache)
-        bit_string = Dictionary{keytype(vertices(ψ)), Int}()
+        bit_string = Dictionary{vertextype(ψ), Int}()
         for v in vertices(ψ)
             k, _, _, P = sample_vertex(projected_bp_cache, v)
             # the sample itself is 0, …, d - 1
@@ -42,6 +40,15 @@ function sample(
     end
 
     return probs_and_bitstrings, network(bp_cache)
+end
+
+# Sweep messages towards the first sample, then sample back along the chain.
+# A single row (or a row with a single site) has no edges to sweep.
+function sampling_path(g)
+    nvertices(g) == 1 && return edgetype(g)[], collect(vertices(g))
+    ends = leaves(g)
+    seq = shortest_path(g, last(ends), first(ends))
+    return seq, [dst.(reverse(seq)); last(ends)]
 end
 
 function sample(
@@ -56,8 +63,8 @@ function sample(
         kwargs...,
     )
     norm_bmps_cache = BoundaryMPSCache(ψ, norm_env_maxdim; gauge_state, partition_by)
-    leaves = leaf_vertices(quotient_graph(supergraph(norm_bmps_cache)))
-    seq = QuotientEdge.(a_star(quotient_graph(supergraph(norm_bmps_cache)), last(leaves), first(leaves)))
+    path, rows = sampling_path(quotient(supergraph(norm_bmps_cache)))
+    seq, partitions = PartitionEdge.(path), Partition.(rows)
     norm_cache_message_update_kwargs = (; norm_cache_message_update_kwargs..., normalize = false)
     norm_bmps_cache = update(norm_bmps_cache; alg = "bp", edge_sequence = seq, maxiter = 1, message_update_alg = Algorithm("fitting"; norm_cache_message_update_kwargs...))
 
@@ -65,7 +72,7 @@ function sample(
     probs_and_bitstrings = NamedTuple[]
     for j in 1:nsamples
         p_over_q_approx, logq, bitstring = get_one_sample(
-            norm_bmps_cache, seq; projected_env_maxdim, kwargs...
+            norm_bmps_cache, partitions; projected_env_maxdim, kwargs...
         )
         push!(probs_and_bitstrings, (poverq = p_over_q_approx, logq = logq, bitstring = bitstring))
     end
@@ -169,17 +176,15 @@ end
 
 function get_one_sample(
         norm_bmps_cache::BoundaryMPSCache,
-        seq::Vector{<:QuotientEdge};
+        partitions::Vector{<:Partition};
         projected_env_maxdim::Integer,
         kwargs...,
     )
     norm_bmps_cache = copy(norm_bmps_cache)
-    cutoff, maxdim = 1.0e-10, projected_env_maxdim
 
-    bit_string = Dictionary{keytype(vertices(network(norm_bmps_cache))), Int}()
+    bit_string = Dictionary{vertextype(network(norm_bmps_cache)), Int}()
     p_over_q_approx = nothing
     logq = 0
-    partitions = [dst.(reverse(seq)); src(first(seq))]
     incoming_mps = nothing
     for (i, partition) in enumerate(partitions)
         p_over_q_approx, partition_logq, bit_string, =
@@ -188,12 +193,12 @@ function get_one_sample(
 
         if i < length(partitions)
             next_partition = partitions[i + 1]
-            pe = QuotientEdge(parent(partition), parent(next_partition))
+            pe = PartitionEdge(parent(partition), parent(next_partition))
 
             # Apply the (already projected) ket row to the running single-layer boundary MPS. The
             # cache messages are doubled ket/bra, so we feed the ket-only `incoming_mps` explicitly.
             mpo, mps, right_inds = bmps_apply_inputs(norm_bmps_cache, pe; incoming_mps)
-            outgoing_mps = generic_apply(mpo, mps, right_inds; cutoff, maxdim, normalize = false)
+            outgoing_mps = generic_apply(mpo, mps, right_inds; maxdim = projected_env_maxdim, normalize = false)
 
             es = sorted_edges(norm_bmps_cache, pe)
 
@@ -204,7 +209,7 @@ function get_one_sample(
             incoming_mps = outgoing_mps
         end
 
-        i > 2 && delete_interpartition_messages!(norm_bmps_cache, QuotientEdge(parent(partitions[i - 2]) => parent(partitions[i - 1])))
+        i > 2 && delete_interpartition_messages!(norm_bmps_cache, PartitionEdge(parent(partitions[i - 2]) => parent(partitions[i - 1])))
     end
 
     return p_over_q_approx, logq, bit_string
@@ -213,19 +218,17 @@ end
 #Sample along the column/ row specified by pv with the left incoming MPS message input and the right extractable from the cache
 function sample_partition!(
         norm_bmps_cache::BoundaryMPSCache,
-        partition::QuotientVertex,
+        partition::Partition,
         bit_string::Dictionary;
         kwargs...,
     )
     g = partition_graph(norm_bmps_cache, partition)
-    leaves = leaf_vertices(g)
-    seq = a_star(g, last(leaves), first(leaves))
+    seq, vs = sampling_path(g)
     !isempty(seq) && update_partition!(norm_bmps_cache, seq)
     logq = 0.0
     first_trace = nothing
-    vs = [dst.(reverse(seq)); last(leaves)]
     for (i, v) in enumerate(vs)
-        i > 1 && update_partition!(norm_bmps_cache, [NamedEdge(vs[i - 1] => v)])
+        i > 1 && update_partition!(norm_bmps_cache, [Edge(vs[i - 1] => v)])
         k, q, ρ_tr, P = sample_vertex(norm_bmps_cache, v)
         i == 1 && (first_trace = ρ_tr)
         # the sample itself is 0, …, d - 1
@@ -254,7 +257,7 @@ function certify_sample(
     s = siteinds(ψ)
     qv = sqrt(exp(inv(oftype(logq, length(vertices(ψ)))) * logq))
     for v in vertices(ψ)
-        P = adapt_like(ψproj[v], onehot(only(s[v]) => bitstring[v] + 1))
+        P = adapt_like(ψproj[v], basis_projector(only(s[v]), bitstring[v] + 1))
         setindex_preserve!(ψproj, ψproj[v] * P * inv(qv), v)
     end
 

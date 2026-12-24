@@ -1,11 +1,10 @@
 @eval module $(gensym())
 using Dictionaries: Dictionary
-using ITensors: datatype
+using TensorNetworkQuantumSimulator: datatype
 using Random
 using Statistics
 using TensorNetworkQuantumSimulator
 using Test: @testset, @test
-using NamedGraphs: NamedEdge, has_edge
 using TensorNetworkQuantumSimulator: virtualinds, tensors
 
 
@@ -13,7 +12,7 @@ using TensorNetworkQuantumSimulator: virtualinds, tensors
     Random.seed!(123)
 
     #Product State (all down) on hexagonal lattice
-    g = named_hexagonal_lattice_graph(2, 2)
+    g = hexagonal_lattice(2, 2)
     ψ = random_tensornetworkstate(ComplexF64, g, "S=1/2"; bond_dimension = 3)
     ψ = gauge_and_scale(ψ)
 

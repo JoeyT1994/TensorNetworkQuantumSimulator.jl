@@ -6,10 +6,10 @@ function expect(
     )
     # Validate the whole batch before the first exact contraction.
     parsed = map(obs -> collectobservable(obs, graph(ψ)), observables)
-    denom = norm_sqr(alg, ψ; contraction_sequence_kwargs)
+    denom = checked_normalizer(norm_sqr(alg, ψ; contraction_sequence_kwargs))
     out = map(parsed) do (op_strings, vs, coeff)
         iszero(coeff) && return coeff * zero(denom)
-        op_string_f = op_string_function(op_strings, vs)
+        op_string_f = op_string_function(ψ, op_strings, vs)
         ψOψ_tensors = norm_factors(ψ, collect(vertices(ψ)); op_strings = op_string_f)
         numer_seq = contraction_sequence(ψOψ_tensors; contraction_sequence_kwargs...)
         numer = scalar(contract(ψOψ_tensors; sequence = numer_seq))
@@ -34,7 +34,7 @@ Compute the expectation value of one or more observables on a tensor network sta
 
 # Arguments
 - `ψ::Union{TensorNetworkState, AbstractBeliefPropagationCache}`: The tensor network state or cache wrapping the state to measure the observable(s) on.
-- `observable::Union{Tuple, Vector{<:Tuple}}`: The observable(s) to measure. Should be a tuple or vector of tuples of the form `(ops, vertices, coeff=1)`.
+- `observable`: A tuple `(ops, vertices[, coefficient])`, a vector of such tuples, or a [`Hamiltonian`](@ref).
 
 # Keyword Arguments
 - `alg::Union{String, Nothing}`: The algorithm to use. Supported algorithms:
@@ -46,7 +46,8 @@ Compute the expectation value of one or more observables on a tensor network sta
 - `cache_update_kwargs...`: Keyword arguments passed to the `update` function when using `"bp"`, `"boundarymps"` or `"ctmrg"`.
 
 # Returns
-- A single number if measuring one observable, or a vector of numbers if measuring multiple observables.
+- A single number for one observable or the sum of the terms in a Hamiltonian.
+  A vector of tuples returns a separate value for each term.
 """
 function expect(ψ::Union{TensorNetworkState, AbstractBeliefPropagationCache}, observable; alg::Union{String, Nothing} = default_alg(ψ), kwargs...)
     algorithm_check(ψ, "expect", alg)
@@ -67,10 +68,10 @@ function expect(
     region = observable_region(cache, obs_vs)
 
     numer, denom = with_kernel_workspace() do
-        region_scalar(cache, region, op_string_function(op_strings, obs_vs)), region_scalar(cache, region, v -> "I")
+        region_scalar(cache, region, op_string_function(network(cache), op_strings, obs_vs)), region_scalar(cache, region, v -> "I")
     end
 
-    return coeff * numer / denom
+    return coeff * (numer / checked_normalizer(denom))
 end
 
 function expect(
@@ -82,10 +83,10 @@ function expect(
     op_strings, obs_vs, coeff = collectobservable(obs, graph(cache))
     iszero(coeff) && return zero(coeff)
 
-    op_string_f = op_string_function(op_strings, obs_vs)
+    op_string_f = op_string_function(network(cache), op_strings, obs_vs)
 
     numer, denom = path_contract(cache, obs_vs, op_string_f; bmps_messages_up_to_date)
-    return coeff * scalar(numer) / denom
+    return coeff * (scalar(numer) / checked_normalizer(denom))
 end
 
 function expect(
@@ -115,8 +116,11 @@ function expect(
             op_strings, obs_vs, coeff = collectobservable(obs, graph(cache))
             iszero(coeff) && return zero(coeff)
             region = observable_region(cache, obs_vs)
-            denom = get!(() -> region_scalar(cache, region, v -> "I"), denominators, region)
-            return coeff * region_scalar(cache, region, op_string_function(op_strings, obs_vs)) / denom
+            denom = get!(denominators, region) do
+                checked_normalizer(region_scalar(cache, region, v -> "I"))
+            end
+            numer = region_scalar(cache, region, op_string_function(network(cache), op_strings, obs_vs))
+            return coeff * (numer / denom)
         end
     end
 end
@@ -147,35 +151,41 @@ function expect(
 end
 
 #Process an observable into more readable form
-function collectobservable(obs::Tuple, g::NamedGraph)
+function collectobservable(obs::Tuple, g::Graph)
 
     coeff = length(obs) == 2 ? 1 : last(obs)
     verts = observables_vertices(obs, g)
+    # A list of individually valid edges can still visit the same site twice.
+    obs[2] isa AbstractVector{<:Edge} && !allunique(verts) &&
+        throw(ArgumentError("An observable must specify at most one operator per vertex."))
     op = obs[1]
 
-    length(op) != length(verts) && error("Invalid observable: need as many operators as vertices passed.")
-    if op isa String
-        op_strings = [string(o) for o in op]
-    elseif op isa Vector{<:String}
-        op_strings = [o for o in op]
+    op_strings = if op isa String
+        length(verts) == 1 ? [op] : [string(o) for o in op]
+    elseif op isa Vector{String}
+        op
     else
-        error("Invalid observable, did not recognize operator specification. Either a single string (one pauli character per vertex) or a vector of strings (one string per vertex) expected.")
+        throw(ArgumentError("Expected an operator name, a Pauli string or a vector of operator names."))
     end
+    length(op_strings) == length(verts) || throw(ArgumentError("Expected one operator per vertex."))
 
     return op_strings, verts, coeff
 end
 
-# Map each vertex to its operator string, defaulting to the identity "I" off the observable's support.
-function op_string_function(op_strings, vs)
-    op_dict = Dict(zip(vs, op_strings))
+# Map each vertex to its operator, defaulting to the identity "I" off the observable's support. An
+# operator is a name, or a tensor if it changes the charge of its site.
+function op_string_function(tns, op_strings, vs)
+    s = siteinds(tns)
+    graded = any(v -> any(isgraded, s[v]), vs)
+    op_dict = Dict(zip(vs, graded ? charge_linked_operators(op_strings, [only(s[v]) for v in vs]) : op_strings))
     return v -> get(op_dict, v, "I")
 end
 
-observables_vertices(observable::Tuple, g::NamedGraph) = collect_vertices(observable[2], g)
-observables_vertices(observables::Vector{<:Tuple}, g::NamedGraph) = unique(collect(Iterators.flatten(observables_vertices(obs, g) for obs in observables)))
+observables_vertices(observable::Tuple, g::Graph) = collect_vertices(g, observable[2])
+observables_vertices(observables::Vector{<:Tuple}, g::Graph) = unique(collect(Iterators.flatten(observables_vertices(obs, g) for obs in observables)))
 
-observable_groups(observable::Tuple, g::NamedGraph) = [observables_vertices(observable, g)]
-observable_groups(observables::Vector{<:Tuple}, g::NamedGraph) = [observables_vertices(o, g) for o in observables]
+observable_groups(observable::Tuple, g::Graph) = [observables_vertices(observable, g)]
+observable_groups(observables::Vector{<:Tuple}, g::Graph) = [observables_vertices(o, g) for o in observables]
 
 # The boundary MPS partitioning ("row" or "col") that keeps every group of vertices within one
 # partition. Single vertices sit in every row and column, so they constrain nothing; with no

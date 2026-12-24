@@ -1,23 +1,11 @@
-using Graphs: Graphs, has_vertex
-using NamedGraphs: NamedGraphs
 using Adapt
 
-abstract type AbstractTensorNetwork{V} <: AbstractNamedGraph{V} end
+abstract type AbstractTensorNetwork{V} <: AbstractGraph{V} end
 
 graph(tn::AbstractTensorNetwork) = not_implemented()
 tensors(tn::AbstractTensorNetwork) = not_implemented()
-NamedGraphs.rem_vertex!(tn::AbstractTensorNetwork, v) = not_implemented()
+remove_vertex!(tn::AbstractTensorNetwork, v) = not_implemented()
 add_tensor!(tn::AbstractTensorNetwork, tensor::Tensor, v) = not_implemented()
-
-Graphs.is_directed(::Type{<:AbstractTensorNetwork}) = false
-
-NamedGraphs.encoded_vertex(tn::AbstractTensorNetwork, vertex) = NamedGraphs.encoded_vertex(graph(tn), vertex)
-NamedGraphs.decoded_vertex(tn::AbstractTensorNetwork, code::Integer) = NamedGraphs.decoded_vertex(graph(tn), code)
-NamedGraphs.encoded_graph(tn::AbstractTensorNetwork) = NamedGraphs.encoded_graph(graph(tn))
-NamedGraphs.vertices(tn::AbstractTensorNetwork) = NamedGraphs.vertices(graph(tn))
-NamedGraphs.edges(tn::AbstractTensorNetwork) = NamedGraphs.edges(graph(tn))
-NamedGraphs.edgetype(tn::AbstractTensorNetwork) = NamedGraphs.edgetype(graph(tn))
-NamedGraphs.vertextype(tn::AbstractTensorNetwork) = NamedGraphs.vertextype(graph(tn))
 
 # A new index of dimension `d` for every edge of `g` (tagged `tags(e)`), under both orientations.
 function edge_indices(g::AbstractGraph, d::Integer; tags = e -> "")
@@ -25,19 +13,22 @@ function edge_indices(g::AbstractGraph, d::Integer; tags = e -> "")
     return merge(l, Dictionary(reverse.(collect(edges(g))), collect(l)))
 end
 
-virtualinds(tn::AbstractTensorNetwork, e::NamedEdge) = commoninds(tn[src(e)], tn[dst(e)])
-virtualind(tn::AbstractTensorNetwork, e::NamedEdge) = only(virtualinds(tn, e))
+virtualinds(tn::AbstractTensorNetwork, e::Edge) = commoninds(tn[src(e)], tn[dst(e)])
+virtualind(tn::AbstractTensorNetwork, e::Edge) = only(virtualinds(tn, e))
 
 # The legs a BP message carries for the virtual legs `l` of an edge: `l` itself (a form's virtual
 # legs already include every layer), and for a state's norm network also the bra copies `l′†`.
 message_legs(tn::AbstractTensorNetwork, l) = l
 message_inds(tn::AbstractTensorNetwork, e) = message_legs(tn, virtualinds(tn, e))
 
-default_message(tn::AbstractTensorNetwork, e::AbstractEdge) = adapt_like(tn, dense(delta(message_inds(tn, e))))
+function default_message(tn::AbstractTensorNetwork, e::AbstractEdge, adapt_message = tensor_adapter(tn))
+    return adapt_message(gram(dense(delta(message_inds(tn, e)))))
+end
 
-maxvirtualdim(tn::AbstractTensorNetwork) = maximum(e -> maximum(dim, virtualinds(tn, e)), edges(tn))
+maxvirtualdim(tn::AbstractTensorNetwork) = maximum(e -> maximum(dim, virtualinds(tn, e)), edges(tn); init = 1)
 
-uniqueinds(tn::AbstractTensorNetwork, v) = setdiff(inds(tn[v]), (i for vn in neighbors(tn, v) for i in inds(tn[vn])))
+uniqueinds(tn::AbstractTensorNetwork, v) =
+    filter!(!is_charge_leg, setdiff(inds(tn[v]), (i for vn in neighbors(tn, v) for i in inds(tn[vn]))))
 
 function setindex_preserve!(tn::AbstractTensorNetwork, value::Tensor, vertex)
     tensors(tn)[vertex] = value
@@ -58,8 +49,8 @@ function datatype(tn::AbstractTensorNetwork)
     return mapreduce(v -> datatype(tn[v]), promote_type, vertices(tn))
 end
 
-function map_tensors!(f::Function, tn::AbstractTensorNetwork)
-    for v in vertices(tn)
+function map_tensors!(f::Function, tn::AbstractTensorNetwork, vs = vertices(tn))
+    for v in vs
         setindex_preserve!(tn, f(tn[v]), v)
     end
     return tn
@@ -129,6 +120,8 @@ end
 """Add two tensornetworks together. The network structures need to be have the same graph structure"""
 function add(tn1::AbstractTensorNetwork, tn2::AbstractTensorNetwork)
     @assert graph(tn1) == graph(tn2)
+    # The direct-sum sector must be shared across the entire network.
+    is_connected(graph(tn1)) || throw(ArgumentError("Adding tensor networks requires a connected graph."))
 
     if tn1 isa TensorNetworkState && tn2 isa TensorNetworkState
         @assert siteinds(tn1) == siteinds(tn2)
@@ -138,16 +131,7 @@ function add(tn1::AbstractTensorNetwork, tn2::AbstractTensorNetwork)
 
     es = collect(edges(tn1))
     tn12 = copy(tn1)
-    new_edge_indices = Dict(
-        zip(
-            es,
-            [
-                new_index(
-                        dim(only(virtualinds(tn1, e))) + dim(only(virtualinds(tn2, e))),
-                    ) for e in es
-            ],
-        ),
-    )
+    new_edge_indices = Dict(e => directsum(virtualind(tn1, e), virtualind(tn2, e)) for e in es)
 
     #Create vertices of tn12 as direct sum of tn1[v] and tn2[v]. Work out the matching indices by matching edges. Make index tags those of tn1[v]
     for v in vertices(tn1)

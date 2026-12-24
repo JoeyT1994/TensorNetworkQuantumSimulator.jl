@@ -13,25 +13,42 @@ The limit ``\\alpha \\to 1`` recovers the von Neumann entropy ``S = -\\operatorn
 
 # Arguments
 - `ρ`: Density matrix as a plain Julia matrix.
-- `α`: Rényi index. Use `α = 1` for von Neumann entropy, `α = 2` for second Rényi entropy.
+- `α`: Rényi index. Use `α = 1` for the von Neumann entropy or `α = Inf` for the min-entropy.
 
 # Keyword Arguments
 - `normalize`: If `true` (default), normalise `ρ` by its trace before computing the entropy.
 """
 function renyi_entropy(ρ::AbstractMatrix, α::Real; normalize = true)
-    if normalize
-        ρ = ρ / tr(ρ)
+    isnan(α) && throw(DomainError(α, "The Rényi index cannot be NaN."))
+    normalize && (ρ = ρ / checked_normalizer(tr(ρ)))
+    λ = eigvals(Hermitian(ρ))
+    # Drop numerical zeros and small negative eigenvalues in approximate RDMs.
+    tol = 10 * eps(eltype(λ)) * maximum(abs, λ)
+    p = filter(>(tol), λ)
+    isempty(p) && throw(DomainError(tr(ρ), "The density matrix has no positive eigenvalues."))
+    normalize && (p ./= sum(p))
+    α == 0 && return log(length(p))
+    α == 1 && return -sum(x -> x * log(x), p)
+    α == 2 && normalize && return -log(sum(abs2, p))
+
+    # Near one, evaluate log(sum(p^α)) as log1p(sum(p * (p^(α-1) - 1))).
+    δ = α - 1
+    if abs(δ) < 0.1 && (normalize || isone(sum(p)))
+        return -log1p(sum(x -> x * expm1(δ * log(x)), p)) / δ
     end
-    λs = eigvals(Hermitian(ρ))
-    # approximate density matrices can have small negative eigenvalues: drop them with the zeros
-    filter!(>(10 * eps(real(eltype(λs)))), λs)
-    α == 1 && return -sum(p -> p * log(p), λs)  # von Neumann limit
-    return log(sum(λs .^ α)) / (1 - α)
+
+    # Factor out the largest power before summing. Even when every p^α
+    # underflows, at least one term in the scaled sum is exactly one.
+    scale = α < 0 ? minimum(p) : maximum(p)
+    isinf(α) && return -log(scale)
+    logscale = log(scale)
+    return -logscale - (logscale + log(sum(x -> (x / scale)^α, p))) / δ
 end
 
 function matricize(a::Tensor, row_inds = inds(a; plev = 0))
+    row_inds isa Index && (row_inds = (row_inds,))
     col_inds = prime.(row_inds)
-    return array(a * combiner(row_inds) * combiner(col_inds))
+    return matrix(a, row_inds, col_inds)
 end
 
 """
@@ -55,7 +72,7 @@ function renyi_entropy(a::Tensor, row_inds = inds(a; plev = 0); normalize = true
 end
 
 """
-    renyi_entropy(bp_cache::BeliefPropagationCache, e::NamedEdge; α)
+    renyi_entropy(bp_cache::BeliefPropagationCache, e::Edge; α)
 
 Compute the Rényi entropy of order `α` across the bond `e` using the BP messages stored
 in `bp_cache`.
@@ -73,20 +90,20 @@ BP fixed point). Requires the cache to already be updated.
 """
 function renyi_entropy(
     bp_cache::BeliefPropagationCache,
-    e::NamedEdge;
+    e::Edge;
     α::Real
 )
     m1, m2 = message(bp_cache, e), message(bp_cache, reverse(e))
     edge_ind = only(virtualinds(bp_cache, e))
     root_m2 = first(pseudo_sqrt_inv_sqrt(m2))
 
-    ρ =(m1 * replaceind(root_m2, prime(edge_ind), prime(edge_ind, 2)))* root_m2
-    ρ= replaceind(ρ, prime(edge_ind, 2), prime(edge_ind))
+    ρ = (gram(m1) * replaceind(root_m2, prime(edge_ind), prime(edge_ind, 2))) * root_m2
+    ρ = replaceind(ρ, prime(edge_ind, 2), prime(edge_ind))
     return renyi_entropy(ρ; α)
 end
 
 """
-    renyi_entropy(tns::TensorNetworkState, e::NamedEdge; alg, α)
+    renyi_entropy(tns::TensorNetworkState, e::Edge; alg, α)
 
 Compute the Rényi entropy of order `α` across the bond `e` of a `TensorNetworkState`.
 
@@ -103,13 +120,13 @@ updating the cache explicitly and calling `renyi_entropy(bp_cache, e; α)`.
 - `α`: Rényi index.
 - `cache_update_kwargs`: Keyword arguments for the BP `update` (default `default_bp_update_kwargs(tns)`).
 """
-function renyi_entropy(tns::TensorNetworkState, e::NamedEdge; alg, α::Real, kwargs...)
+function renyi_entropy(tns::TensorNetworkState, e::Edge; alg, α::Real, kwargs...)
     algorithm_check(tns, "edge_entropy", alg)
     return renyi_entropy(Algorithm(alg), tns, e; α, kwargs...)
 end
 
 function renyi_entropy(
-        alg::Algorithm"bp", tns::TensorNetworkState, e::NamedEdge;
+        alg::Algorithm"bp", tns::TensorNetworkState, e::Edge;
         α::Real, cache_update_kwargs = default_bp_update_kwargs(tns)
     )
     return renyi_entropy(converged_cache(alg, tns; cache_update_kwargs), e; α)

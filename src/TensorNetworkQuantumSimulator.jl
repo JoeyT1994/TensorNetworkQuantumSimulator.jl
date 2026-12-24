@@ -4,12 +4,16 @@ include("tensor_interface.jl")
 include("Backends/Backends.jl")
 include("imports.jl")
 
-include("operators.jl")
 include("siteinds.jl")
+include("operators.jl")
+include("SiteTypes/spin.jl")
+include("SiteTypes/boson.jl")
+include("SiteTypes/fermion.jl")
 include("TensorNetworks/abstracttensornetwork.jl")
 include("TensorNetworks/tensornetwork.jl")
 include("TensorNetworks/tensornetworkstate.jl")
 include("TensorNetworks/tensornetworkstate_constructors.jl")
+include("TensorNetworks/symmetry.jl")
 include("contraction_sequences.jl")
 include("contract.jl")
 include("Forms/abstractform.jl")
@@ -19,12 +23,15 @@ include("MessagePassing/abstractbeliefpropagationcache.jl")
 include("MessagePassing/beliefpropagationcache.jl")
 include("MessagePassing/boundarympscache.jl")
 include("MessagePassing/loopcorrection.jl")
-include("graph_ops.jl")
-include("Planar/planar_embedding.jl")
 include("MessagePassing/ctmrg_rules.jl")
 include("MessagePassing/ctmrg.jl")
 include("utils.jl")
 include("kernel_hooks.jl")
+
+include("Batched/batched_arrays.jl")
+include("Batched/batched_tensors.jl")
+include("Batched/batched_bp.jl")
+include("Batched/batched_gates.jl")
 
 include("Apply/apply_gates.jl")
 include("Apply/simple_update.jl")
@@ -33,6 +40,7 @@ include("Apply/gate_definitions.jl")
 include("circuit_import.jl")
 include("qasm.jl")
 include("expect.jl")
+include("hamiltonian.jl")
 include("norm_sqr.jl")
 include("inner.jl")
 include("normalize.jl")
@@ -42,30 +50,41 @@ include("entanglement.jl")
 include("truncate.jl")
 include("rdm.jl")
 
-# extends the backend library's own functions for package types, so it comes last
-include("Backends/ITensorsCompat.jl")
+# The graph layer is FastSimpleGraphs: its names are available from this package too.
+for name in names(FastSimpleGraphs)
+    name === :FastSimpleGraphs || @eval export $name
+end
 
+# Graph names exported by TNQS through v0.6.
+const NamedGraph = Graph
+const NamedEdge = Edge
+const named_grid = grid
+const named_path_graph = chain
+const named_comb_tree = comb_tree
+const named_hexagonal_lattice_graph = hexagonal_lattice
+const named_triangular_lattice_graph = triangular_lattice
+const edge_color = edge_coloring
+const nv = nvertices
+const rem_vertex = remove_vertex
+const rem_vertex! = remove_vertex!
+export NamedGraph, NamedEdge, named_grid, named_path_graph, named_comb_tree,
+    named_hexagonal_lattice_graph, named_triangular_lattice_graph, edge_color,
+    nv, rem_vertex, rem_vertex!
 
 export
-    vertices,
-    edges,
-    add_edge,
-    degree,
     apply_gates,
     apply_gates_full_update,
     apply_circuit,
     register_gate!,
     register_alias!,
     unregister_gate!,
-    rem_vertex!,
     truncate,
     expect,
-    is_tree,
+    Hamiltonian,
+    trotter_gates,
     maxvirtualdim,
     siteinds,
-    edge_color,
     zerostate,
-    named_grid,
     sample,
     TensorNetworkState,
     tensornetworkstate,
@@ -82,18 +101,12 @@ export
     identity_tensornetworkstate,
     random_tensornetwork,
     inner,
-    named_comb_tree,
-    named_hexagonal_lattice_graph,
-    named_path_graph,
-    neighbors,
-    center,
-    NamedGraph,
-    NamedEdge,
-    graph,
     datatype,
     scalartype,
     BoundaryMPSCache,
     CTMRGCache,
+    register_site!,
+    register_state!,
     register_op!,
     op,
     state,
@@ -114,26 +127,13 @@ export
     map_virtualinds!,
     map_tensors,
     map_tensors!,
-    rem_vertex,
-    src,
-    dst,
     normalize,
     QuadraticForm,
     BilinearForm,
     sample_certified,
     sample_directly_certified,
-    vertextype,
     virtualind,
     virtualinds,
-    nv,
-    heavy_hexagonal_lattice,
-    named_triangular_lattice_graph,
-    kagome_lattice,
-    penrose_tiling,
-    PlanarEmbedding,
-    planar_embedding,
-    vertex_polygon,
-    lieb_lattice,
     rescale,
     renyi_entropy,
     von_neumann_entanglement_entropy,
@@ -145,6 +145,7 @@ export
     reduced_density_matrix,
     rdm,
     norm_factors,
+    drop_symmetry,
     toriccode_groundstate,
     ising_partitionfunction
 end

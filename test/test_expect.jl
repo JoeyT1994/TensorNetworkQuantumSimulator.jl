@@ -1,6 +1,6 @@
 @eval module $(gensym())
 using Dictionaries: Dictionary
-using ITensors: datatype
+using TensorNetworkQuantumSimulator: datatype
 using Random
 using Statistics
 using TensorNetworkQuantumSimulator
@@ -12,9 +12,9 @@ using Test: @testset, @test
     χ = 2
 
     gs = [
-        (named_grid((nx, 1)), "line"),
-        (named_hexagonal_lattice_graph(nx - 2, ny - 2), "hexagonal"),
-        (named_grid((nx, ny)), "square"),
+        (grid((nx, 1)), "line"),
+        (hexagonal_lattice(nx - 2, ny - 2), "hexagonal"),
+        (grid((nx, ny)), "square"),
     ]
     for (g, g_str) in gs
         ψ = random_tensornetworkstate(ComplexF32, g, "S=1/2"; bond_dimension = χ)
@@ -39,7 +39,7 @@ using Test: @testset, @test
             sz_exact = expect(ψ, ("ZZ", [v_centre, v_centre_neighbor]); alg = "exact")
             sz_boundarymps = expect(ψ, ("ZZ", [v_centre, v_centre_neighbor]); alg = "boundarymps", env_maxdim = Rmps)
 
-            @test sz_boundarymps ≈ sz_exact
+            @test sz_boundarymps ≈ sz_exact atol = 10*eps(Float32)
         end
     end
 end

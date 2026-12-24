@@ -1,53 +1,21 @@
 using LinearAlgebra
-using StatsBase
+using StatsBase: StatsBase, Weights
 
 using Dictionaries: Dictionary, set!
 
-using Graphs: has_edge, center, steiner_tree, is_tree, vertices, nv, ne
-
-using SimpleGraphConverter
-using SimpleGraphAlgorithms: edge_color
-
-using NamedGraphs
-using NamedGraphs:
-    AbstractNamedGraph,
-    AbstractGraph,
-    AbstractEdge,
-    rename_vertices,
-    edges,
-    vertextype,
-    add_vertex!,
-    neighbors,
-    leafless_edge_induced_subgraphs,
-    src,
-    dst,
-    subgraph,
-    is_connected,
-    degree,
-    add_edge,
-    a_star,
-    add_edge!,
-    leaf_vertices,
-    post_order_dfs_edges,
-    add_vertex,
-    rem_edge,
-    rem_vertex,
-    add_edges,
-    rem_vertex!
-
-using NamedGraphs: named_grid, named_hexagonal_lattice_graph, named_triangular_lattice_graph, named_comb_tree, named_path_graph
+using FastSimpleGraphs
+import FastSimpleGraphs: graph, vertices, edges, remove_vertex!
 
 # Tensor-level functions come from TensorInterface, never from a tensor library directly.
 # `import` for the names this package extends with its own methods.
 using .TensorInterface: Algorithm, @Algorithm_str
 using .TensorInterface: inds, commonind, commoninds, unioninds, noncommonind, noncommoninds,
-    hascommoninds, dim, plev, tags, isgraded,
+    hascommoninds, dim, plev, tags, isgraded, same_space, ungraded, charges, charge_leg, is_charge_leg,
+    symmetry, is_fermionic, reduce_charge, twist, gram, metric_dag, outward, link_index, basis_projector, from_matrix,
     dag, prime, noprime, sim, replaceind, replaceinds,
     new_index, from_array, random_tensor, onehot, delta, dense, combiner, combinedind, directsum,
-    scalar, apply, map_diag, factorize_svd, truncated_svd, truncation_strategy,
-    array, fused_norm_message, fused_norm_scalar, with_kernel_workspace
+    scalar, apply, map_diag, factorize_svd, truncated_svd, truncation_strategy, kept_singular_values,
+    to_cpu, matrix, diagonal, fused_norm_message, fused_norm_scalar, with_kernel_workspace
 import .TensorInterface: contract, truncate, inner, uniqueinds, datatype, scalartype
 
 using Adapt: adapt
-
-using TypeParameterAccessors: unspecify_type_parameters

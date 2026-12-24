@@ -1,16 +1,16 @@
 """
-    zerostate(g::NamedGraph)
+    zerostate(g::Graph[, s])
 
-Tensor network for vacuum state on given graph, i.e all spins up
+Product of the first local basis vector at each vertex (spin up or bosonic vacuum).
 """
-function zerostate(eltype, g::NamedGraph, s::Dictionary = siteinds("S=1/2", g))
-    return tensornetworkstate(eltype, v -> "↑", g, s)
+function zerostate(eltype, g::Graph, s::Dictionary = siteinds("S=1/2", g))
+    return tensornetworkstate(eltype, v -> basis_vector(dim(only(s[v])), 1), g, s)
 end
 
-zerostate(g::NamedGraph, s::Dictionary = siteinds("S=1/2", g)) = zerostate(Float64, g, s)
+zerostate(g::Graph, s::Dictionary = siteinds("S=1/2", g)) = zerostate(Float64, g, s)
 
 """
-    identity_tensornetworkstate(eltype, g::NamedGraph, s::Dictionary = siteinds("S=1/2", g; inds_per_site = 2))
+    identity_tensornetworkstate(eltype, g::Graph, s::Dictionary = siteinds("S=1/2", g; inds_per_site = 2))
 
 Construct a bond-dimension-1 `TensorNetworkState` representing the identity matrix on graph `g`.
 
@@ -18,7 +18,7 @@ It expects an even number `n` of physical indices on each vertex, with the
 first half being the "ket" indices and the second half the "bra" indices; index `i` is paired with
 index `n/2 + i`.
 """
-function identity_tensornetworkstate(eltype, g::NamedGraph, s::Dictionary = siteinds("S=1/2", g; inds_per_site = 2))
+function identity_tensornetworkstate(eltype, g::Graph, s::Dictionary = siteinds("S=1/2", g; inds_per_site = 2))
     links = edge_indices(g, 1; tags = e -> "e$(src(e))_$(dst(e))")
     ts = Dictionary{vertextype(g), Tensor}()
     for v in vertices(g)
@@ -36,10 +36,10 @@ function identity_tensornetworkstate(eltype, g::NamedGraph, s::Dictionary = site
     return TensorNetworkState(TensorNetwork(ts, g), s)
 end
 
-identity_tensornetworkstate(g::NamedGraph, s::Dictionary = siteinds("S=1/2", g; inds_per_site = 2)) = identity_tensornetworkstate(Float64, g, s)
+identity_tensornetworkstate(g::Graph, s::Dictionary = siteinds("S=1/2", g; inds_per_site = 2)) = identity_tensornetworkstate(Float64, g, s)
 
 """
-    toriccode_groundstate(n::Int, s::Dictionary = siteinds("S=1/2", named_grid((n, n); periodic = true)))
+    toriccode_groundstate(n::Int, s::Dictionary = siteinds("S=1/2", grid((n, n); periodic = true)))
 
 Construct an exact bond-dimension-2 tensor network state for the ground state of
 Kitaev's toric code on an `n × n` torus. The state lives on a periodic `n × n`
@@ -49,23 +49,24 @@ If passing your own `siteinds`, they must have a single qubit index per vertex
 of a periodic `n × n` named grid.
 
 # Arguments
-- `n`: linear size of the torus (so the lattice has `n^2` sites).
+- `n`: linear size of the torus, at least 3 so each site has four distinct neighbours.
 - `s`: site indices keyed by vertex of the periodic grid. Defaults to a fresh
   `S=1/2` site for each vertex.
 
 Returns a [`TensorNetworkState`](@ref) of bond dimension 2.
 """
-function toriccode_groundstate(n::Int, s::Dictionary = siteinds("S=1/2", named_grid((n,n); periodic = true)))
-    g = named_grid((n, n); periodic = true)
+function toriccode_groundstate(n::Int, s::Dictionary = siteinds("S=1/2", grid((n,n); periodic = true)))
+    n >= 3 || throw(ArgumentError("A toric code on a simple periodic grid needs n ≥ 3."))
+    g = grid((n, n); periodic = true)
     l = edge_indices(g, 2)
     # |11⟩ ± |22⟩ on a pair of legs
     bell(a, b, sign) = onehot(ComplexF64, a => 1) * onehot(ComplexF64, b => 1) + sign * onehot(ComplexF64, a => 2) * onehot(ComplexF64, b => 2)
     tensors = Dictionary{vertextype(g), Tensor}()
     for v in vertices(g)
-        north = l[NamedEdge((mod1(v[1] + 1, n), v[2]) => v)]
-        east = l[NamedEdge((v[1], mod1(v[2] + 1, n)) => v)]
-        south = l[NamedEdge(v => (mod1(v[1] - 1, n), v[2]))]
-        west = l[NamedEdge(v => (v[1], mod1(v[2] - 1, n)))]
+        north = l[Edge((mod1(v[1] + 1, n), v[2]) => v)]
+        east = l[Edge((v[1], mod1(v[2] + 1, n)) => v)]
+        south = l[Edge(v => (mod1(v[1] - 1, n), v[2]))]
+        west = l[Edge(v => (v[1], mod1(v[2] - 1, n)))]
         # north pairs with east on even sites and with west on odd ones; south with the other
         a, b = iseven(sum(v)) ? (east, west) : (west, east)
         sv = only(s[v])
@@ -75,7 +76,7 @@ function toriccode_groundstate(n::Int, s::Dictionary = siteinds("S=1/2", named_g
 end
 
 """
-    ising_partitionfunction(g::NamedGraph, β::Real; Js::Dictionary = Dictionary(edges(g), [1.0 for e in edges(g)]))
+    ising_partitionfunction(g::Graph, β::Real; Js::Dictionary = Dictionary(edges(g), [1.0 for e in edges(g)]))
 
 Construct a bond-dimension-2 tensor network whose full contraction equals the
 partition function ``Z(β) = \\sum_{\\{σ\\}} \\exp(β \\sum_{(u, v)} J_{uv} σ_u σ_v)``
@@ -94,7 +95,7 @@ of the classical Ising model on graph `g` at inverse temperature `β`.
 Returns a `TensorNetwork` (not a `TensorNetworkState`); contract it to obtain
 ``Z(β)``.
 """
-function ising_partitionfunction(g::NamedGraph, β::Real; Js::Dictionary = Dictionary(edges(g), [1.0 for e in edges(g)]))
+function ising_partitionfunction(g::Graph, β::Real; Js::Dictionary = Dictionary(edges(g), [1.0 for e in edges(g)]))
     links = edge_indices(g, 2; tags = e -> "e$(src(e))_$(dst(e))")
 
     # symmetric sqrt of Boltzmann matrix W = exp(β σσ')

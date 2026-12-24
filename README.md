@@ -4,9 +4,34 @@
 
 ![Overview of TensorNetworkQuantumSimulator.jl](docs/src/mainfig.svg)
 
-A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks (TNs) of near-arbitrary geometry. Built on top of [ITensors](https://github.com/ITensor/ITensors.jl) and [NamedGraphs](https://github.com/ITensor/NamedGraphs.jl).
+A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks (TNs) of near-arbitrary geometry. Built on its own tensor library and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl).
 
 The main workhorses of the simulation are _belief propagation_ (BP) and the _singular value decomposition_ for applying gates, and _BP_, _boundary MPS_, or _CTMRG_ for estimating expectation values, partition functions, and sampling. Circuits can be built directly in Julia or imported from OpenQASM 2 and [Qiskit.jl](https://github.com/Qiskit/Qiskit.jl).
+
+## Performance on 127 qubits
+
+On the [IBM Eagle kicked Ising circuit](examples/ibm_eagle.jl), v0.7 ran up to
+**13.95× faster on the GPU** and **2.28× faster on the CPU** than v0.6.2.
+The CPU was still faster at χ = 8. At χ = 64, the GPU ran v0.7 **8.37× faster**
+than the CPU, finishing in 40 seconds versus 5 minutes 35 seconds.
+
+| χ | CPU v0.6.2 | CPU v0.7 | CPU speedup | GPU v0.6.2 | GPU v0.7 | GPU speedup |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 5.16 s | **2.26 s** | 2.28× | 38.70 s | 2.77 s | 13.95× |
+| 16 | 9.88 s | 5.24 s | 1.89× | 42.32 s | **3.65 s** | 11.59× |
+| 32 | 46.01 s | 32.00 s | 1.44× | 49.13 s | **9.20 s** | 5.34× |
+| 64 | 379.66 s | 335.19 s | 1.13× | 67.77 s | **40.04 s** | 1.69× |
+
+χ is the maximum bond dimension. **Bold** marks the fastest time in each row.
+The speedup columns compare releases on the same device, an Intel Xeon
+Platinum 8362 (4 Julia threads, 1 BLAS thread) or an NVIDIA A100 PCIe 40 GB.
+Each run covers 20 steps at θₕ = 0.7 in `ComplexF64`, measuring ⟨Z₆₂⟩ after
+every step.
+
+Times are medians of three runs after warm-up, except for one timed CPU run
+per release at χ = 64. GPU batching in v0.7 changes the BP update order.
+[See the accuracy checks and memory use](benchmarks/gpu/popeye.md) or
+[reproduce the comparison](benchmarks/README.md#cpu-and-gpu-comparisons).
 
 ## Documentation
 
@@ -15,7 +40,7 @@ Full documentation is available at **https://JoeyT1994.github.io/TensorNetworkQu
 - [Getting Started](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/getting_started/) — complete tutorial from lattice definition to measurement
 - [Graphs](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/graphs/) — lattice constructors and graph utilities
 - [Tensor Networks](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/states/) — `TensorNetwork` and `TensorNetworkState` types
-- [Gate Application](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/gates/) — circuits, simple update, and supported gates
+- [Gate Application](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/gates/) — Hamiltonians, Trotter steps, circuits and supported gates
 - [Circuits from Qiskit](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/qiskit/) — importing OpenQASM 2 and Qiskit.jl circuits
 - [Using from Python](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/python/) — calling the package from Python with juliacall
 - [Expectation Values](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/expectation_values/) — observables, norms, and reduced density matrices
@@ -23,8 +48,12 @@ Full documentation is available at **https://JoeyT1994.github.io/TensorNetworkQu
 - [Sampling](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/sampling/) — bitstring sampling with optional certification
 - [Caches](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/caches/) — `BeliefPropagationCache`, `BoundaryMPSCache`, and `CTMRGCache` in depth
 - [Advanced Topics](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/advanced/) — GPU support, loop corrections, precision control
-- [IBM's Kicked Ising Experiment](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/kicked_ising/) — reproducing the 127-qubit Eagle experiment on a laptop
+- [2D Bose–Hubbard expansion](docs/src/bose_hubbard_expansion.md) — compare the expansion of a pair at different interaction strengths
+- [3D Heisenberg quench](docs/src/heisenberg_quench.md) — measure Néel imbalance across disorder realizations
+- [2D quantum scrambling](docs/src/scrambling.md) — follow the spread of a local operator using an out-of-time-order correlator
+- [Simulating IBM's 127-qubit experiment](docs/src/kicked_ising.md) — plot the 20-step magnetization curve alongside IBM's raw and mitigated Eagle data
 - [API Reference](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/api/) — complete function reference
+- [Tensor Interface](docs/src/tensor_interface.md) — tensor operations and index conventions
 
 ## Installation
 
@@ -32,35 +61,34 @@ Full documentation is available at **https://JoeyT1994.github.io/TensorNetworkQu
 julia> using Pkg; Pkg.add("TensorNetworkQuantumSimulator")
 ```
 
+Julia's package manager installs FastSimpleGraphs.jl automatically from
+[General](https://github.com/JuliaRegistries/General/tree/master/F/FastSimpleGraphs).
+To work with [ITensors.jl](#using-itensors), add `ITensors` to your project
+and import it alongside TNQS.
+
 ## Quick Start
+
+Evolve a 5×5 transverse-field Ising model for 50 time steps, then measure its
+energy and the magnetization at the center of the lattice.
 
 ```julia
 using TensorNetworkQuantumSimulator
 
-# 1. Define a graph (5x5 square lattice)
-g = named_grid((5, 5))
-
-# 2. Create an initial state (all spins up, ComplexF32 precision)
+g = grid((5, 5))
 ψ = tensornetworkstate(ComplexF32, v -> "↑", g, "S=1/2")
+H = Hamiltonian("TFI", g; J = 1.0, hx = 2.5)
 
-# 3. Build a circuit layer (1st-order Trotter step of the transverse-field Ising model)
-J, hx, dt = 1.0, 2.5, 0.01
-layer = []
-append!(layer, ("Rx", [v], 2 * hx * dt) for v in vertices(g))
-ec = edge_color(g, 4)
-for colored_edges in ec
-    append!(layer, ("Rzz", pair, 2 * J * dt) for pair in colored_edges)
-end
+dt = 0.01
+gates = trotter_gates(H, siteinds(ψ), -im * dt)
+ψ, errors = apply_gates(repeat(gates, 50), ψ; apply_kwargs = (; maxdim = 10))
 
-# 4. Apply 50 layers of the circuit
-apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
-circuit = reduce(vcat, [layer for _ in 1:50])
-ψ, errors = apply_gates(circuit, ψ; apply_kwargs)
-
-# 5. Measure an expectation value
-sz_bp = expect(ψ, ("Z", (3, 3)); alg = "bp")
-sz_bmps = expect(ψ, ("Z", (3, 3)); alg = "boundarymps", env_maxdim = 10)
+energy = expect(ψ, H; alg = "bp")
+mz = expect(ψ, ("Z", (3, 3)); alg = "bp")
 ```
+
+The same [Hamiltonian interface](docs/src/gates.md#hamiltonians-and-time-evolution)
+supports XYZ, XXZ, Heisenberg, Bose–Hubbard and custom terms. You can also build
+a circuit gate by gate or import one from Qiskit.
 
 ## Usage Guide
 
@@ -68,22 +96,22 @@ sz_bmps = expect(ψ, ("Z", (3, 3)); alg = "boundarymps", env_maxdim = 10)
 
 ![Built-in lattice geometries](docs/src/lattices.svg)
 
-The starting point of most calculations is a `NamedGraph` that encodes the geometry of your tensor network. Vertices correspond to qubits (or qutrits, bosonic sites, etc.) and edges correspond to pairs of sites that directly interact. Built-in constructors are provided for common lattices:
+The starting point of most calculations is a `Graph` that encodes the geometry of your tensor network. Vertices correspond to qubits (or qutrits, bosonic sites, etc.) and edges correspond to pairs of sites that directly interact. Built-in constructors are provided for common lattices:
 
 ```julia
-g = named_grid((5, 5))                          # 2D square lattice
-g = named_grid((3, 3, 3); periodic = true)      # 3D periodic cubic lattice
-g = named_hexagonal_lattice_graph(4, 4)         # hexagonal lattice
+g = grid((5, 5))                          # 2D square lattice
+g = grid((3, 3, 3); periodic = true)      # 3D periodic cubic lattice
+g = hexagonal_lattice(4, 4)         # hexagonal lattice
 g = heavy_hexagonal_lattice(5, 5)               # heavy-hexagonal lattice (IBM topology)
 g = lieb_lattice(5, 5)                          # Lieb lattice
-g = named_triangular_lattice_graph(5, 5)        # triangular lattice
+g = triangular_lattice(5, 5)        # triangular lattice
 g = kagome_lattice(3, 3)                        # kagome lattice
 g = penrose_tiling(3)                           # Penrose rhombus tiling
-g = named_path_graph(10)                        # 1D chain (MPS)
-g = named_comb_tree((4, 4))                     # comb tree
+g = chain(10)                        # 1D chain (MPS)
+g = comb_tree((4, 4))                     # comb tree
 ```
 
-Custom graphs can also be built directly with [NamedGraphs.jl](https://github.com/ITensor/NamedGraphs.jl) or inferred from imported quantum circuits with `build_graph_from_circuit(circuit)`.
+Custom graphs can also be built directly with [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl) or inferred from imported quantum circuits with `build_graph_from_circuit(circuit)`.
 
 ### Constructing Tensor Networks and States
 
@@ -101,6 +129,10 @@ Z = contract(Z_tn; alg = "bp")
 # Product TensorNetworkState (all spins up, bond dimension 1)
 ψ = tensornetworkstate(v -> "↑", g, "S=1/2")
 
+# Bosons with occupations 0 through 5, and a spin-3/2 product state
+ψ_b = tensornetworkstate(v -> "Vacuum", g, "Boson"; nmax = 5)
+ψ_s = tensornetworkstate(v -> "Up", g, "Spin"; S = 3//2)
+
 # Random TensorNetworkState with bond dimension 4 and ComplexF32 elements
 ψ = random_tensornetworkstate(ComplexF32, g, "S=1/2"; bond_dimension = 4)
 
@@ -114,24 +146,38 @@ s = siteinds("S=1/2", g; inds_per_site = 2)
 
 The optional first argument sets the element type (`Float64` by default). Use `ComplexF32` or `ComplexF64` for complex-valued states.
 
-### Building Circuits
+### Using ITensors
 
-A circuit is a `Vector` of gates to be applied sequentially. Each gate is specified as a tuple `(gate_string, vertices, parameter)` or as a raw `ITensor`:
+Install ITensors once in your simulation project with `Pkg.add("ITensors")`.
+Importing it enables conversions in both directions, even if you already have a state.
 
 ```julia
-layer = []
-# Single-site rotations
-append!(layer, ("Rx", [v], 2 * hx * dt) for v in vertices(g))
-append!(layer, ("Rz", [v], 2 * hz * dt) for v in vertices(g))
+import TensorNetworkQuantumSimulator as TNQS
+import ITensors as IT
 
-# Two-site gates, grouped by edge coloring for efficiency
-ec = edge_color(g, 4)  # 4 = coordination number of the square lattice
-for colored_edges in ec
-    append!(layer, ("Rzz", pair, 2 * J * dt) for pair in colored_edges)
-end
+ψ = TNQS.zerostate(TNQS.chain(2))
+A = IT.ITensor(ψ[1])    # TNQS → ITensors
+ψ[1] = TNQS.Tensor(A)   # ITensors → TNQS
 ```
 
-The `edge_color` function identifies groups of non-overlapping edges. Non-overlapping gates within a group are applied in parallel during the simulation. The second argument should be the coordination number (maximum vertex degree) of the graph.
+Use `IT.Index(i)` and `TNQS.Index(j)` for individual indices. The conversions
+copy the data and preserve shared bonds. They support dense tensors without
+symmetry sectors. [See how to flip a spin in ITensors and return it to TNQS](docs/src/tensor_interface.md#using-itensors).
+
+### Building Circuits
+
+The quick start’s TFI step can also be written as gate tuples. Each `Rx`
+applies half the field rotation, and each bond gets one `Rzz` gate.
+
+```julia
+J, hx, dt = 1.0, 2.5, 0.01
+field = [("Rx", [v], hx * dt) for v in vertices(g)]
+bonds = [("Rzz", e, 2 * J * dt) for group in edge_coloring(g) for e in group]
+layer = [field; bonds; field]
+```
+
+Each group contains disjoint bonds, so `apply_gates` can reuse the BP environment
+within a group. Use `edge_coloring(g, k)` to request a specific number of groups.
 
 Circuits exported as OpenQASM 2 (e.g. via Python Qiskit's `qasm2.dumps`) or built with Qiskit.jl can also be imported directly with `circuit_from_qasm` and `circuit_from_qiskit`; see [Circuits from Qiskit](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/qiskit/).
 
@@ -140,6 +186,7 @@ Circuits exported as OpenQASM 2 (e.g. via Python Qiskit's `qasm2.dumps`) or buil
 Apply gates to the TNS using `apply_gates`. The `apply_kwargs` control bond dimension truncation during the SVD:
 
 ```julia
+circuit = repeat(layer, 50)
 apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
 ψ, errors = apply_gates(circuit, ψ; apply_kwargs)
 ```
@@ -227,7 +274,7 @@ Reduce the bond dimension of an existing TNS:
 
 ## Supported Gates
 
-Gates are specified as tuples of the form `(gate_string, vertices)` or `(gate_string, vertices, parameter)`. The vertices can be a vector of one or two graph vertices, or a `NamedEdge` for two-qubit gates. All parameterised gates follow the Qiskit convention.
+Gates are specified as tuples of the form `(gate_string, vertices)` or `(gate_string, vertices, parameter)`. The vertices can be a vector of one or two graph vertices, or a `Edge` for two-qubit gates. All parameterised gates follow the Qiskit convention.
 
 **One-qubit gates** (parameter in parentheses where required):
 
@@ -262,13 +309,13 @@ Custom gates can be registered for the session with `register_op!` and `register
 
 ## GPU Support
 
-GPU support is enabled for all operations. Load the relevant Julia GPU package (e.g. CUDA.jl or Metal.jl) and transfer the state or cache:
+To run contractions on a GPU, load the relevant Julia package (e.g. CUDA.jl or Metal.jl) and transfer the state or cache.
 
 ```julia
 using TensorNetworkQuantumSimulator
-using CUDA
+import CUDA
 
-g = named_grid((8, 8))
+g = grid((8, 8))
 ψ_cpu = random_tensornetworkstate(ComplexF32, g; bond_dimension = 8)
 ψ_gpu = CUDA.cu(ψ_cpu)
 
@@ -276,7 +323,10 @@ g = named_grid((8, 8))
 @time expect(ψ_gpu, ("Z", (1, 1)); alg = "boundarymps", env_maxdim = 16)
 ```
 
-Caches can also be transferred: `CUDA.cu(BeliefPropagationCache(ψ))`. Significant speedups are seen on NVIDIA GPUs at moderate to large bond dimensions.
+To move a cache, use `CUDA.cu(BeliefPropagationCache(ψ_cpu))`. CUDA batches
+disjoint gates and BP updates by default. To keep sequential BP while batching
+gates, pass `cache_update_kwargs = (; batched = false)` to `apply_gates`.
+See [GPU support](docs/src/advanced.md#gpu-support) for details.
 
 ## Algorithm Guide
 
@@ -292,32 +342,52 @@ Caches can also be transferred: `CUDA.cu(BeliefPropagationCache(ψ))`. Significa
 
 ## Examples
 
-See the [examples/](examples/) directory for complete worked examples:
-- **2D Ising dynamics** (`2dIsing_dynamics.jl`) -- time evolution on a square lattice with BP and boundary MPS measurements
-- **3D Ising dynamics** (`3dIsing_dynamics.jl`) -- time evolution on a periodic 3D cubic lattice
-- **Heavy-hex Ising dynamics** (`heavyhexIsing_dynamics.jl`) -- evolution, measurement and sampling on a heavy-hexagonal lattice
-- **Heisenberg picture** (`2dIsing_dynamics_Heisenbergpicture.jl`) -- operator evolution in the Pauli basis
-- **Boundary MPS** (`boundarymps.jl`) -- comparing BP, boundary MPS and exact expectation values
-- **Loop corrections** (`loopcorrections.jl`) -- improving BP norm estimates with loop corrections
-- **Hexagonal Heisenberg thermal state** (`hexagonal_heisenbergmodel_thermalstate.jl`) -- finite-temperature imaginary-time evolution and free energy density
+Start Julia with `julia --project=.` at the repository root. Each script runs
+as soon as you include it. For example, to cool a honeycomb magnet and
+compare the result with a high-temperature series, run
 
-We encourage users to read the literature listed below and explore the [tests](test/) and [source code](src/) to learn how the package works in detail.
+```julia
+include("examples/thermal_state.jl")
+```
+
+The [performance suite](benchmarks/README.md) runs a case from each example.
+The [CPU baseline](benchmarks/baseline.md) records timings after warm-up,
+allocation counts, allocated memory and the machine used.
+
+### Physics tutorials
+
+- **[IBM Eagle](examples/ibm_eagle.jl)** -- simulate Figure 4b of Kim et al. with 127 qubits and 20 Trotter steps
+- **[2D Bose–Hubbard expansion](examples/bose_hubbard_expansion.jl)** -- follow two bosons released from the centre of a square lattice
+- **[3D Heisenberg quench](examples/heisenberg_quench.jl)** -- evolve a Néel state in a static random field
+- **[2D quantum scrambling](examples/scrambling.jl)** -- measure the spreading front of a Pauli operator
+
+Try `julia --project=. examples/ibm_eagle.jl 8 eagle.svg` for a quick comparison with IBM's measurements.
+To reproduce the [full plot](docs/src/ibm_eagle.svg), run `julia --project=. examples/ibm_eagle.jl 8,16,32,64 eagle.svg`.
+
+### Algorithm examples
+
+- **[Boundary MPS](examples/boundarymps.jl)** -- compare one- and two-site observables with BP and exact contraction
+- **[Loop corrections](examples/loopcorrections.jl)** -- measure the effect of short loops on the BP norm estimate
+- **[Thermal state](examples/thermal_state.jl)** -- compare imaginary-time evolution of a honeycomb Heisenberg magnet with a high-temperature expansion
 
 ### Heisenberg Picture
 
 You can also work directly in the Heisenberg picture, representing a many-body operator as a TNS with two indices per site.
 
 ```julia
+using TensorNetworkQuantumSimulator
 using TensorNetworkQuantumSimulator: noprime, setindex_preserve!
 
 # Start with the Z operator on a single site vz, identity elsewhere
+g = grid((3, 3))
+vz = (2, 2)
 s = siteinds("S=1/2", g; inds_per_site = 2)
 ψI = identity_tensornetworkstate(ComplexF64, g, s)
 ψ0 = copy(ψI)
 setindex_preserve!(ψ0, noprime(ψ0[vz] * op("Z", s[vz][1])), vz)
 ```
 
-Gates are then applied as pairs to the ket (`s[v][1]`) and bra (`s[v][2]`) indices, and observables are extracted via inner products with other operators (e.g. the identity network gives the trace; see `examples/2dIsing_dynamics_Heisenbergpicture.jl`).
+The [scrambling tutorial](docs/src/scrambling.md) shows how to apply gates to the row and column indices and measure the spread of a local operator.
 
 ## Relevant Literature
 
@@ -336,7 +406,6 @@ or
 - J. Tindall and M. Fishman, "Gauging tensor networks with belief propagation," SciPost Physics **15**, 222 (2023). [Link](https://www.scipost.org/SciPostPhys.15.6.222)
 
 ## Upcoming Features
-- Fermions
 - Infinite tensor network states 
 
 ## Authors and Acknowledgements
@@ -344,6 +413,32 @@ or
 The package is developed and maintained by Joseph Tindall ([JoeyT1994](https://github.com/JoeyT1994)), an Associate Research Scientist at the Center for Computational Quantum Physics, Flatiron Institute NYC. Manuel S. Rudolph ([MSRudolph](https://github.com/MSRudolph)) contributed to early versions in 2025 during a research stay at the Center for Computational Quantum Physics. We thank all the [contributors](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/graphs/contributors).
 
 The package was strongly influenced by [ITensorNetworks](https://github.com/ITensor/ITensorNetworks.jl), a general tensor network package developed by Matt Fishman ([mtfishman](https://github.com/mtfishman)), Joseph Tindall ([JoeyT1994](https://github.com/JoeyT1994)) and others. The next generation of ITensorNetworks is currently being developed [here](https://github.com/ITensor/ITensorNetworksNext.jl). A quantum simulation package such as this will hopefully then be able to utilize many of its general features for working with tensor networks.
+
+## Upgrading from v0.6 to v0.7
+
+TNQS now stores all states as native tensors. If you passed a vector of dense
+`ITensor`s to `TensorNetwork`, use `TNQS.TensorNetwork(TNQS.Tensor.(ts))`.
+Call `TNQS.contract` and `TNQS.inner` on TNQS networks. For operations on individual
+tensors, [import ITensors and convert them](#using-itensors). You can remove any
+old `tensor_backend` setting from `LocalPreferences.toml`.
+
+Existing gate tuples, site aliases and `register_op!(...; sitedim = ...)` still work.
+The spin tags remain `S=1/2` and `S=1`. If you override a spin site’s dimension
+with a different value, the index now uses dimension-based lookup without a spin tag.
+
+TNQS now uses FastSimpleGraphs. The old TNQS names such as `named_grid`,
+`named_path_graph`, `NamedGraph`, `NamedEdge`, and `edge_color` remain aliases
+for `grid`, `chain`, `Graph`, `Edge`, and `edge_coloring`. The `edge_color` keyword
+to `truncate` still works. If you constructed graphs directly with NamedGraphs,
+rebuild them with `Graph` using their vertex labels and endpoint pairs.
+
+Edge coloring can change the order of bond updates. To reproduce a particular
+order, pass the same `edge_groups` to `trotter_gates` and `truncate`.
+
+For backend authors, `TensorInterface.factorize_svd` now returns
+`(L, R, S, error)`. See the [tensor interface guide](docs/src/tensor_interface.md)
+for the new conventions. Some state and cache types gained type parameters.
+If you use Julia serialization, keep v0.6 available to read older files.
 
 ## Breaking changes in v0.6
 

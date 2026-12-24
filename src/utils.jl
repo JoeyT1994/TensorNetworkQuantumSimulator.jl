@@ -1,33 +1,39 @@
-# Boundary MPS helpers for checking graph formats
-function is_line_graph(g::AbstractGraph)
-    vs = collect(vertices(g))
-    nvs = length(vs)
-    length(vs) == 1 && return true
-    !is_tree(g) && return false
-    ds = sort([degree(g, v) for v in vs])
-    ds != vcat([1, 1], [2 for d in 1:(nvs - 2)]) && return false
-    return true
-end
-
-function is_ring_graph(g::AbstractGraph)
-    isempty(edges(g)) && return false
-    g_mod = rem_edge(g, first(edges(g)))
-    return is_line_graph(g_mod)
+# A zero state is a valid projection result, but has no normalized observables.
+function checked_normalizer(z)
+    isfinite(z) && !iszero(z) || throw(DomainError(z, "Normalization requires a finite, nonzero norm or trace."))
+    return z
 end
 
 # The square root and pseudo-inverse square root of a Hermitian two-leg tensor, with eigenvalues
-# at or below `cutoff` in magnitude dropped.
+# at or below `cutoff` in magnitude dropped. A message is Hermitian as `gram(M)`.
 function pseudo_sqrt_inv_sqrt(M::Tensor; cutoff = 10 * eps(real(scalartype(M))))
     @assert length(inds(M)) == 2
     l, r = inds(M)
-    D, U = safe_eigen(M, l, r; ishermitian = true)
+    D, U = safe_eigen(gram(M), l, r; ishermitian = true)
     Ul = replaceinds(U, [r, commonind(D, U)], [l, noncommonind(D, U)])
-    root(f) = Ul * map_diag(x -> abs(x) <= cutoff ? zero(x) : f(x), D) * dag(U)
+    root(f) = Ul * map_diag(x -> abs(x) <= cutoff ? zero(x) : f(x), D) * dag(U, [r])
     return root(sqrt), root(inv ∘ sqrt)
 end
 
-# Adapt `t` to the storage datatype (eltype + device) of `ref`.
-adapt_like(ref, t) = adapt(datatype(ref))(t)
+# Match precision and device, preserving imaginary parts even when the state is real.
+# For a circuit, compute the network-wide types once before the first gate.
+function tensor_adapter(ref)
+    T = scalartype(ref)
+    storage = TensorInterface.storage_family(datatype(ref))
+    return t -> adapt(storage, adapt(scalartype(t) <: Complex ? complex(T) : T, t))
+end
+
+adapt_like(ref, t) = tensor_adapter(ref)(t)
+
+# Keep both the groups and their members in first-seen order for graph sweeps.
+function group_by(f, items::AbstractVector{T}) where {T}
+    labels = map(f, items)
+    groups = Dictionary{eltype(labels), Vector{T}}()
+    for (label, item) in zip(labels, items)
+        push!(get!(Vector{T}, groups, label), item)
+    end
+    return groups
+end
 
 function identity_tensor(eltype, row_inds::Vector{<:Index}, col_inds::Vector{<:Index})
     c_row, c_col = combiner(row_inds), combiner(col_inds)
@@ -113,19 +119,16 @@ end
 """
     safe_eigen(m::Tensor, args...; kwargs...)
 
-The eigendecomposition of `m` (the backend's `eigen`) in at least double precision, for numerical
-stability. Lower-precision data is promoted on the host and the factors are returned in `m`'s storage.
+Compute the eigendecomposition of `m` in at least double precision. When promotion
+is necessary, the backend chooses where to perform it. The factors return on the
+original device in the original precision.
 """
 function safe_eigen(m::Tensor, args...; kwargs...)
     T = promote_type(eltype(m), Float64)
     T == eltype(m) && return eigen(m, args...; kwargs...)
-    D, U = eigen(adapt(Vector{T}, m), args...; kwargs...)
+    D, U = eigen(TensorInterface.eigen_input(m, T), args...; kwargs...)
     return adapt_like(m, D), adapt_like(m, U)
 end
-
-collect_vertices(e::NamedEdge, g::NamedGraph) = collect_vertices([src(e), dst(e)], g)
-
-collect_vertices(es::Vector{<:NamedEdge}, g::NamedGraph) = reduce(vcat, [collect_vertices(e, g) for e in es])
 
 # Levenshtein edit distance between two strings.
 function levenshtein(a::AbstractString, b::AbstractString)
@@ -148,19 +151,4 @@ function levenshtein(a::AbstractString, b::AbstractString)
         prev, curr = curr, prev
     end
     return prev[n + 1]
-end
-
-function collect_vertices(verts, g::NamedGraph)
-    vt = vertextype(g)
-    # Coordinate tuples are single vertices. On a heterogeneous graph only
-    # a vector denotes a collection.
-    single = vt === Any ? !(verts isa AbstractVector) : verts isa vt
-    vs = vt[]
-    for v in (single ? (verts,) : verts)
-        v isa vt || throw(ArgumentError("Vertex $(repr(v)) does not match the graph's vertex type $vt."))
-        has_vertex(g, v) || throw(ArgumentError("Vertex $(repr(v)) is not in the graph."))
-        push!(vs, v)
-    end
-    allunique(vs) || throw(ArgumentError("Repeated vertex in collection"))
-    return vs
 end

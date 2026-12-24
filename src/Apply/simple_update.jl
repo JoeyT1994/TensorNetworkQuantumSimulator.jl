@@ -28,40 +28,48 @@ function simple_update(
         s_values, err = nothing, 0
     else
         sqrt_cutoff = something(sqrt_cutoff, 10 * eps(real(scalartype(first(ψ⃗)))))
-        # a tensor in the square roots of its environments, and their inverses
-        function gauged(ψv)
-            envs_v = filter(env -> hascommoninds(env, ψv), envs)
-            @assert all(env -> ndims(env) == 2, envs_v)
-            roots = pseudo_sqrt_inv_sqrt.(envs_v; cutoff = sqrt_cutoff)
-            return contract([ψv; first.(roots)]), last.(roots)
-        end
-        (ψᵥ₁, inv_sqrt_envs_v1), (ψᵥ₂, inv_sqrt_envs_v2) = gauged(ψ⃗[1]), gauged(ψ⃗[2])
         sᵥ₁ = commoninds(ψ⃗[1], o)
         sᵥ₂ = commoninds(ψ⃗[2], o)
-        Qᵥ₁, Rᵥ₁ = qr(ψᵥ₁, uniqueinds(uniqueinds(ψᵥ₁, ψᵥ₂), sᵥ₁))
-        Qᵥ₂, Rᵥ₂ = qr(ψᵥ₂, uniqueinds(uniqueinds(ψᵥ₂, ψᵥ₁), sᵥ₂))
+        bond = commoninds(ψ⃗[1], ψ⃗[2])
+        Qᵥ₁, Rᵥ₁ = gauged_qr(ψ⃗[1], unioninds(bond, sᵥ₁), envs, sqrt_cutoff)
+        Qᵥ₂, Rᵥ₂ = gauged_qr(ψ⃗[2], unioninds(bond, sᵥ₂), envs, sqrt_cutoff)
         rᵥ₁ = commoninds(Qᵥ₁, Rᵥ₁)
         rᵥ₂ = commoninds(Qᵥ₂, Rᵥ₂)
         oR = apply(o, Rᵥ₁ * Rᵥ₂)
-        singular_values! = Ref{Tensor}()
-        Rᵥ₁, Rᵥ₂, spec = factorize_svd(
+        Rᵥ₁, Rᵥ₂, s_values, err = factorize_svd(
             oR,
             unioninds(rᵥ₁, sᵥ₁);
             ortho = "none",
-            singular_values!,
             apply_kwargs...,
         )
-        err = spec.truncerr
-        s_values = singular_values![]
-        Qᵥ₁ = contract([Qᵥ₁; dag.(inv_sqrt_envs_v1)])
-        Qᵥ₂ = contract([Qᵥ₂; dag.(inv_sqrt_envs_v2)])
         updated_tensors = [Qᵥ₁ * Rᵥ₁, Qᵥ₂ * Rᵥ₂]
         if normalize_tensors
-            s_values = normalize(s_values)
+            s_values = normalize_gate_result(s_values)
         end
     end
 
-    normalize_tensors && (updated_tensors = normalize.(updated_tensors))
+    normalize_tensors && (updated_tensors = normalize_gate_result.(updated_tensors))
 
     return noprime.(updated_tensors), s_values, err
+end
+
+function normalize_gate_result(t)
+    n = norm(t)
+    iszero(n) && throw(DomainError(n, "Cannot normalize a zero gate result. Use normalize_tensors = false to keep it."))
+    return t / n
+end
+
+# Split off the legs that participate in the gate. The environment acts only
+# on the other legs, so it can be removed from Q immediately after the QR.
+function gauged_qr(ψ, right, envs, cutoff)
+    local_envs = filter(env -> hascommoninds(env, ψ), envs)
+    fast = with_kernel_workspace() do
+        TensorInterface.fused_gauged_qr(ψ, right, local_envs, cutoff)
+    end
+    isnothing(fast) || return fast
+
+    roots = pseudo_sqrt_inv_sqrt.(local_envs; cutoff)
+    weighted = contract([ψ; first.(roots)])
+    Q, R = qr(weighted, uniqueinds(weighted, right))
+    return contract([Q; dag.(last.(roots))]), R
 end

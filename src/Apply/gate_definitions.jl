@@ -12,8 +12,7 @@ struct GateSpec
 end
 GateSpec(opname; paramkeys = ()) = GateSpec(opname, paramkeys)
 
-# Registry of circuit-tuple gates. Adding a new gate is one entry here (plus its matrix in
-# `OPERATORS`, operators.jl, if it is not there already).
+# Registry of circuit-tuple gates. Register the underlying operator with `register_op!`.
 const GATES = Dict{String, GateSpec}(
     # Single-qubit fixed
     "I" => GateSpec("I"),
@@ -117,14 +116,14 @@ end
 # --- Circuit-tuple → Tensor -------------------------------------------------
 
 # Vector of gates → vector of (Tensor, vertices)
-function toitensor(circuit::Vector, g::NamedGraph, sinds::Dictionary)
+function toitensor(circuit::Vector, g::Graph, sinds::Dictionary)
     return [toitensor(gate, g, sinds) for gate in circuit]
 end
 
 # Single circuit tuple → (Tensor, vertices)
-function toitensor(gate::Tuple, g::NamedGraph, siteinds::Dictionary)
+function toitensor(gate::Tuple, g::Graph, siteinds::Dictionary)
     name = gate[1]
-    verts = collect_vertices(gate[2], g)
+    verts = collect_vertices(g, gate[2])
     s_inds = [only(siteinds[v]) for v in verts]
 
     # Multi-letter Pauli-string sugar: "XYZ" → X⊗Y⊗Z applied componentwise.

@@ -23,6 +23,8 @@ ising_partitionfunction
 
 ## Gate Application
 
+Use [`Hamiltonian`](@ref) and [`trotter_gates`](@ref) to build gates for time evolution.
+
 ```@docs
 apply_gates
 apply_gates_full_update
@@ -74,22 +76,11 @@ sample_directly_certified
 sample_certified
 ```
 
-## Graph Constructors
+## Graphs and Planar Embeddings
 
-```@docs
-heavy_hexagonal_lattice
-lieb_lattice
-kagome_lattice
-penrose_tiling
-```
-
-## Planar Embeddings
-
-```@docs
-PlanarEmbedding
-planar_embedding
-vertex_polygon
-```
+See the [graph guide](graphs.md) for lattice constructors and edge coloring.
+[FastSimpleGraphs](https://github.com/JoeyT1994/FastSimpleGraphs.jl) provides
+these functions as well as `PlanarEmbedding`, `planar_embedding` and `vertex_polygon`.
 
 ## Message Passing
 
@@ -111,12 +102,14 @@ TensorNetworkQuantumSimulator.TensorInterface.Algorithm
 
 ## Operators and States
 
-The package's own operator and state library, for S=1/2 and S=1 sites. Parameterised operators
-follow qiskit's conventions (e.g. `op("Rzz", s1, s2; θ)` is `exp(-iθ/2 Z⊗Z)`); multi-site matrices
-take the first site as the most significant. Add your own with `register_op!`.
+Each site type supplies its own operators and states. Qubit gates follow Qiskit's conventions.
+For example, `op("Rzz", s1, s2; θ)` is `exp(-iθ/2 Z⊗Z)`. The first site is the most significant
+in a multi-site matrix.
+
+See [`siteinds`](@ref), [`register_site!`](@ref), [`register_state!`](@ref) and
+[`register_op!`](@ref) for defining the local basis and its operators.
 
 ```@docs
-register_op!
 op
 state
 ```
@@ -124,4 +117,5 @@ state
 ## Index
 
 ```@index
+Modules = [TensorNetworkQuantumSimulator]
 ```

@@ -4,14 +4,15 @@ CurrentModule = TensorNetworkQuantumSimulator
 
 # TensorNetworkQuantumSimulator.jl
 
-A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks of near-arbitrary geometry. Built on top of [ITensors.jl](https://github.com/ITensor/ITensors.jl) and [NamedGraphs.jl](https://github.com/ITensor/NamedGraphs.jl).
+A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks of near-arbitrary geometry. Built on its own tensor library and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl).
 
 ![Overview of TensorNetworkQuantumSimulator.jl](mainfig.svg)
 
 ## Features
 
-- **Tensor Networks of Arbitrary Geometry**: 2D and 3D lattices (square, hexagonal, heavy-hex, Lieb, triangular, kagome, Penrose tilings, cubic), trees, and custom graphs via [NamedGraphs.jl](https://github.com/ITensor/NamedGraphs.jl).
-- **Custom Site Types**: Multiple spin and bosonic modes per tensor, with complete flexibility over where physical degrees of freedom live in the network.
+- **Tensor Networks of Arbitrary Geometry**: 2D and 3D lattices (square, hexagonal, heavy-hex, Lieb, triangular, kagome, Penrose tilings, cubic), trees, and custom graphs via [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl).
+- **Local bases** include qubits, arbitrary spins, bosons and [custom site types](states.md#Defining-a-site-type). Different bases can coexist on the same graph.
+- **Hamiltonians** for TFI, XYZ, XXZ, Heisenberg and Bose–Hubbard models can be [built on a graph](gates.md#Hamiltonians-and-time-evolution), extended with custom terms and used for both evolution and energy measurements.
 - **Gate Application & Circuit Import**: Apply large circuits with full control over SVD truncation via the simple update algorithm with BP-computed environments, or full update with CTMRG environments on planar graphs. Import circuits directly from OpenQASM 2 (`circuit_from_qasm`) or [Qiskit.jl](https://github.com/Qiskit/Qiskit.jl) (`circuit_from_qiskit`). Both real-time and imaginary-time evolution are supported.
 - **Expectation Values & Partition Functions**: Belief propagation, boundary MPS, corner transfer matrix (CTMRG), loop series expansion, and exact contraction backends for observables, norms, overlaps, and classical partition functions.
 - **Entanglement Entropy**: Von Neumann and Rényi entropies from BP messages (per bond) or from reduced density matrices (per subsystem).
@@ -35,6 +36,21 @@ A Julia package for simulating quantum circuits, quantum dynamics and equilibriu
 ```julia
 julia> using Pkg; Pkg.add("TensorNetworkQuantumSimulator")
 ```
+
+## Tutorials
+
+After [Getting Started](getting_started.md), try a complete simulation.
+The [performance suite](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/tree/main/benchmarks)
+covers all four tutorials and three algorithm examples. The
+[CPU baseline](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/main/benchmarks/baseline.md)
+records timings after warm-up, allocations and machine details.
+
+| Tutorial | What you'll measure |
+| --- | --- |
+| [Simulating IBM's 127-qubit experiment](kicked_ising.md) | How much of the gap to IBM's measurements survives as we increase the bond dimension? |
+| [2D Bose–Hubbard expansion](bose_hubbard_expansion.md) | Does repulsion make two bosons spread out faster? |
+| [3D Heisenberg quench](heisenberg_quench.md) | How much of a checkerboard of spins survives in a random magnetic field? |
+| [2D quantum scrambling](scrambling.md) | How many kicks does it take for a signal to reach the corner of a square? |
 
 ## Documentation Outline
 

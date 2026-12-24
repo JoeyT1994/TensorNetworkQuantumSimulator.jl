@@ -7,8 +7,9 @@ environment. For a gate on (v₁, v₂):
   3. Gauge each Rᵢ with the square root of its leg's reduced environment (shifted by δ).
   4. Start from the truncated SVD, then sweep, each tensor in turn solving a small linear system.
   5. Re-split with an SVD, undo the gauge, and multiply back the Qs.
-N is contracted where the tensors are (on a GPU, if they are there); the rest runs on the host.
-Dense (non-graded) backends only.
+N is contracted where the tensors are (on a GPU, if they are there); the rest runs on the CPU.
+With a symmetry, the matrices of steps 2 to 4 are full ones on the basis states of their legs, with the
+zeros between the blocks. They act on the ket as `matrix` represents it, so fermions need no more signs.
 =#
 
 # ψᵥ = Qᵥ Rᵥ with Rᵥ on `keep` (the site and the bond) and a new leg rᵥ. A tensor with no other
@@ -28,7 +29,7 @@ end
 # symmetric gauge expects the ket bond at level zero and its bra at level one.
 function keep_bond_index(A::Tensor, B::Tensor, b)
     c = commonind(A, B)
-    bond = dim(c) == dim(b) ? b : noprime(c)
+    bond = same_space(c, b) ? b : noprime(c)
     return replaceind(A, c, bond), replaceind(B, c, bond)
 end
 
@@ -46,7 +47,7 @@ end
 
 # Apply the matrix `M` to the leg `r` of `t`, in place of `r`.
 function apply_to_leg(M::AbstractMatrix, t::Tensor, r)
-    Mt = from_array(Matrix(transpose(M)), [r, prime(r)])
+    Mt = from_matrix(M, [prime(dag(r))], [dag(r)])      # r is the leg of Q, so t has its dual
     return replaceinds(t * Mt, [prime(r)], [r])
 end
 
@@ -96,6 +97,8 @@ end
 Apply the two-site gate `o` to the tensors `ψ₁`, `ψ₂` of neighbouring vertices and truncate their
 shared bond to maximise the fidelity of the result in the environment `envs` (tensors of the norm
 network with the bra's virtual legs primed, as returned by `incoming_messages`).
+If they conserve a charge, so does the result, and each charge keeps the number of bond states that the
+starting SVD gives it.
 
 # Keyword Arguments
 - `maxdim::Integer`: The maximum bond dimension.
@@ -124,12 +127,12 @@ function full_update(
     Q₁, R₁, r₁ = split_reduced(ψ₁, [s₁, b])
     Q₂, R₂, r₂ = split_reduced(ψ₂, [s₂, b])
     d₁, d₂ = dim(r₁), dim(r₂)
-    Θ = adapt(Array, apply(o, R₁ * R₂))
+    Θ = to_cpu(apply(o, R₁ * R₂))
 
     # 1. the reduced environment, rows on the bra legs, rotated to a real positive trace (CTMRG
     # corners carry arbitrary phases)
-    N = adapt(Array, bond_environment(envs, Q₁, Q₂, sequences))
-    Nm = reshape(array(N, prime(r₁), prime(r₂), r₁, r₂), d₁ * d₂, d₁ * d₂)
+    N = bond_environment(envs, Q₁, Q₂, sequences)
+    Nm = to_cpu(matrix(N, (prime(r₁), prime(r₂)), (r₁, r₂)))
     τ = LinearAlgebra.tr(Nm)
     iszero(τ) || (Nm = Nm * (conj(τ) / abs(τ)))
     nonhermiticity = LinearAlgebra.norm(Nm - Nm') / (2 * LinearAlgebra.norm(Nm))
@@ -151,35 +154,38 @@ function full_update(
         Θ = apply_to_leg(L₂, apply_to_leg(L₁, Θ, r₁), r₂)
     end
     Θ̄ = reduced_bra(Θ, [s₁, s₂])
-    Ñ = from_array(reshape(X * X', d₁, d₂, d₁, d₂), [prime(r₁), prime(r₂), r₁, r₂])
+    Ñ = from_matrix(X * X', dag.([prime(r₁), prime(r₂)]), dag.([r₁, r₂]))
     nΘ = real(scalar(contract([Θ̄, Ñ, Θ])))
 
     # 4. start from the truncated SVD, then sweep
-    A, B, _ = factorize_svd(Θ, [r₁, s₁]; ortho = "none", maxdim, cutoff, tags = tags(b))
+    A, B, _, _ = factorize_svd(Θ, [r₁, s₁]; ortho = "none", maxdim, cutoff, tags = tags(b))
     c = commonind(A, B)
     ĀB̄Ñ = contract([reduced_bra(A, [s₁]), reduced_bra(B, [s₂]), Ñ])
     initial_fidelity = abs2(scalar(ĀB̄Ñ * Θ)) / (real(scalar(contract([ĀB̄Ñ, A, B]))) * nΘ)
 
-    # with `other` fixed, the tensor maximising the fidelity (K x = h), and that fidelity
-    function solve(other, s_other, r, s)
+    # with `other` fixed, the tensor maximising the fidelity (K x = h), and that fidelity. `bond` is its
+    # leg c. K is positive as `gram(K)`, which acts on x with the parity of the legs concerned.
+    function solve(other, s_other, r, bond, s)
         ōÑ = reduced_bra(other, [s_other]) * Ñ
         n = dim(r) * dim(c)
-        Km = reshape(array(ōÑ * other, prime(r), prime(c), r, c), n, n)
-        hm = reshape(array(ōÑ * Θ, prime(r), prime(c), s), n, dim(s))
+        rows = (prime(r), prime(c))
+        K = ōÑ * other
+        Km = matrix(gram(K), rows, (r, c))
+        hm = matrix(ōÑ * Θ, rows, (s,))
         Km = (Km + Km') / 2
         ε = regularization * real(LinearAlgebra.tr(Km)) / n
         # if rounding makes the Cholesky factorisation fail, solve on the eigenvalues above ε
         F = LinearAlgebra.cholesky(LinearAlgebra.Hermitian(Km + ε * LinearAlgebra.I); check = false)
         x = LinearAlgebra.issuccess(F) ? F \ hm : hermitian_map(λ -> λ > ε ? inv(λ) : zero(λ), Km) * hm
-        return from_array(reshape(x, dim(r), dim(c), dim(s)), [r, c, s]),
+        return twist(from_matrix(x, [dag(r), bond], [dag(s)]), outward(K, [r, c])),
             abs2(LinearAlgebra.dot(x, hm)) / (real(LinearAlgebra.dot(x, Km * x)) * nΘ)
     end
 
     f = initial_fidelity
     sweeps = 0
     for sweep in 1:maxsweeps
-        A, _ = solve(B, s₂, r₁, s₁)
-        B, f_new = solve(A, s₁, r₂, s₂)
+        A, _ = solve(B, s₂, r₁, c, s₁)
+        B, f_new = solve(A, s₁, r₂, dag(c), s₂)
         sweeps = sweep
         converged = abs(f_new - f) <= tol * abs(f_new)
         f = f_new
@@ -187,8 +193,7 @@ function full_update(
     end
 
     # 5. balance the bond (its dimension already chosen by the starting SVD), undo the gauge
-    singular_values! = Ref{Tensor}()
-    A, B, _ = factorize_svd(A * B, [r₁, s₁]; ortho = "none", maxdim = dim(c), cutoff = nothing, tags = tags(b), singular_values!)
+    A, B, S, _ = factorize_svd(A * B, [r₁, s₁]; ortho = "none", maxdim = dim(c), cutoff = nothing, tags = tags(b))
     if gauge_fix
         A = apply_to_leg(L₁⁻¹, A, r₁)
         B = apply_to_leg(L₂⁻¹, B, r₂)
@@ -197,7 +202,7 @@ function full_update(
 
     diagnostics = (;
         fidelity = f, initial_fidelity, negativity, nonhermiticity, condition, sweeps,
-        singular_values = singular_values![],
+        singular_values = adapt(TensorInterface.storage_family(datatype(Q₁)), S),
     )
     return Q₁ * adapt_like(Q₁, A), Q₂ * adapt_like(Q₂, B), diagnostics
 end
@@ -211,15 +216,14 @@ function svd_update(o::Tensor, ψ₁::Tensor, ψ₂::Tensor; maxdim::Integer, cu
     Q₂, R₂, r₂ = split_reduced(ψ₂, [s₂, b])
     Θ = apply(o, R₁ * R₂)
     if exact
-        σ = LinearAlgebra.svdvals(reshape(Array(array(Θ, r₁, s₁, r₂, s₂)), dim(r₁) * dim(s₁), dim(r₂) * dim(s₂)))
-        kept = count(>(10 * eps(real(scalartype(Θ))) * first(σ)), σ)
+        σ = LinearAlgebra.svdvals(matrix(Θ, (r₁, s₁), (r₂, s₂)))
+        kept = count(>(10 * eps(real(scalartype(Θ))) * maximum(σ)), σ)
         0 < kept <= maxdim || return nothing
         maxdim, cutoff = kept, nothing
     end
-    singular_values! = Ref{Tensor}()
-    A, B, _ = factorize_svd(Θ, [r₁, s₁]; ortho = "none", maxdim, cutoff, tags = tags(b), singular_values!)
+    A, B, S, _ = factorize_svd(Θ, [r₁, s₁]; ortho = "none", maxdim, cutoff, tags = tags(b))
     A, B = keep_bond_index(A, B, b)
-    return Q₁ * A, Q₂ * B, singular_values![]
+    return Q₁ * A, Q₂ * B, S
 end
 
 # Whether a bond's environment can be trusted: its negativity and non-Hermiticity within `health`.
@@ -267,7 +271,7 @@ cache returned. Call `update` on it before measuring.
   `fidelity` is `NaN`).
 """
 function apply_gates_full_update(
-        circuit::Vector, ψ::TensorNetworkState; env_maxdim::Integer, positions = default_positions(graph(ψ)), kwargs...
+        circuit::Vector, ψ::TensorNetworkState; env_maxdim::Integer, positions = nothing, kwargs...
     )
     cache = CTMRGCache(copy(ψ), env_maxdim; positions, projector = :svd)
     cache, diagnostics = full_update_sequence(gate_list(circuit, ψ), cache; kwargs...)
@@ -277,12 +281,13 @@ end
 apply_gates_full_update(circuit::Vector, cache::CTMRGCache; kwargs...) =
     full_update_sequence(gate_list(circuit, network(cache)), copy(cache); kwargs...)
 
-gate_list(circuit, ψ) = eltype(circuit) <: Tensor ? [(o, vertices(o, ψ)) for o in circuit] : toitensor(circuit, graph(ψ), siteinds(ψ))
+gate_list(circuit, ψ) = toitensor(circuit, graph(ψ), siteinds(ψ))
+gate_list(gates::AbstractVector{<:Tensor}, ψ) = zip(gates, vertices(gates, ψ))
 
 # Apply the `(gate, vertices)` in `gates` in order to the network of `cache`, which is modified, two-site
 # gates by `full_update`; see `apply_gates_full_update`.
 function full_update_sequence(
-        gates::Vector, cache::CTMRGCache;
+        gates, cache::CTMRGCache;
         maxdim::Integer, cutoff = nothing, normalize_tensors = true, cache_update_kwargs = (;),
         health = (;), gauge_fix = true,
     )
@@ -295,16 +300,17 @@ function full_update_sequence(
     affected = Set{eltype(vertices(g))}(built ? vertices(g) : [])
     sequences = Dict{Any, Any}()
     diagnostics = NamedTuple[]
+    adapt_gate = tensor_adapter(network(cache))
     for (o, vs) in gates
-        o = adapt_gate(o, network(cache))
+        o = adapt_gate(o)
         if length(vs) == 1
             v = only(vs)
             t = apply(o, network(cache)[v])
-            setindex_preserve!(cache, normalize_tensors ? normalize(t) : t, v)
+            setindex_preserve!(cache, normalize_tensors ? normalize_gate_result(t) : t, v)
             push!(affected, v)
             continue
         end
-        length(vs) == 2 && has_edge(g, NamedEdge(vs[1] => vs[2])) ||
+        length(vs) == 2 && has_edge(g, Edge(vs[1] => vs[2])) ||
             error("full update: two-site gates must act on neighbouring vertices; got $vs.")
         u, v = vs
         ψ = network(cache)
@@ -331,8 +337,8 @@ function full_update_sequence(
             )
         end
         push!(diagnostics, d)
-        setindex_preserve!(cache, normalize_tensors ? normalize(a) : a, u)
-        setindex_preserve!(cache, normalize_tensors ? normalize(b) : b, v)
+        setindex_preserve!(cache, normalize_tensors ? normalize_gate_result(a) : a, u)
+        setindex_preserve!(cache, normalize_tensors ? normalize_gate_result(b) : b, v)
         union!(affected, vs)
     end
     return cache, diagnostics

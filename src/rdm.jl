@@ -1,7 +1,7 @@
 # ρ / tr(ρ), the trace taken with deltas in ρ's storage
 function normalize_rdm(ρ::Tensor)
-    δ = reduce(*, (adapt(datatype(ρ))(delta(i, prime(i))) for i in inds(ρ; plev = 0)))
-    return ρ / scalar(ρ * δ)
+    δ = reduce(*, (adapt(datatype(ρ))(delta(dag(i), prime(i))) for i in inds(ρ; plev = 0)))
+    return ρ / checked_normalizer(scalar(ρ * δ))
 end
 
 """
@@ -19,15 +19,16 @@ Compute the reduced density matrix on the vertices `verts` of the tensor network
 - `kwargs...`: Additional keyword arguments specific to the chosen algorithm.
 
 # Returns
-- A `Tensor` representing the reduced density matrix on the specified vertices.
+- A `Tensor` representing the reduced density matrix on the specified vertices, with legs `i` and `i′`
+  for every site index `i`: `matrix(ρ, is, prime.(is))` is the density matrix.
 """
 function reduced_density_matrix(
         ψ::Union{TensorNetworkState, AbstractBeliefPropagationCache}, verts;
         alg::Union{String, Nothing} = default_alg(ψ), normalize::Bool = true, kwargs...
     )
     algorithm_check(ψ, "rdm", alg)
-    ρ = reduced_density_matrix(Algorithm(alg), ψ, collect_vertices(verts, graph(ψ)); kwargs...)
-    return normalize ? normalize_rdm(ρ) : ρ
+    ρ = reduced_density_matrix(Algorithm(alg), ψ, collect_vertices(graph(ψ), verts); kwargs...)
+    return gram(normalize ? normalize_rdm(ρ) : ρ)
 end
 
 function reduced_density_matrix(

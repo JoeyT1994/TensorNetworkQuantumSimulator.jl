@@ -24,15 +24,15 @@ around it. Call `update` on it before computing free energies or expectation val
 # Returns
 - A `CTMRGCache`, whose update rules are fixed and certified exact at lossless `env_maxdim` (see `ctmrg_rules`).
 """
-struct CTMRGCache{V, N} <: AbstractBeliefPropagationCache{V}
+struct CTMRGCache{V, N <: AbstractTensorNetwork{V}} <: AbstractBeliefPropagationCache{V}
     network::N
     embedding::PlanarEmbedding{V}
     rules::CTMRGRules{V}
     env_maxdim::Int
     projector::Symbol
-    bonds::Dict{Tuple{V, V}, Vector{Index}}    # dart → the network's legs on that edge
+    bonds::Dict{Tuple{V, V}, Vector{Index}}    # dart (u, v) → the legs of u's tensors on that edge
     sides::Dict{Tuple{V, V}, Index}            # interface → its current truncated leg
-    messages::Dictionary{NamedEdge, Tensor}    # u => v → the message from u into v
+    messages::Dictionary{Edge, Tensor}    # u => v → the message from u into v
     corners::Dict{Tuple{V, Int}, Tensor}       # (p, f) → the corner at p in face f
     projectors::Dict{Tuple{V, V}, Tuple{Tensor, Tensor, Index}}  # interface → (P_A, P_B, its truncated leg)
     sequences::Dict{Any, Any}                  # contraction orders, by the structure of the tensor list
@@ -53,10 +53,14 @@ end
 
 function CTMRGCache(
         network, env_maxdim::Integer;
-        positions = default_positions(graph(network)),
+        positions = nothing,
         projector::Symbol = :svd,
     )
+    env_maxdim > 0 || throw(ArgumentError("env_maxdim must be positive."))
     projector in (:svd, :eig) || throw(ArgumentError("projector must be :svd or :eig, got $(repr(projector))"))
+    if projector === :eig && has_symmetry(network isa AbstractForm ? ket(network) : network)
+        throw(ArgumentError("CTMRG with a symmetry requires projector = :svd."))
+    end
     emb = planar_embedding(graph(network); positions)
     rules = ctmrg_rules(emb; jacobi = projector === :eig)
     return fresh_cache(network, emb, rules, env_maxdim, projector, Dict{Any, Any}())
@@ -71,12 +75,13 @@ function fresh_cache(network, emb::PlanarEmbedding{V}, rules::CTMRGRules{V}, env
     bonds = Dict{Tuple{V, V}, Vector{Index}}()
     for e in edges(graph(network))
         u, v = src(e), dst(e)
-        bonds[(u, v)] = bonds[(v, u)] = shared_legs(network, u, v)
+        bonds[(u, v)] = shared_legs(network, u, v)
+        bonds[(v, u)] = dag.(bonds[(u, v)])
     end
     sides = Dict{Tuple{V, V}, Index}(I => new_index(1; tags = "Link,ctm") for I in rules.interfaces)
     cache = CTMRGCache(
         network, emb, rules, Int(env_maxdim), projector,
-        bonds, sides, Dictionary{NamedEdge, Tensor}(), Dict{Tuple{V, Int}, Tensor}(),
+        bonds, sides, Dictionary{Edge, Tensor}(), Dict{Tuple{V, Int}, Tensor}(),
         Dict{Tuple{V, V}, Tuple{Tensor, Tensor, Index}}(), sequences
     )
     initialize_blocks!(cache)
@@ -89,9 +94,9 @@ stale_bonds(cache::CTMRGCache) =
     any(e -> cache.bonds[(src(e), dst(e))] != shared_legs(network(cache), src(e), dst(e)), edges(graph(cache)))
 
 # A message or corner by its recipe part, (:message, (u, v)) or (:corner, (p, f)).
-block_tensor(cache::CTMRGCache, (kind, key)) = kind === :message ? cache.messages[NamedEdge(key[1] => key[2])] : cache.corners[key]
+block_tensor(cache::CTMRGCache, (kind, key)) = kind === :message ? cache.messages[Edge(key[1] => key[2])] : cache.corners[key]
 function set_block!(cache::CTMRGCache, (kind, key), t)
-    kind === :message ? set!(cache.messages, NamedEdge(key[1] => key[2]), t) : (cache.corners[key] = t)
+    kind === :message ? set!(cache.messages, Edge(key[1] => key[2]), t) : (cache.corners[key] = t)
     return cache
 end
 
@@ -101,17 +106,20 @@ function shared_legs(network, u, v)
     return Index[i for i in legs(u) if i in lv]
 end
 
-# Every block starts as a tensor of ones on its legs: the bonds it cuts and its interfaces.
+# Every block starts as a tensor of ones on its legs: the bonds it cuts and its interfaces. On graded
+# bonds that would break the symmetry, so they start from the messages of belief propagation.
 function initialize_blocks!(cache::CTMRGCache)
     emb = cache.embedding
     ref = first(bp_factors(network(cache), first(vertices(graph(cache)))))
     ones_on(legs) = adapt_like(ref, from_array(ones(scalartype(ref), dim.(legs)...), legs))
     for (u, v) in darts(emb)
-        legs = copy(cache.bonds[(u, v)])
+        graded = any(isgraded, cache.bonds[(u, v)])
+        legs = graded ? Index[] : copy(cache.bonds[(u, v)])
         for h in (face_of_dart(emb, u, v), face_of_dart(emb, v, u))
             isinner(h) && push!(legs, cache.sides[interface_dart(emb, h, u, other_neighbor(emb, h, u, v))])
         end
-        set!(cache.messages, NamedEdge(u => v), ones_on(legs))
+        m = ones_on(legs)
+        set!(cache.messages, Edge(u => v), graded ? default_message(network(cache), Edge(u => v)) * m : m)
     end
     for (p, f) in corner_keys(emb)
         w = face_walk(emb, f, p)
@@ -161,8 +169,8 @@ const PINV_RTOL = 1.0e-3
 # below `rtol` (relative) are dropped.
 function pseudo_inverse(M, l1, l2, rtol)
     U, S, V = svd(M, [l1])
-    cut = rtol * maximum(abs, array(S))
-    return conj(U * map_diag(s -> abs(s) > cut ? inv(s) : zero(s), S) * V)
+    cut = rtol * maximum(abs, diagonal(S))
+    return dag(U * map_diag(s -> abs(s) > cut ? inv(s) : zero(s), S) * V, [l1])
 end
 
 # B with a new leg of dimension one, and that leg.
@@ -218,7 +226,8 @@ end
 
 # A random isometry for the first pass: lossless at lossless env_maxdim, so that pass is already exact.
 function random_projector(cache::CTMRGCache, ins, rng)
-    k = new_index(min(cache.env_maxdim, dim(ins)))
+    ins = dag.(ins)     # the projector P_A contracts with the legs of the blocks on side A
+    k = any(isgraded, ins) ? dag(link_index(ins, dag.(ins), cache.env_maxdim)) : new_index(min(cache.env_maxdim, dim(ins)))
     ref = first(cache.messages)
     Q, _ = qr(adapt_like(ref, random_tensor(rng, real(scalartype(ref)), [ins; k])), ins)
     return Q, dag(Q, ins), only(uniqueinds(Q, ins))
@@ -232,7 +241,7 @@ function set_projectors!(cache::CTMRGCache, projectors)
     return cache
 end
 
-# The legs of interface I: its bonds, and the leg of the interface its ray continues into.
+# The legs of interface I on side A: its bonds, and the leg of the interface its ray continues into.
 function interface_legs(cache::CTMRGCache, I, side_of)
     J = cache.rules.next[I]
     return isnothing(J) ? cache.bonds[I] : Index[cache.bonds[I]; side_of(J)]
@@ -318,8 +327,8 @@ function eig_projectors(cache::CTMRGCache, f, ins_of, memo)
         return evaluate_recipe(cache, [Qr; (:enlarged, (w[k], f)); Ql]; memo)
     end
     all(k -> issetequal(inds(K[k]), [before(k); ins[k]]), 1:n) || return nothing
-    # the ring's eigenproblem is small and runs on the host
-    mats = [Array(reshape(array(K[k], before(k)..., ins[k]...), dim(before(k)), dim(ins[k]))) for k in 1:n]
+    # the ring's eigenproblem is small and runs on the CPU
+    mats = [to_cpu(matrix(K[k], before(k), ins[k])) for k in 1:n]
     # The ring is a product of n blocks, so its eigenvalues are only known to about N ε ∏‖K‖
     noise = maximum(size.(mats, 2)) * eps(real(eltype(first(mats)))) * prod(norm, mats)
     bases = ring_bases(mats, min(cache.env_maxdim, minimum(size.(mats, 2))), noise)

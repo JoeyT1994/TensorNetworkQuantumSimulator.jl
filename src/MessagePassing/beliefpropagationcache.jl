@@ -1,13 +1,11 @@
 using Dictionaries: Dictionary, set!, delete!
-using Graphs: AbstractGraph, is_tree, connected_components
-using NamedGraphs: post_order_dfs_edges, forest_cover_edge_sequence, boundary_edges, leaf_vertices, a_star
 using LinearAlgebra: normalize
 
 #TODO: Make this show() nicely.
-struct BeliefPropagationCache{V, N <: AbstractTensorNetwork{V}, M <: Union{Tensor, Vector{Tensor}}} <:
+struct BeliefPropagationCache{V, N <: AbstractTensorNetwork{V}, M <: MessageDict} <:
     AbstractBeliefPropagationCache{V}
     network::N
-    messages::Dictionary{NamedEdge, M}
+    messages::M
     contraction_sequences::Dictionary{Pair, Vector}
     edge_sequence::Vector
 end
@@ -15,9 +13,18 @@ end
 # 1 - |⟨a, b⟩|² / (‖a‖‖b‖)², in double precision: in single precision it can't resolve below ~1e-4.
 function message_diff(message_a::Tensor, message_b::Tensor)
     a, b = in_double(message_a), in_double(message_b)
-    n_a, n_b = norm(a), norm(b)
-    f = abs2(dot(a, b) / (n_a * n_b))
-    return 1 - f
+    n_a, n_b = norm(a)::Float64, norm(b)::Float64
+    # A projection can annihilate a message. Two zeros agree.
+    if iszero(n_a) || iszero(n_b)
+        return n_a == n_b ? 0.0 : 1.0
+    end
+    scale = n_a * n_b
+    overlap = if isfinite(scale) && scale >= floatmin(Float64)
+        dot(a, b) / scale
+    else
+        dot(a / n_a, b / n_b)
+    end
+    return max(0.0, 1 - (abs2(overlap)::Float64))
 end
 function in_double(t::Tensor)
     T = scalartype(t)
@@ -30,7 +37,7 @@ network(bp_cache::BeliefPropagationCache) = bp_cache.network
 graph(bp_cache::BeliefPropagationCache) = graph(network(bp_cache))
 
 function BeliefPropagationCache(network, messages, contraction_sequences)
-    return BeliefPropagationCache(network, messages, contraction_sequences, forest_cover_edge_sequence(graph(network)))
+    return BeliefPropagationCache(network, messages, contraction_sequences, edge_sweep(graph(network)))
 end
 BeliefPropagationCache(network, messages) = BeliefPropagationCache(network, messages, Dictionary{Pair, Vector}())
 BeliefPropagationCache(network) = BeliefPropagationCache(network, default_messages())
@@ -56,10 +63,12 @@ function set_default_kwargs(alg::Algorithm"contract", bp_cache::AbstractBeliefPr
     return Algorithm("contract"; merge((; normalize = true, sequence_alg = "optimal"), alg.kwargs)...)
 end
 function set_default_kwargs(alg::Algorithm"bp", bp_cache::BeliefPropagationCache)
-    defaults = (; verbose = false, maxiter = default_bp_maxiter(bp_cache), edge_sequence = edge_sequence(bp_cache), tolerance = nothing)
+    defaults = (; verbose = false, maxiter = default_bp_maxiter(bp_cache), edge_sequence = edge_sequence(bp_cache), tolerance = nothing, batched = nothing)
     kwargs = merge(defaults, alg.kwargs)
     message_update_alg = set_default_kwargs(get(kwargs, :message_update_alg, Algorithm(default_message_update_alg(bp_cache))), bp_cache)
-    return Algorithm("bp"; merge(kwargs, (; message_update_alg))...)
+    # An explicit sequence specifies both the subset of messages and their update order.
+    batched = haskey(alg.kwargs, :edge_sequence) ? false : kwargs.batched
+    return Algorithm("bp"; merge(kwargs, (; message_update_alg, batched))...)
 end
 
 function rescale_vertices!(
@@ -69,7 +78,7 @@ function rescale_vertices!(
     tn = network(bpc)
 
     for v in vertices
-        vn = vertex_scalar(bpc, v)
+        vn = checked_normalizer(vertex_scalar(bpc, v))
         s = isreal(vn) ? sign(vn) : one(vn)
         if tn isa TensorNetworkState
             setindex_preserve!(tn, tn[v] * s * inv(sqrt(vn)), v)
@@ -101,7 +110,7 @@ default_bp_update_kwargs(bp_cache::BeliefPropagationCache) = default_bp_update_k
 function rescale_messages!(bp_cache::BeliefPropagationCache, edges::Vector{<:AbstractEdge})
     for e in edges
         me, mer = normalize(message(bp_cache, e)), normalize(message(bp_cache, reverse(e)))
-        n = scalar(me * mer)
+        n = checked_normalizer(scalar(me * mer))
         if isreal(n)
             me *= sign(n)
             n *= sign(n)
@@ -113,7 +122,7 @@ function rescale_messages!(bp_cache::BeliefPropagationCache, edges::Vector{<:Abs
 end
 
 #Calculate the correlation flowing around single loop of the bp cache via an eigendecomposition
-function loop_correlation(bpc::BeliefPropagationCache, loop::Vector{<:NamedEdge}, target_e::NamedEdge)
+function loop_correlation(bpc::BeliefPropagationCache, loop::Vector{<:Edge}, target_e::Edge)
 
     is_tree(bpc) && return 0
 
@@ -131,11 +140,8 @@ function loop_correlation(bpc::BeliefPropagationCache, loop::Vector{<:NamedEdge}
     seq = contraction_sequence(tensors; alg = "omeinsum", optimizer = GreedyMethod())
     t = contract(tensors; sequence = seq)
 
-    row_combiner, col_combiner = combiner(e_virtualinds), combiner(e_virtualinds_sim)
-    t = t * row_combiner * col_combiner
-    t = adapt(Vector{ComplexF64})(t)
-    t = array(t)
-    λs = reverse(sort(LinearAlgebra.eigvals(t); by = abs))
+    transfer = to_cpu(matrix(t, e_virtualinds, e_virtualinds_sim))
+    λs = reverse(sort(LinearAlgebra.eigvals(ComplexF64.(transfer)); by = abs))
     err = 1 - abs(λs[1]) / sum(abs.(λs))
     return err
 end
@@ -143,7 +149,7 @@ end
 #Calculate the correlations flowing around each of the primitive loops of the BP cache
 function loop_correlations(bpc::BeliefPropagationCache, smallest_loop_size::Integer; kwargs...)
     g = graph(bpc)
-    cycles = NamedGraphs.cycle_to_path.(NamedGraphs.unique_simplecycles_limited_length(g, smallest_loop_size))
+    cycles = cycle_edges.(FastSimpleGraphs.cycles(g, smallest_loop_size))
     corrs = []
     for loop in cycles
         corrs = append!(corrs, loop_correlation(bpc, loop[1:(length(loop) - 1)], reverse(last(loop)); kwargs...))

@@ -5,7 +5,7 @@ using Test: @testset, @test, @test_throws
 
 const HEADER = "OPENQASM 2.0;\ninclude \"qelib1.inc\";\nqreg q[2];\nu3(0.3,0.5,0.7) q[0];\nu3(1.1,0.2,0.4) q[1];\n"
 
-const ψ0 = tensornetworkstate(ComplexF64, v -> "↑", named_path_graph(2), "S=1/2")
+const ψ0 = tensornetworkstate(ComplexF64, v -> "↑", chain(2), "S=1/2")
 
 # The state from a two-qubit QASM program, after the fixed non-trivial preparation in `HEADER`.
 function run_qasm(body)

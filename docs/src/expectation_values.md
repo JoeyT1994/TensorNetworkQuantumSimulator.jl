@@ -15,8 +15,8 @@ Observables are specified as tuples with 2 or 3 elements:
 (operator, vertices, coefficient)
 ```
 
-- **`operator`**: Either a `String` or a `Vector{String}`. A single string is interpreted as a sequence of single-character operator names, one per vertex — e.g. `"ZZ"` on two vertices means ``Z \otimes Z``. A `Vector{String}` assigns one (possibly multi-character) operator per vertex, e.g. `["Sx", "Sy"]`.
-- **`vertices`**: A single vertex, a `Vector` of vertices, or a `NamedEdge` (which expands to its two endpoints). Vertices must match the vertex type of your graph (e.g. `(3, 3)` for a 2D grid) and align with the number of operators passed.
+- **`operator`** can be a full name such as `"Sz"` on one vertex. On several vertices, use one character per vertex (`"ZZ"` means ``Z \otimes Z``) or a vector of names such as `["Sx", "Sy"]`.
+- **`vertices`**: A single vertex, a `Vector` of vertices, or a `Edge` (which expands to its two endpoints). Vertices must match the vertex type of your graph (e.g. `(3, 3)` for a 2D grid) and align with the number of operators passed.
 - **`coefficient`** (optional): A scalar multiplier, defaults to `1`.
 
 ```julia
@@ -29,8 +29,8 @@ Observables are specified as tuples with 2 or 3 elements:
 # Two-site with explicit vector of operator strings
 (["Z", "Z"], [(3, 3), (3, 4)])
 
-# Two-site via a NamedEdge (expands to src and dst)
-("ZZ", NamedEdge((3, 3) => (3, 4)))
+# Two-site via a Edge (expands to src and dst)
+("ZZ", Edge((3, 3) => (3, 4)))
 
 # With a coefficient: 0.5 * ⟨Z⟩
 ("Z", (3, 3), 0.5)
@@ -43,8 +43,15 @@ observables = [("Z", [v]) for v in vertices(g)]
 sz_all = expect(ψ, observables; alg = "bp")
 ```
 
-!!! note
-    When using `alg = "boundarymps"`, all observables in a batch must be aligned along the same row or the same column of the lattice, since the boundary MPS contraction partitions in one direction. 
+Pass a [`Hamiltonian`](@ref) to get the sum of its terms. On a square grid,
+boundary MPS measures horizontal and vertical bonds in separate batches and
+counts each on-site term once. A vector of observables still needs a single
+partition direction.
+
+```julia
+H = Hamiltonian("Heisenberg", g; J = 1)
+E = expect(ψ, H; alg = "boundarymps", env_maxdim = 16)
+```
 
 ### Examples
 

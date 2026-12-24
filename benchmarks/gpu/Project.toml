@@ -1,0 +1,22 @@
+[deps]
+Adapt = "79e6a3ab-5dfb-504d-930d-738a2a938a0e"
+CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"
+TensorNetworkQuantumSimulator = "4de3b72a-362e-43dd-83ff-3f381eda9f9c"
+
+[sources]
+TensorNetworkQuantumSimulator = {path = "../.."}
+
+[compat]
+CUDA = "6"
+julia = "1.12"
+
+# CUDA 12.9 supports the V100 as well as newer cards.
+[extras]
+CUDA_Runtime_jll = "76a88914-d11a-5bdc-97e0-2f5a05c973a2"
+CUDA_Compiler_jll = "d1e2174e-dfdc-576e-b43e-73b79eb1aca8"
+
+[preferences.CUDA_Runtime_jll]
+version = "12.9"
+
+[preferences.CUDA_Compiler_jll]
+version = "12.9"

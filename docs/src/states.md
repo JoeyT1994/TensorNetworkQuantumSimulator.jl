@@ -10,11 +10,11 @@ A `TensorNetwork` is the simpler of the two types: a collection of tensors livin
 
 ```julia
 using TensorNetworkQuantumSimulator
-using ITensors: Index, random_itensor
+using TensorNetworkQuantumSimulator.TensorInterface: new_index, random_tensor
 using Dictionaries: Dictionary
 
-i, j = Index(2, "i"), Index(2, "j")
-t_a, t_b, t_c = random_itensor(i), random_itensor(i, j), random_itensor(j)
+i, j = new_index(2), new_index(2)
+t_a, t_b, t_c = random_tensor(Float64, [i]), random_tensor(Float64, [i, j]), random_tensor(Float64, [j])
 # Construct from a dictionary of tensors (graph is inferred from shared indices)
 tn = TensorNetwork(Dictionary(["a", "b", "c"], [t_a, t_b, t_c]))
 
@@ -22,7 +22,7 @@ tn = TensorNetwork(Dictionary(["a", "b", "c"], [t_a, t_b, t_c]))
 z = contract(tn; alg = "exact")
 
 # Random tensor network with graph-specified connectivity and given bond dimension
-g = named_grid((3, 3))
+g = grid((3, 3))
 tn = random_tensornetwork(Float64, g; bond_dimension = 4)
 
 # Should return a scalar
@@ -34,7 +34,7 @@ z = contract(tn; alg = "exact")
 The library ships with a built-in constructor for the classical Ising-model partition function on an arbitrary graph. Contracting it yields ``Z(β) = \sum_{\{σ\}} \exp(β \sum_{(u,v)} J_{uv}\, σ_u σ_v)``:
 
 ```julia
-g = named_grid((4, 4))
+g = grid((4, 4))
 β = 0.4
 Z_tn = ising_partitionfunction(g, β)              # uniform J = 1
 Z = contract(Z_tn; alg = "bp")                    # approximate via belief propagation
@@ -88,7 +88,7 @@ For benchmarking and exploration of topologically ordered states, the library pr
 ψ = toriccode_groundstate(4)                      # 4 × 4 torus, S=1/2 sites by default
 
 # Or supply your own site indices (one qubit per vertex of a periodic n × n grid)
-g = named_grid((4, 4); periodic = true)
+g = grid((4, 4); periodic = true)
 s = siteinds("S=1/2", g)
 ψ = toriccode_groundstate(4, s)
 ```
@@ -97,10 +97,12 @@ The returned state lives on a periodic square lattice (qubits on vertices, not e
 
 ## More Complex Site Index Structures
 
-Each vertex in a `TensorNetworkState` stores a `Vector{Index}` of site indices, not just a single one. The standard constructors create one site index per vertex, but you can pass custom site index dictionaries to have multiple physical indices per vertex. This is useful for representing:
+Each vertex in a `TensorNetworkState` stores a vector of site indices.
+The standard constructors create one index per vertex. Several indices can
+share a vertex in these cases.
 
-- **Operators in the Heisenberg picture and density matrices**: Each site has a ket and a bra index.
-- **Mixed systems**: Vertices consisting of multiple spins or bosons grouped together.
+- A density matrix or a Heisenberg operator has a ket and a bra index at each site.
+- A single tensor can group several spins or bosonic modes.
 
 ### Custom Multi-Index States
 
@@ -112,36 +114,173 @@ s = siteinds("S=1/2", g; inds_per_site = 2)
 ψ = random_tensornetworkstate(ComplexF64, g, s; bond_dimension = 4)
 
 # Access the site indices at a vertex
-siteinds(ψ, (1, 1))  # returns a 2-element Vector{Index}
+siteinds(ψ, (1, 1))  # two indices
 ```
 
-For heterogeneous site indices across vertices, build a `Dictionary` mapping each vertex to its `Vector{Index}` and pass it directly:
+### Mixing site types
+
+A dictionary can assign a different local basis to each vertex. This chain
+alternates spin-1/2 sites with bosons of maximum occupation 3.
+
+```jldoctest
+julia> using TensorNetworkQuantumSimulator
+
+julia> g = chain(4);
+
+julia> s = siteinds("S=1/2", g);
+
+julia> bosons = siteinds("Boson", g; nmax = 3);
+
+julia> for v in (2, 4)
+           s[v] = bosons[v]
+       end
+
+julia> ψ = tensornetworkstate(v -> isodd(v) ? "Up" : "2", g, s);
+
+julia> expect(ψ, ("N", 2); alg = "exact") ≈ 2
+true
+```
+
+### Supported site types
+
+Use [`siteinds`](@ref) to choose the local basis. The same operator or state name
+can have different meanings on sites with the same dimension. For example,
+`"0"` selects the middle basis vector for spin 1 and the vacuum for a boson.
+
+| Site type | Aliases or parameters | Local dimension |
+|-----------|-----------------------|-----------------|
+| `"S=1/2"` | `"Qubit"`, `"SpinHalf"`, `"Spin1/2"` | 2 |
+| `"S=1"` | `"Qutrit"`, `"Spin1"` | 3 |
+| `"Spin"` | `S`, a nonnegative integer or half-integer | `2S + 1` |
+| `"Boson"` | `nmax`, the maximum occupation number | `nmax + 1` |
+
+For `"Boson"`, the occupation labels run from `"0"` (also `"Vacuum"`) to
+`string(nmax)`. Use `"A"` and `"Adag"` for annihilation and creation, `"N"` for
+occupation and `"N²"` (also `"N2"`) for its square. Applying `"Adag"` to a state
+with `nmax` bosons gives the zero vector.
 
 ```julia
-s = Dictionary(
-    collect(vertices(g)),
-    [Index[Index(2, "S=1/2,ket"), Index(2, "S=1/2,bra")] for _ in vertices(g)]
-)
-ψ = random_tensornetworkstate(ComplexF64, g, s; bond_dimension = 4)
+using TensorNetworkQuantumSimulator
+
+g = chain(4)
+s = siteinds("Boson", g; nmax = 3)
+ψ = zerostate(g, s)
+ψ, _ = apply_gates([op("Adag", only(s[2]))], ψ)
+expect(ψ, ("N", 2); alg = "bp")  # 1
 ```
 
-### Supported Site Types
+For `"Spin"`, the basis runs from `S` down to `-S`. Use `"Up"`, `"Dn"` or
+a magnetic quantum number such as `"-1/2"`. The operators include `"S+"`,
+`"S-"`, `"Sx"`, `"Sy"`, `"Sz"` and `"S²"`.
 
-The built-in `siteinds(sitetype, g)` function supports:
+```julia
+ψ = tensornetworkstate(v -> "-1/2", g, "Spin"; S = 3//2)
+expect(ψ, ("Sz", 2); alg = "exact")  # -0.5
+```
 
-| Site type | Aliases | Local dimension |
-|-----------|---------|----------------|
-| `"S=1/2"` | `"qubit"`, `"SpinHalf"` | 2 |
-| `"S=1"` | `"qutrit"`, `"Spin1"` | 3 |
+```@docs
+siteinds
+```
 
-However, by simply defining your own indices and your own gate types, you can build whatever tensor network you wish.
+### Defining a site type
+
+Use the same registration functions as the built-in sites. A fixed site can
+use vectors and matrices directly.
+
+```julia
+register_site!("Atom"; dimension = 2)
+register_state!("ground", [1, 0]; sitetype = "Atom")
+register_state!("excited", [0, 1]; sitetype = "Atom")
+register_op!("N", [0 0; 0 1]; sitetype = "Atom")
+
+ψ = tensornetworkstate(v -> v == 2 ? "excited" : "ground", g, "Atom")
+expect(ψ, ("N", 2); alg = "exact")  # 1
+```
+
+You can register a site type once and choose its dimension when you create the
+sites. For a bosonic site, pass `dimension = (; nmax) -> nmax + 1` to
+[`register_site!`](@ref), then set the maximum occupation number `nmax` in
+[`siteinds`](@ref). For example, `nmax = 4` gives five occupations (0 through 4).
+When you call `state` or `op`, TNQS reads the local dimension `d` from the site
+index and passes it to the function you registered with [`register_state!`](@ref)
+or [`register_op!`](@ref).
+
+```@docs
+register_site!
+register_state!
+register_op!
+```
+
+## Conserving a Charge
+
+Site indices can carry a U(1) charge: 2Sz for spins and the particle number for bosons. Tensors then store
+only the blocks that conserve it, and no approximation can mix sectors.
+
+```julia
+s = siteinds("S=1/2", g; symmetry = "U1")
+ψ = tensornetworkstate(ComplexF64, v -> isodd(sum(v)) ? "↑" : "↓", g, s)
+layer = [("Rxxyyzz", e, 0.1) for es in edge_coloring(g) for e in es]
+ψ, errors = apply_gates(layer, ψ; apply_kwargs = (; maxdim = 16))
+expect(ψ, ("XX", [(1, 1), (1, 2)]); alg = "bp")
+```
+
+Start with a connected graph and a product state in which every site has a definite charge. A gate that
+does not conserve the charge, such as `Rx`, throws an error. An observable can
+contain operators that change it: only the part that conserves the total contributes.
+
+For CTMRG, use the default `projector = :svd` with charged states.
+You can remove the charge labels with `drop_symmetry(ψ)` for spins or bosons.
+Fermions need their labels to keep track of exchange signs.
+
+The blocks have a fixed cost, so small bond dimensions are faster without them. To
+give your own site type a charge, pass `charges = d -> [...]` to [`register_site!`](@ref).
+
+```@docs
+drop_symmetry
+```
+
+## Fermions
+
+There are also fermionic sites. They always conserve at least the
+fermion parity, and `symmetry` chooses more:
+
+| Site | States | Operators | `symmetry` |
+| --- | --- | --- | --- |
+| `"Fermion"` | `"0"`, `"1"` | `N`, `C`, `Cdag` | `"fZ2"` (default), `"fU1"` |
+| `"Electron"` | `"0"`, `"↑"`, `"↓"`, `"↑↓"` | `Cup`, `Cdagup`, `Cdn`, `Cdagdn`, `Nup`, `Ndn`, `N`, `NupNdn`, `Sz`, `S+`, `S-` | `"fZ2"` (default), `"fU1"`, `"fU1xfU1"` |
+
+`"fZ2"` conserves the parity, `"fU1"` the number of fermions and `"fU1xfU1"` the
+number of each spin.
+
+```julia
+g = grid((4, 4))
+s = siteinds("Electron", g; symmetry = "fU1xfU1")
+H = Hamiltonian("Hubbard", g; t = 1, U = 8)
+gates = trotter_gates(H, s, -0.05)
+
+# Start with alternating spins and evolve in imaginary time.
+ψ = let state = tensornetworkstate(v -> isodd(sum(v)) ? "↑" : "↓", g, s)
+    for _ in 1:50
+        state, _ = apply_gates(gates, state; apply_kwargs = (; maxdim = 8))
+    end
+    state
+end
+expect(ψ, H; alg = "ctmrg", env_maxdim = 32)
+expect(ψ, (["Cdagup", "Cup"], [(1, 1), (1, 2)]); alg = "bp")
+```
+
+Operators act in the order you write them, so `(["Cdagup", "Cup"], [v, w])` is
+``c^\dagger_{v\uparrow} c_{w\uparrow}``, at any distance and without Jordan–Wigner strings. The
+doubly occupied state is ``c^\dagger_\uparrow c^\dagger_\downarrow |0\rangle``. A single `C` changes the
+parity, so it can only appear together with another one. `Hamiltonian("SpinlessFermions", g; t, V, μ)`
+is the model for `"Fermion"` sites.
 
 ## Shared Interface
 
 Both `TensorNetwork` and `TensorNetworkState` support useful operations for accessing information about them:
 
 ```julia
-graph(tn)             # underlying NamedGraph
+graph(tn)             # underlying Graph
 vertices(tn)          # all vertices
 neighbors(tn, v)      # neighboring vertices of v
 edges(tn)             # all edges
