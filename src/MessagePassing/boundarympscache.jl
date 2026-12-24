@@ -172,34 +172,41 @@ function set_interpartition_messages!(
                 setmessage!(bmps_cache, e, default_message(bmps_cache, e))
             end
         end
-        if any(e -> isgraded(message(bmps_cache, e)), es)
-            set_graded_messages!(bmps_cache, es)
-            continue
-        end
-        for i in 1:(length(es) - 1)
-            virt_dim = virtual_index_dimension(bmps_cache, es[i], es[i + 1])
-            ind = new_index(virt_dim; tags = "m$(i)$(i + 1)")
-            m1, m2 = message(bmps_cache, es[i]), message(bmps_cache, es[i + 1])
-            t = adapt_like(m1, dense(delta(ind)))
-            setmessage!(bmps_cache, es[i], m1 * t)
-            setmessage!(bmps_cache, es[i + 1], m2 * t)
-        end
+        set_message_links!(bmps_cache, es)
     end
     return bmps_cache
 end
 
 const LINK_OVERSAMPLING = 2
-function set_graded_messages!(bmps_cache::BoundaryMPSCache, es::Vector{<:Edge})
+function set_message_links!(bmps_cache::BoundaryMPSCache, es::Vector{<:Edge})
     legs = [inds(message(bmps_cache, e)) for e in es]
     n = length(es)
-    links = [link_index(reduce(vcat, legs[1:i]), reduce(vcat, legs[(i + 1):n]), env_maxdim(bmps_cache);
-        tags = "m$(i)$(i + 1)", oversample = LINK_OVERSAMPLING) for i in 1:(n - 1)]
+    graded = any(e -> isgraded(message(bmps_cache, e)), es)
+    links = if graded
+        [link_index(reduce(vcat, legs[1:i]), reduce(vcat, legs[(i + 1):n]), env_maxdim(bmps_cache);
+            tags = "m$(i)$(i + 1)", oversample = LINK_OVERSAMPLING) for i in 1:(n - 1)]
+    else
+        [new_index(virtual_index_dimension(bmps_cache, es[i], es[i + 1]); tags = "m$(i)$(i + 1)") for i in 1:(n - 1)]
+    end
+    # Repeating the identity along a fitted link leaves the first QR with an
+    # arbitrary null space. Give both devices the same independent columns.
+    if !graded && (network(bmps_cache) isa TensorNetwork || all(l -> dim(l) == 1, links))
+        for (i, ind) in enumerate(links)
+            m1, m2 = message(bmps_cache, es[i]), message(bmps_cache, es[i + 1])
+            t = adapt_like(m1, dense(delta(ind)))
+            setmessage!(bmps_cache, es[i], m1 * t)
+            setmessage!(bmps_cache, es[i + 1], m2 * t)
+        end
+        return bmps_cache
+    end
     rng = Xoshiro(1)    # fixed, so that every cache of a network starts the same
     for (i, e) in enumerate(es)
         m = message(bmps_cache, e)
         is = Index[legs[i]; (i > 1 ? [links[i - 1]] : Index[]); (i < n ? [dag(links[i])] : Index[])]
-        t = adapt_like(m, random_tensor(rng, real(scalartype(m)), is))
-        setmessage!(bmps_cache, e, iszero(norm(t)) ? t : t / norm(t))
+        T = graded ? real(scalartype(m)) : scalartype(m)
+        t = random_tensor(rng, T, is)
+        scale = norm(t)
+        setmessage!(bmps_cache, e, adapt_like(m, iszero(scale) ? t : t / scale))
     end
     return bmps_cache
 end

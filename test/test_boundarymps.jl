@@ -11,6 +11,27 @@ const TNQS = TensorNetworkQuantumSimulator
     Random.seed!(123)
     g = grid((3, 3))
 
+    @testset "Truncated density fit is stable under roundoff" begin
+        ψ = tensornetworkstate(ComplexF64, v -> v == (2, 2) ? "2" : "0", g, "Boson"; nmax = 2)
+        gates = trotter_gates(Hamiltonian("BoseHubbard", g; J = 1.0, U = 4.0), siteinds(ψ), -0.08im)
+        cache = BeliefPropagationCache(ψ)
+        for _ in 1:4
+            cache, _ = apply_gates(gates, cache; apply_kwargs = (; maxdim = 4, cutoff = 1e-10))
+        end
+        ψ = network(cache)
+        obs = [("N", v) for v in vertices(g)]
+        density(b) = real.(expect(update(b), obs))
+        initial = BoundaryMPSCache(ψ, 8)
+        rng = Xoshiro(1)
+        perturbed = TNQS.map_messages(initial) do m
+            m + 1e-14 * TNQS.random_tensor(rng, ComplexF64, TNQS.inds(m))
+        end
+        n = density(initial)
+        @test maximum(abs, n - density(perturbed)) < 1e-10
+        @test maximum(abs, n - density(BoundaryMPSCache(ψ, 8))) < 1e-10
+        @test maximum(abs, n - real.(expect(ψ, obs; alg = "exact"))) < 1e-4
+    end
+
     #BMPS Cache
     for eltype in [Float32, Float64, ComplexF32, ComplexF64]
         ψ = random_tensornetwork(eltype, g; bond_dimension = 2)
