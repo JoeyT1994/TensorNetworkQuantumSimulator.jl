@@ -14,9 +14,6 @@ OMEinsumContractionOrders = "6f22d1fd-8eed-4bb7-9776-e7d684900715"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 StatsBase = "2913bbd2-ae8a-5f71-8c99-4fb6c76f3a91"
 
-[sources]
-FastSimpleGraphs = {url = "https://github.com/JoeyT1994/FastSimpleGraphs.jl.git", rev = "d9e076032bf3160064315885d571925b1fe0bcdf"}
-
 [weakdeps]
 CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"
 ITensors = "9136182c-28ba-11e9-034c-db9fb085ebd5"
