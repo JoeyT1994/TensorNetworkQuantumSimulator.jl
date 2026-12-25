@@ -53,7 +53,7 @@ default_bp_maxiter(g::AbstractGraph) = is_tree(g) ? 1 : DEFAULT_BP_MAXITER
 edge_sequence(bp_cache::BeliefPropagationCache) = bp_cache.edge_sequence
 
 function edge_scalar(bp_cache::BeliefPropagationCache, edge::AbstractEdge)
-    return scalar(message(bp_cache, edge) * message(bp_cache, reverse(edge)))
+    return scalar(contract(message(bp_cache, edge), message(bp_cache, reverse(edge))))
 end
 
 #Algorithmic defaults
@@ -110,7 +110,7 @@ default_bp_update_kwargs(bp_cache::BeliefPropagationCache) = default_bp_update_k
 function rescale_messages!(bp_cache::BeliefPropagationCache, edges::Vector{<:AbstractEdge})
     for e in edges
         me, mer = normalize(message(bp_cache, e)), normalize(message(bp_cache, reverse(e)))
-        n = checked_normalizer(scalar(me * mer))
+        n = checked_normalizer(scalar(contract(me, mer)))
         if isreal(n)
             me *= sign(n)
             n *= sign(n)

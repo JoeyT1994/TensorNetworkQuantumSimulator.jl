@@ -25,7 +25,7 @@ function BilinearForm(bra::TensorNetworkState, ket::TensorNetworkState)
     bra = map_tensors(t -> dag(prime(t)), bra)
     sinds = siteinds(ket)
     verts = collect(vertices(ket))
-    operator_tensors = [adapt(dtype)(reduce(*, Tensor[dense(delta(dag(sind), prime(sind))) for sind in sinds[v]])) for v in verts]
+    operator_tensors = [adapt(dtype)(reduce(contract, Tensor[dense(delta(dag(sind), prime(sind))) for sind in sinds[v]])) for v in verts]
     operator = TensorNetworkState(Dictionary(verts, operator_tensors))
     return BilinearForm(bra, operator, ket)
 end

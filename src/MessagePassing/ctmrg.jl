@@ -119,7 +119,7 @@ function initialize_blocks!(cache::CTMRGCache)
             isinner(h) && push!(legs, cache.sides[interface_dart(emb, h, u, other_neighbor(emb, h, u, v))])
         end
         m = ones_on(legs)
-        set!(cache.messages, Edge(u => v), graded ? default_message(network(cache), Edge(u => v)) * m : m)
+        set!(cache.messages, Edge(u => v), graded ? contract(default_message(network(cache), Edge(u => v)), m) : m)
     end
     for (p, f) in corner_keys(emb)
         w = face_walk(emb, f, p)
@@ -168,15 +168,15 @@ const PINV_RTOL = 1.0e-3
 # The pseudo-inverse N of a two-leg connector M, so that M N M = M (bilinearly). Singular values
 # below `rtol` (relative) are dropped.
 function pseudo_inverse(M, l1, l2, rtol)
-    U, S, V = svd(M, [l1])
+    U, S, V = tensor_svd(M, [l1])
     cut = rtol * maximum(abs, diagonal(S))
-    return dag(U * map_diag(s -> abs(s) > cut ? inv(s) : zero(s), S) * V, [l1])
+    return dag(contract(U, map_diag(s -> abs(s) > cut ? inv(s) : zero(s), S), V), [l1])
 end
 
 # B with a new leg of dimension one, and that leg.
 function with_trivial_leg(B, tags)
     c = new_index(1; tags)
-    return B * adapt_like(B, onehot(scalartype(B), c => 1)), c
+    return contract(B, adapt_like(B, onehot(scalartype(B), c => 1))), c
 end
 
 # A block as a column on the interface `ins`: its other legs fused, normalised.
@@ -203,7 +203,7 @@ function block_triangular(B, ins)
     rest = uniqueinds(B, ins)
     isempty(rest) && return first(with_trivial_leg(B, "Link,qr"))
     !isgraded(B) && dim(rest) <= dim(ins) && return B
-    _, R = qr(B, rest)
+    _, R = tensor_qr(B, rest)
     return R
 end
 
@@ -215,11 +215,11 @@ function projector_pair(left, right, ins, maxdim)
     covers(B) = all(i -> i in inds(B), ins)
     side(blocks) = block_triangular(length(blocks) == 1 ? only(blocks) : stack_blocks(filter(covers, blocks), ins), ins)
     A, B = side(left), side(right)
-    U, S, V = truncated_svd(A * B, uniqueinds(A, ins); trunc = truncation_strategy(; maxdim, rtol = 1.0e-12))
+    U, S, V = truncated_svd(contract(A, B), uniqueinds(A, ins); trunc = truncation_strategy(; maxdim, rtol = 1.0e-12))
     u, v = inds(S)
     whiten = dag(map_diag(x -> inv(sqrt(x)), S), [u])
-    PA = (B * dag(V, [v])) * whiten
-    PB = (dag(U, [u]) * A) * whiten
+    PA = contract(B, dag(V, [v]), whiten)
+    PB = contract(dag(U, [u]), A, whiten)
     w = only(uniqueinds(PA, ins))
     return PA, replaceind(PB, only(uniqueinds(PB, ins)), dag(w)), w
 end
@@ -229,7 +229,7 @@ function random_projector(cache::CTMRGCache, ins, rng)
     ins = dag.(ins)     # the projector P_A contracts with the legs of the blocks on side A
     k = any(isgraded, ins) ? dag(link_index(ins, dag.(ins), cache.env_maxdim)) : new_index(min(cache.env_maxdim, dim(ins)))
     ref = first(cache.messages)
-    Q, _ = qr(adapt_like(ref, random_tensor(rng, real(scalartype(ref)), [ins; k])), ins)
+    Q, _ = tensor_qr(adapt_like(ref, random_tensor(rng, real(scalartype(ref)), [ins; k])), ins)
     return Q, dag(Q, ins), only(uniqueinds(Q, ins))
 end
 
@@ -280,7 +280,7 @@ function carried_projectors!(cache::CTMRGCache)
         J = rules.next[I]
         Ql, Qr = connectors(emb, rules.exits, p, q)
         # a block on side A (p's) or B (q's) of I with its connector, its leg on J carried over
-        block(Q, side, parts) = (t = evaluate_recipe(cache, [Q; parts]; memo); isnothing(J) ? t : t * carry[(J, side)])
+        block(Q, side, parts) = (t = evaluate_recipe(cache, [Q; parts]; memo); isnothing(J) ? t : contract(t, carry[(J, side)]))
         left = Tensor[block(Ql, :A, [(:enlarged, (p, f))])]
         right = Tensor[block(Qr, :B, [(:enlarged, (q, f))])]
         directional = []

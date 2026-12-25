@@ -194,8 +194,8 @@ function set_message_links!(bmps_cache::BoundaryMPSCache, es::Vector{<:Edge})
         for (i, ind) in enumerate(links)
             m1, m2 = message(bmps_cache, es[i]), message(bmps_cache, es[i + 1])
             t = adapt_like(m1, dense(delta(ind)))
-            setmessage!(bmps_cache, es[i], m1 * t)
-            setmessage!(bmps_cache, es[i + 1], m2 * t)
+            setmessage!(bmps_cache, es[i], contract(m1, t))
+            setmessage!(bmps_cache, es[i + 1], contract(m2, t))
         end
         return bmps_cache
     end
@@ -284,8 +284,8 @@ function gauge_step!(
     m1, m2 = message(bmps_cache, e1), message(bmps_cache, e2)
     @assert !isempty(commoninds(m1, m2))
     left_inds = uniqueinds(m1, m2)
-    m1, Y = factorize(m1, left_inds; ortho = "left", kwargs...)
-    m2 = m2 * Y
+    m1, Y = tensor_factorize(m1, left_inds; ortho = "left", kwargs...)
+    m2 = contract(m2, Y)
     setmessage!(bmps_cache, e1, m1)
     setmessage!(bmps_cache, e2, m2)
     return bmps_cache
@@ -312,7 +312,7 @@ function fitting_tensor(cache::BoundaryMPSCache, g, e, next_e, sequences)
         incoming = Edge(w => v)
         ms = incoming_messages(cache, v; ignore_edges = (reverse(e), incoming))
         partial = contract_memoized(sequences, Tensor[ms; bp_factors(cache, v)])
-        return partial * message(cache, incoming), partial
+        return contract(partial, message(cache, incoming)), partial
     end
     alg = set_default_kwargs(Algorithm("contract"; normalize = false), cache)
     return updated_message(alg, cache, e), nothing
@@ -329,7 +329,7 @@ function advance_fit!(alg::Algorithm"fitting", cache::BoundaryMPSCache, g, prev_
     if isnothing(partial)
         update_partition!(cache, shortest_path(g, src(prev_e), src(e)); keep_sequences = true)
     else
-        setmessage!(cache, Edge(src(prev_e) => src(e)), partial * message(cache, from))
+        setmessage!(cache, Edge(src(prev_e) => src(e)), contract(partial, message(cache, from)))
     end
     return cache
 end
@@ -429,8 +429,8 @@ function generic_apply(
     left_link = nothing    # bond from the previously emitted output tensor into `carry`
     for i in 1:b
         T = mpo[i]
-        haskey(mps, i) && (T *= mps[i])
-        carry === nothing || (T = carry * T)
+        haskey(mps, i) && (T = contract(T, mps[i]))
+        carry === nothing || (T = contract(carry, T))
 
         site = right_inds[i]
         if isempty(site)
@@ -439,20 +439,20 @@ function generic_apply(
         end
 
         keep = left_link === nothing ? Index[site...] : Index[site..., left_link]
-        L, R = factorize(T, keep...; ortho = "left", cutoff, maxdim, tags = "Link,l=$i")
+        L, R = tensor_factorize(T, keep...; ortho = "left", cutoff, maxdim, tags = "Link,l=$i")
         push!(out, L)
         carry = R
         left_link = only(commoninds(L, R))
     end
     @assert !isempty(out) "generic_apply: no outgoing site indices, nothing to build an MPS from"
-    carry === nothing || (out[end] *= carry)   # fold leftover norm / trailing internal tensors in
+    carry === nothing || (out[end] = contract(out[end], carry))   # fold leftover norm / trailing internal tensors in
 
     # Back sweep: right-to-left SVD recompression (optimal truncation of the forward result).
     for i in length(out):-1:2
         bond = only(commoninds(out[i - 1], out[i]))
-        L, R = factorize(out[i], bond; ortho = "right", cutoff, maxdim, tags = "Link,l=$(i - 1)")
+        L, R = tensor_factorize(out[i], bond; ortho = "right", cutoff, maxdim, tags = "Link,l=$(i - 1)")
         out[i] = R
-        out[i - 1] *= L
+        out[i - 1] = contract(out[i - 1], L)
     end
 
     if normalize
@@ -527,7 +527,7 @@ function edge_scalar(bmps_cache::BoundaryMPSCache, pe::PartitionEdge)
     es = sorted_edges(bmps_cache, pe)
     out = from_array(fill(one(Bool)), Index[])
     for e in es
-        out = (out * (message(bmps_cache, e))) * message(bmps_cache, reverse(e))
+        out = contract(out, message(bmps_cache, e), message(bmps_cache, reverse(e)))
     end
     return scalar(out)
 end

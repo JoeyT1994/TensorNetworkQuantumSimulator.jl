@@ -4,7 +4,7 @@ function regularized_roots(m::Tensor, regularization)
     D = map_diag(x -> x + regularization, D)
     k = commonind(U, D)
     Uk = replaceind(U, k, prime(k))
-    root(f) = Uk * map_diag(f, D) * prime(dag(U, commoninds(U, m)), uniqueinds(U, k))
+    root(f) = contract(Uk, map_diag(f, D), prime(dag(U, commoninds(U, m)), uniqueinds(U, k)))
     return root(sqrt), root(inv ∘ sqrt)
 end
 
@@ -21,17 +21,17 @@ function symmetric_gauge!(bp_cache::BeliefPropagationCache; regularization = 10 
         rootX, inv_rootX = regularized_roots(message(bp_cache, e), regularization)
         rootY, inv_rootY = regularized_roots(message(bp_cache, reverse(e)), regularization)
 
-        ψvsrc, ψvdst = noprime(ψvsrc * inv_rootX), noprime(ψvdst * inv_rootY)
+        ψvsrc, ψvdst = noprime(contract(ψvsrc, inv_rootX)), noprime(contract(ψvdst, inv_rootY))
 
-        Ce = rootX * replaceinds(rootY, edge_ind, edge_ind_sim)
+        Ce = contract(rootX, replaceinds(rootY, edge_ind, edge_ind_sim))
 
-        U, S, V = svd(Ce, edge_ind; kwargs...)
+        U, S, V = tensor_svd(Ce, edge_ind; kwargs...)
 
         new_edge_ind = [sim(noprime(commonind(S, U)); tags = tags(first(edge_ind)))]
 
-        ψvsrc = replaceinds(ψvsrc * U, commoninds(S, U), new_edge_ind)
+        ψvsrc = replaceinds(contract(ψvsrc, U), commoninds(S, U), new_edge_ind)
         ψvdst = replaceinds(ψvdst, edge_ind, edge_ind_sim)
-        ψvdst = replaceinds(ψvdst * V, commoninds(V, S), new_edge_ind)
+        ψvdst = replaceinds(contract(ψvdst, V), commoninds(V, S), new_edge_ind)
 
 
         S = replaceinds(
@@ -41,8 +41,8 @@ function symmetric_gauge!(bp_cache::BeliefPropagationCache; regularization = 10 
         )
 
         sqrtS = map_diag(sqrt, S)
-        ψvsrc = noprime(ψvsrc * sqrtS)
-        ψvdst = noprime(ψvdst * dag(sqrtS))
+        ψvsrc = noprime(contract(ψvsrc, sqrtS))
+        ψvdst = noprime(contract(ψvdst, dag(sqrtS)))
         setindex_preserve!(bp_cache, ψvsrc, vsrc)
         setindex_preserve!(bp_cache, ψvdst, vdst)
 

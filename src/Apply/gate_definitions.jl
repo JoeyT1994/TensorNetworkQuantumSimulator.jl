@@ -132,7 +132,7 @@ function toitensor(gate::Tuple, g::Graph, siteinds::Dictionary)
         length(name) == length(verts) || throw(ArgumentError(
             "Pauli string \"$name\" has $(length(name)) letters but acts on $(length(verts)) vertices."
         ))
-        return prod(op(string(c), sind) for (c, sind) in zip(name, s_inds)), verts
+        return reduce(contract, op(string(c), sind) for (c, sind) in zip(name, s_inds)), verts
     end
 
     spec = resolve_gate(name)

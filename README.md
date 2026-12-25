@@ -97,9 +97,11 @@ set_tensor_backend!(:itensors)
 set_tensor_backend!(:labelledtensors)
 ```
 
-The selection controls tensor contractions, SVD and QR. LT supplies the
-shared storage, index labels, charge bookkeeping and fermion signs. Native
-batching requires `:labelledtensors`. See [backend details](docs/src/tensor_interface.md#choosing-a-tensor-backend)
+TNQS uses the selected library for contractions, SVD and QR. LT supplies
+the shared storage, index labels, charge bookkeeping and fermion signs.
+Standalone LabelledTensors operations always use their own implementation.
+Use `TensorNetworkQuantumSimulator.contract` to apply the TNQS choice to a
+pair or list of tensors. Native batching requires `:labelledtensors`. See [backend details](docs/src/tensor_interface.md#choosing-a-tensor-backend)
 for scope and device support, or [Using ITensors](#using-itensors) to convert
 individual tensors.
 

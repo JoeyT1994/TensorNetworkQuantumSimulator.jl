@@ -8,7 +8,7 @@ function truncatable_edge(cache::AbstractBeliefPropagationCache, e::Edge)
 end
 
 # The identity on the sites of both ends of e, in the storage of `ref`.
-identity_gate(ref, s, e) = adapt(datatype(ref))(prod(op("I", sv) for sv in [s[src(e)]; s[dst(e)]]))
+identity_gate(ref, s, e) = adapt(datatype(ref))(reduce(contract, op("I", sv) for sv in [s[src(e)]; s[dst(e)]]))
 
 # The edges of g as the colours of an edge colouring (disjoint edges), or one edge per group.
 function truncation_edge_groups(g; edge_coloring = true, edge_groups = nothing)

@@ -25,7 +25,7 @@ contract_optimal(tensors::Vector{<:Tensor}) = contract(tensors; sequence = contr
 # (which legs each tensor shares, and their dimensions). Optimal for short lists, greedy for longer.
 function contract_memoized(sequences::AbstractDict, tensors::Vector)
     length(tensors) == 1 && return only(tensors)
-    length(tensors) == 2 && return tensors[1] * tensors[2]
+    length(tensors) == 2 && return contract(tensors[1], tensors[2])
     seen = Dict{Any, Int}()
     structure = Tuple(Tuple((get!(seen, i, length(seen) + 1), dim(i)) for i in inds(t)) for t in tensors)
     sequence = get!(sequences, structure) do

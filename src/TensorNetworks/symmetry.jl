@@ -14,7 +14,7 @@ function drop_symmetry(ψ::TensorNetworkState)
     tensors = map(vertices(ψ)) do v
         t = ungraded(ψ[v])
         # the charge leg has a single state
-        reduce(*, (onehot(scalartype(t), i => 1) for i in inds(t) if is_charge_leg(i)); init = t)
+        reduce(contract, (onehot(scalartype(t), i => 1) for i in inds(t) if is_charge_leg(i)); init = t)
     end
     s = map(is -> Index[ungraded(i) for i in is], siteinds(ψ))
     return TensorNetworkState(TensorNetwork(Dictionary(collect(vertices(ψ)), collect(Tensor, tensors)), copy(graph(ψ))), s)

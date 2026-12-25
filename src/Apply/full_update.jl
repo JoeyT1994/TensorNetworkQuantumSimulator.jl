@@ -19,9 +19,9 @@ function split_reduced(ψv::Tensor, keep)
     if isempty(outer)
         r = new_index(1; tags = "r")
         one_r = adapt_like(ψv, from_array(ones(scalartype(ψv), 1), [r]))
-        return one_r, ψv * one_r, r
+        return one_r, contract(ψv, one_r), r
     end
-    Q, R = qr(ψv, outer)
+    Q, R = tensor_qr(ψv, outer)
     return Q, R, commonind(Q, R)
 end
 
@@ -48,7 +48,7 @@ end
 # Apply the matrix `M` to the leg `r` of `t`, in place of `r`.
 function apply_to_leg(M::AbstractMatrix, t::Tensor, r)
     Mt = from_matrix(M, [prime(dag(r))], [dag(r)])      # r is the leg of Q, so t has its dual
-    return replaceinds(t * Mt, [prime(r)], [r])
+    return replaceinds(contract(t, Mt), [prime(r)], [r])
 end
 
 # f applied to the eigenvalues of the Hermitian matrix A.
@@ -127,7 +127,7 @@ function full_update(
     Q₁, R₁, r₁ = split_reduced(ψ₁, [s₁, b])
     Q₂, R₂, r₂ = split_reduced(ψ₂, [s₂, b])
     d₁, d₂ = dim(r₁), dim(r₂)
-    Θ = to_cpu(apply(o, R₁ * R₂))
+    Θ = to_cpu(apply(o, contract(R₁, R₂)))
 
     # 1. the reduced environment, rows on the bra legs, rotated to a real positive trace (CTMRG
     # corners carry arbitrary phases)
@@ -161,17 +161,17 @@ function full_update(
     A, B, _, _ = factorize_svd(Θ, [r₁, s₁]; ortho = "none", maxdim, cutoff, tags = tags(b))
     c = commonind(A, B)
     ĀB̄Ñ = contract([reduced_bra(A, [s₁]), reduced_bra(B, [s₂]), Ñ])
-    initial_fidelity = abs2(scalar(ĀB̄Ñ * Θ)) / (real(scalar(contract([ĀB̄Ñ, A, B]))) * nΘ)
+    initial_fidelity = abs2(scalar(contract(ĀB̄Ñ, Θ))) / (real(scalar(contract([ĀB̄Ñ, A, B]))) * nΘ)
 
     # with `other` fixed, the tensor maximising the fidelity (K x = h), and that fidelity. `bond` is its
     # leg c. K is positive as `gram(K)`, which acts on x with the parity of the legs concerned.
     function solve(other, s_other, r, bond, s)
-        ōÑ = reduced_bra(other, [s_other]) * Ñ
+        ōÑ = contract(reduced_bra(other, [s_other]), Ñ)
         n = dim(r) * dim(c)
         rows = (prime(r), prime(c))
-        K = ōÑ * other
+        K = contract(ōÑ, other)
         Km = matrix(gram(K), rows, (r, c))
-        hm = matrix(ōÑ * Θ, rows, (s,))
+        hm = matrix(contract(ōÑ, Θ), rows, (s,))
         Km = (Km + Km') / 2
         ε = regularization * real(LinearAlgebra.tr(Km)) / n
         # if rounding makes the Cholesky factorisation fail, solve on the eigenvalues above ε
@@ -193,7 +193,7 @@ function full_update(
     end
 
     # 5. balance the bond (its dimension already chosen by the starting SVD), undo the gauge
-    A, B, S, _ = factorize_svd(A * B, [r₁, s₁]; ortho = "none", maxdim = dim(c), cutoff = nothing, tags = tags(b))
+    A, B, S, _ = factorize_svd(contract(A, B), [r₁, s₁]; ortho = "none", maxdim = dim(c), cutoff = nothing, tags = tags(b))
     if gauge_fix
         A = apply_to_leg(L₁⁻¹, A, r₁)
         B = apply_to_leg(L₂⁻¹, B, r₂)
@@ -204,7 +204,7 @@ function full_update(
         fidelity = f, initial_fidelity, negativity, nonhermiticity, condition, sweeps,
         singular_values = adapt(TensorInterface.storage_family(datatype(Q₁)), S),
     )
-    return Q₁ * adapt_like(Q₁, A), Q₂ * adapt_like(Q₂, B), diagnostics
+    return contract(Q₁, adapt_like(Q₁, A)), contract(Q₂, adapt_like(Q₂, B)), diagnostics
 end
 
 # The gate applied with no environment and the bond split by a truncated SVD, with its singular
@@ -214,7 +214,7 @@ function svd_update(o::Tensor, ψ₁::Tensor, ψ₂::Tensor; maxdim::Integer, cu
     s₁, s₂ = commonind(ψ₁, o), commonind(ψ₂, o)
     Q₁, R₁, r₁ = split_reduced(ψ₁, [s₁, b])
     Q₂, R₂, r₂ = split_reduced(ψ₂, [s₂, b])
-    Θ = apply(o, R₁ * R₂)
+    Θ = apply(o, contract(R₁, R₂))
     if exact
         σ = LinearAlgebra.svdvals(matrix(Θ, (r₁, s₁), (r₂, s₂)))
         kept = count(>(10 * eps(real(scalartype(Θ))) * maximum(σ)), σ)
@@ -223,7 +223,7 @@ function svd_update(o::Tensor, ψ₁::Tensor, ψ₂::Tensor; maxdim::Integer, cu
     end
     A, B, S, _ = factorize_svd(Θ, [r₁, s₁]; ortho = "none", maxdim, cutoff, tags = tags(b))
     A, B = keep_bond_index(A, B, b)
-    return Q₁ * A, Q₂ * B, S
+    return contract(Q₁, A), contract(Q₂, B), S
 end
 
 # Whether a bond's environment can be trusted: its negativity and non-Hermiticity within `health`.

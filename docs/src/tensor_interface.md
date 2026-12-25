@@ -58,12 +58,18 @@ set_tensor_backend!(:labelledtensors)
 | `:itensors` | ITensor multiplication | ITensors |
 | `:tensorkit` | TensorMap contractions | TensorKit |
 
-LT owns the labelled storage for all three choices. For a symmetric tensor,
-LT handles charge fusion and fermionic signs and calls the selected library
-on each compatible matrix block. The truncation policy stays the same.
-Ordinary array operations, Hermitian eigenproblems and the network contraction
-order are independent of the choice. This selection also affects standalone
-LT tensors in the same scope.
+TNQS owns the selector and loads its ITensors and TensorKit adapters on
+demand. All three choices share LT storage, so an existing state needs no
+conversion. For symmetric tensors LT handles charge fusion and fermionic
+signs. TNQS passes each compatible matrix block to the selected library.
+The truncation policy, network contraction order, ordinary array operations
+and Hermitian eigenproblems stay the same.
+
+The choice applies to TNQS algorithms and explicit calls to
+`TensorNetworkQuantumSimulator.contract`. In the same scope, `a * b`,
+`LabelledTensors.contract([a,b])` and `svd(a, rows)` on standalone
+LabelledTensors still run their own implementations. Qualify `contract`
+when importing both packages.
 
 The optional backends use the general gate and message algorithms.
 Leave `batched` unset or use `batched=false` with these backends. Explicit

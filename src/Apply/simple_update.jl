@@ -35,14 +35,14 @@ function simple_update(
         Qᵥ₂, Rᵥ₂ = gauged_qr(ψ⃗[2], unioninds(bond, sᵥ₂), envs, sqrt_cutoff)
         rᵥ₁ = commoninds(Qᵥ₁, Rᵥ₁)
         rᵥ₂ = commoninds(Qᵥ₂, Rᵥ₂)
-        oR = apply(o, Rᵥ₁ * Rᵥ₂)
+        oR = apply(o, contract(Rᵥ₁, Rᵥ₂))
         Rᵥ₁, Rᵥ₂, s_values, err = factorize_svd(
             oR,
             unioninds(rᵥ₁, sᵥ₁);
             ortho = "none",
             apply_kwargs...,
         )
-        updated_tensors = [Qᵥ₁ * Rᵥ₁, Qᵥ₂ * Rᵥ₂]
+        updated_tensors = [contract(Qᵥ₁, Rᵥ₁), contract(Qᵥ₂, Rᵥ₂)]
         if normalize_tensors
             s_values = normalize_gate_result(s_values)
         end
@@ -64,12 +64,13 @@ end
 function gauged_qr(ψ, right, envs, cutoff)
     local_envs = filter(env -> hascommoninds(env, ψ), envs)
     fast = with_kernel_workspace() do
+        tensor_backend() === :labelledtensors || return nothing
         TensorInterface.fused_gauged_qr(ψ, right, local_envs, cutoff)
     end
     isnothing(fast) || return fast
 
     roots = pseudo_sqrt_inv_sqrt.(local_envs; cutoff)
     weighted = contract([ψ; first.(roots)])
-    Q, R = qr(weighted, uniqueinds(weighted, right))
+    Q, R = tensor_qr(weighted, uniqueinds(weighted, right))
     return contract([Q; dag.(last.(roots))]), R
 end

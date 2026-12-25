@@ -1,6 +1,14 @@
-# Run in an environment with TNQS, ITensors and TensorKit.
+# Run in an environment with TNQS, LabelledTensors, ITensors and TensorKit.
 using Test
 using TensorNetworkQuantumSimulator
+using Random, LinearAlgebra
+import TensorNetworkQuantumSimulator as TNQS
+import LabelledTensors as LT
+
+@testset "Optional adapters require an import" begin
+    @test_throws ArgumentError set_tensor_backend!(:itensors)
+    @test_throws ArgumentError set_tensor_backend!(:tensorkit)
+end
 import ITensors, TensorKit
 
 @testset "Backend selection across a TNQS calculation" begin
@@ -34,5 +42,50 @@ import ITensors, TensorKit
             @test norm_sqr(result; alg = "exact") ≈ 1
             @test inner(ref, result; alg = "exact") ≈ 1
         end
+    end
+end
+
+function check_backend(name)
+    rng = Xoshiro(123)
+    @test TNQS.tensor_backend() == name
+    for sym in (nothing, "U1", "fZ2")
+        leg() = isnothing(sym) ? LT.Index(3) : LT.new_index(3; charges = [0,1,0], symmetry = sym)
+        i,j,k,l,m,n = ntuple(_ -> leg(),6)
+        a = LT.random_tensor(rng, ComplexF64, [i,LT.dag(k),j,LT.dag(l)])
+        b = LT.random_tensor(rng, Float64, [l,m,k,n])
+        x = LT.random_tensor(rng, Float64, [m,n])
+        for (left, right) in ((a,b), (a,x), (LT.dag(a),a), (x,LT.dag(x)))
+            # The standalone library stays native even inside this scope.
+            ref = left * right
+            result = TNQS.contract(left, right)
+            @test LT.inds(result) == LT.inds(ref)
+            @test result ≈ ref
+        end
+        @test TNQS.tensor_backend() == name
+        for rows in ([i],[i,j],[i,j,k])
+            q,r = TNQS.tensor_qr(a,rows)
+            @test q*r ≈ a
+            u,s,v = TNQS.tensor_svd(a,rows)
+            @test u*s*v ≈ a
+            l,r = TNQS.tensor_factorize(a, rows; ortho = "right")
+            @test l*r ≈ a
+            p,t,_,err = TNQS.factorize_svd(a,rows;maxdim=2)
+            l,r = TNQS.tensor_factorize(a, rows; maxdim = 2)
+            @test norm(a-l*r)^2/norm(a)^2 ≈ err atol=1e-10
+            @test norm(a-p*t)^2/norm(a)^2 ≈ err atol=1e-10
+        end
+    end
+end
+@testset "Switch tensor operations" begin
+    for (mod, name) in ((ITensors,:itensors), (TensorKit,:tensorkit))
+        TNQS.with_tensor_backend(mod) do
+            check_backend(name)
+        end
+        @test TNQS.tensor_backend() === :labelledtensors
+        @test_throws ErrorException TNQS.with_tensor_backend(() -> error("stop"), name)
+        @test TNQS.tensor_backend() === :labelledtensors
+        @test TNQS.set_tensor_backend!(string(mod)) === name
+        @test TNQS.tensor_backend() === name
+        @test TNQS.set_tensor_backend!(LT) === :labelledtensors
     end
 end

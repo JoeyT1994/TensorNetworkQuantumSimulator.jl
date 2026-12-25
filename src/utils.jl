@@ -11,7 +11,7 @@ function pseudo_sqrt_inv_sqrt(M::Tensor; cutoff = 10 * eps(real(scalartype(M))))
     l, r = inds(M)
     D, U = safe_eigen(gram(M), l, r; ishermitian = true)
     Ul = replaceinds(U, [r, commonind(D, U)], [l, noncommonind(D, U)])
-    root(f) = Ul * map_diag(x -> abs(x) <= cutoff ? zero(x) : f(x), D) * dag(U, [r])
+    root(f) = contract(Ul, map_diag(x -> abs(x) <= cutoff ? zero(x) : f(x), D), dag(U, [r]))
     return root(sqrt), root(inv ∘ sqrt)
 end
 

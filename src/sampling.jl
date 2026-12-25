@@ -33,7 +33,7 @@ function sample(
             k, _, _, P = sample_vertex(projected_bp_cache, v)
             # the sample itself is 0, …, d - 1
             set!(bit_string, v, k - 1)
-            setindex_preserve!(projected_bp_cache, network(projected_bp_cache)[v] * P, v)
+            setindex_preserve!(projected_bp_cache, contract(network(projected_bp_cache)[v], P), v)
             v != last(vertices(ψ)) && (projected_bp_cache = update(projected_bp_cache; cache_update_kwargs...))
         end
         push!(probs_and_bitstrings, (bitstring = bit_string,))
@@ -234,7 +234,7 @@ function sample_partition!(
         # the sample itself is 0, …, d - 1
         set!(bit_string, v, k - 1)
         logq += log(q)
-        setindex_preserve!(norm_bmps_cache, network(norm_bmps_cache)[v] * inv(sqrt(q)) * P, v)
+        setindex_preserve!(norm_bmps_cache, contract(network(norm_bmps_cache)[v] * inv(sqrt(q)), P), v)
     end
 
     delete_partition_messages!(norm_bmps_cache, partition)
@@ -258,7 +258,7 @@ function certify_sample(
     qv = sqrt(exp(inv(oftype(logq, length(vertices(ψ)))) * logq))
     for v in vertices(ψ)
         P = adapt_like(ψproj[v], basis_projector(only(s[v]), bitstring[v] + 1))
-        setindex_preserve!(ψproj, ψproj[v] * P * inv(qv), v)
+        setindex_preserve!(ψproj, contract(ψproj[v], P) * inv(qv), v)
     end
 
     certification_mps_cache = BoundaryMPSCache(ψproj, certification_env_maxdim)

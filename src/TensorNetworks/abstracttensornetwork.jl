@@ -71,8 +71,8 @@ function insert_virtualinds!(tn::AbstractTensorNetwork; bond_dimension::Integer 
         if isempty(commoninds(tn[src(e)], tn[dst(e)]))
             l = new_index(bond_dimension)
             p = adapt(dtype)(onehot(l => 1))
-            setindex_preserve!(tn, tn[src(e)] * p, src(e))
-            setindex_preserve!(tn, tn[dst(e)] * p, dst(e))
+            setindex_preserve!(tn, contract(tn[src(e)], p), src(e))
+            setindex_preserve!(tn, contract(tn[dst(e)], p), dst(e))
         end
     end
     return tn

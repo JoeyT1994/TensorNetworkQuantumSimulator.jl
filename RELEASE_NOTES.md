@@ -36,7 +36,8 @@ With the same sweep order, the difference fell below 1.6 × 10⁻¹⁴.
 
 - **Switchable tensor backends.** LabelledTensors.jl is the default.
   Import ITensors.jl or TensorKit.jl to run contractions, SVD and QR with
-  that library on the same state. CUDA batching uses the default backend.
+  that library on the same state. The switch applies only to TNQS.
+  CUDA batching uses the default backend.
 - **Conserved charges and fermions.** Use U(1) symmetry to conserve spin
   magnetization or boson number. The new `Fermion` and `Electron` sites
   track exchange signs and support parity or particle-number conservation.

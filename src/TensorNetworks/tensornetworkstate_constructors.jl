@@ -29,7 +29,7 @@ function identity_tensornetworkstate(eltype, g::Graph, s::Dictionary = siteinds(
         if ninds > 0
             row_inds, col_inds = s[v][1:(ninds÷2)], s[v][((ninds÷2)+1):ninds]
             id = identity_tensor(eltype, row_inds, col_inds)
-            t *= id
+            t = contract(t, id)
         end
         set!(ts, v, t)
     end
@@ -60,7 +60,7 @@ function toriccode_groundstate(n::Int, s::Dictionary = siteinds("S=1/2", grid((n
     g = grid((n, n); periodic = true)
     l = edge_indices(g, 2)
     # |11⟩ ± |22⟩ on a pair of legs
-    bell(a, b, sign) = onehot(ComplexF64, a => 1) * onehot(ComplexF64, b => 1) + sign * onehot(ComplexF64, a => 2) * onehot(ComplexF64, b => 2)
+    bell(a, b, sign) = contract(onehot(ComplexF64, a => 1), onehot(ComplexF64, b => 1)) + sign * contract(onehot(ComplexF64, a => 2), onehot(ComplexF64, b => 2))
     tensors = Dictionary{vertextype(g), Tensor}()
     for v in vertices(g)
         north = l[Edge((mod1(v[1] + 1, n), v[2]) => v)]
@@ -70,7 +70,7 @@ function toriccode_groundstate(n::Int, s::Dictionary = siteinds("S=1/2", grid((n
         # north pairs with east on even sites and with west on odd ones; south with the other
         a, b = iseven(sum(v)) ? (east, west) : (west, east)
         sv = only(s[v])
-        set!(tensors, v, bell(north, a, 1) * bell(south, b, 1) * onehot(sv => 1) + bell(north, a, -1) * bell(south, b, -1) * onehot(sv => 2))
+        set!(tensors, v, contract(bell(north, a, 1), bell(south, b, 1), onehot(sv => 1)) + contract(bell(north, a, -1), bell(south, b, -1), onehot(sv => 2)))
     end
     return TensorNetworkState(TensorNetwork(tensors, g), s)
 end
@@ -117,7 +117,7 @@ function ising_partitionfunction(g::Graph, β::Real; Js::Dictionary = Dictionary
         es = incident_edges(g, v; dir = :in)
         t = delta([links[e] for e in es])
         for e in es
-            t = noprime(from_array(ComplexF64.(sqrt_Ws[e]), [links[e], prime(links[e])]) * t)
+            t = noprime(contract(from_array(ComplexF64.(sqrt_Ws[e]), [links[e], prime(links[e])]), t))
         end
         set!(ts, v, t)
     end

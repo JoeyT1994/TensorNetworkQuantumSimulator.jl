@@ -7,10 +7,12 @@ norm_scalar_kernel(net, vertices, incoming_ms; kwargs...) = nothing
 # The kernels pool their scratch buffers in a workspace, which a caller (e.g. a BP update) may
 # already have opened.
 function norm_message_kernel(tns::TensorNetworkState, v, incoming_ms::Vector, shared = siteinds(tns, v))
+    tensor_backend() === :labelledtensors || return nothing
     return with_kernel_workspace(() -> fused_norm_message(tns[v], shared, incoming_ms))
 end
 
 function norm_scalar_kernel(tns::TensorNetworkState, vs::Vector, incoming_ms::Vector; op_strings::Function)
+    tensor_backend() === :labelledtensors || return nothing
     if length(vs) == 2
         # Close each site onto the shared bond, then contract the two unnormalised messages.
         a, b = map(vs) do v
@@ -23,7 +25,7 @@ function norm_scalar_kernel(tns::TensorNetworkState, vs::Vector, incoming_ms::Ve
             return norm_message_kernel(tns, v, append!(ms, ops), shared)
         end
         (isnothing(a) || isnothing(b)) && return nothing
-        return scalar(a * b)
+        return scalar(contract(a, b))
     end
     length(vs) == 1 || return nothing
     v = only(vs)

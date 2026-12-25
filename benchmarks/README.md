@@ -96,10 +96,11 @@ against exact contraction and runs Eagle at χ = 8. The full run adds a
 500-step spin chain and Eagle at χ = 16, 32 and 64.
 
 To check backend switching on CUDA, use a Julia environment containing
-this TNQS checkout, Adapt, CUDA, ITensors and TensorKit. From the TNQS
+this TNQS checkout, LabelledTensors, Adapt, CUDA, ITensors and TensorKit. From the TNQS
 root, with that environment active, run
 
 ```julia
+include("test/gpu_backends.jl")
 include("benchmarks/gpu/backends.jl")
 ```
 

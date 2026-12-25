@@ -144,8 +144,8 @@ function tensornetworkstate(eltype::Type, f::Function, g::AbstractGraph, siteind
     # product state: a trivial bond on every edge
     for e in edges(g)
         l = new_index(1)
-        tensors[src(e)] *= onehot(eltype, l => 1)
-        tensors[dst(e)] *= onehot(eltype, l => 1)
+        tensors[src(e)] = contract(tensors[src(e)], onehot(eltype, l => 1))
+        tensors[dst(e)] = contract(tensors[dst(e)], onehot(eltype, l => 1))
     end
     return TensorNetworkState(TensorNetwork(tensors, g), siteinds)
 end

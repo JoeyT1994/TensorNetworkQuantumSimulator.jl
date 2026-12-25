@@ -150,7 +150,7 @@ end
 function bond_messages(s_values, first_tensor)
     ind2 = commonind(s_values, first_tensor)
     δuv = map_diag(sign, replaceind(dag(s_values), ind2, prime(ind2)))
-    m = dense(s_values) * dense(δuv)
+    m = contract(dense(s_values), dense(δuv))
     return gram(dag(m)), gram(m)
 end
 
