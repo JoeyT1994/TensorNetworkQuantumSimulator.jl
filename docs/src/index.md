@@ -4,7 +4,7 @@ CurrentModule = TensorNetworkQuantumSimulator
 
 # TensorNetworkQuantumSimulator.jl
 
-A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks of near-arbitrary geometry. It uses FastSimpleTensors.jl for tensor operations and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl) for graph operations.
+A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks of near-arbitrary geometry. It uses LabelledTensors.jl for tensor operations and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl) for graph operations.
 
 ![Overview of TensorNetworkQuantumSimulator.jl](mainfig.svg)
 
@@ -35,16 +35,16 @@ A Julia package for simulating quantum circuits, quantum dynamics and equilibriu
 
 For a registered release, run `pkg> add TensorNetworkQuantumSimulator` in Julia.
 
-This development branch uses a sibling checkout of FastSimpleTensors.jl.
-With access to both repositories, place `FastSimpleTensors.jl/` and
-`TensorNetworkQuantumSimulator.jl/` in the same directory. From the TNQS
-checkout, run the following command on Julia 1.12 or later.
+This branch uses a sibling checkout of the private LabelledTensors.jl
+repository. With GitHub SSH access, run these commands from the TNQS
+checkout on Julia 1.12 or later. Skip the clone if the sibling already exists.
 
 ```sh
+git clone git@github.com:JoeyT1994/LabelledTensors.jl.git ../LabelledTensors.jl
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 ```
 
-On Julia 1.10 or 1.11, run `pkg> dev ../FastSimpleTensors.jl` in the active
+On Julia 1.10 or 1.11, run `pkg> dev ../LabelledTensors.jl` in the active
 TNQS environment before instantiating.
 
 ## Tutorials

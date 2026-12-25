@@ -145,12 +145,12 @@ end
 function run_gpu(preset = "smoke")
     preset in ("smoke", "full") || error("Choose smoke or full.")
     CUDA.functional() || error("No working CUDA device. Run inside a GPU allocation.")
-    tensors = TensorNetworkQuantumSimulator.FastSimpleTensors
-    isnothing(Base.get_extension(tensors, :FastSimpleTensorsCUDAExt)) &&
-        error("FastSimpleTensors CUDA extension did not load.")
+    tensors = TensorNetworkQuantumSimulator.LabelledTensors
+    isnothing(Base.get_extension(tensors, :LabelledTensorsCUDAExt)) &&
+        error("LabelledTensors CUDA extension did not load.")
     CUDA.allowscalar(false)
     CUDA.versioninfo()
-    println("TNQS $(pkgversion(TensorNetworkQuantumSimulator))   FastSimpleTensors $(pkgversion(tensors))   Julia $VERSION   CUDA.jl $(pkgversion(CUDA))")
+    println("TNQS $(pkgversion(TensorNetworkQuantumSimulator))   LabelledTensors $(pkgversion(tensors))   Julia $VERSION   CUDA.jl $(pkgversion(CUDA))")
     println(first(Sys.cpu_info()).model, "   Julia threads = ", Threads.nthreads(), "   BLAS threads = ", BLAS.get_num_threads())
     @testset "TNQS on CUDA" begin
         @testset "$kind $T" for kind in (:dense, :spin, :fermion), T in (ComplexF32, ComplexF64)

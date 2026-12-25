@@ -146,8 +146,8 @@ live GPU memory after garbage collection and synchronization.
 ## V100 validation after the tensor package split
 
 The [full CUDA suite](run.jl) passed 88 checks on a Tesla V100 PCIe
-16 GB with TNQS 0.7.0, FastSimpleTensors 0.1.1, Julia 1.12.7 and CUDA.jl
-6.6.0. This run used the default FST backend. At step 500 the largest
+16 GB with TNQS 0.7.0, LabelledTensors 0.1.1, Julia 1.12.7 and CUDA.jl
+6.6.0. This run used the default LT backend. At step 500 the largest
 local Z difference was 2.01e-6 and the absolute total Sz was 5.48e-8.
 
 The table gives medians of three warmed 20-step Eagle trajectories.
@@ -165,7 +165,7 @@ above uses a different GPU, the A100.
 
 ### V100S validation with direct interleaved contractions
 
-After the small-product kernel change in FastSimpleTensors `44837d6`,
+After the small-product kernel change in LabelledTensors `44837d6`,
 the full suite passed 88 of 88 checks on a Tesla V100S PCIe 32 GB.
 The maximum local Z difference after 500 steps was 2.01e-6. Boundary
 MPS densities agreed with the CPU to 6.67e-16.
@@ -186,17 +186,17 @@ isolate the effect of the new kernel on Eagle.
 The [backend suite](backends.jl) passed all 91 checks on a Tesla V100S
 PCIe 32 GB. Each backend ran dense, U(1) spin and fermion circuits in
 both precisions. The table reports the largest absolute observable
-difference from the FST CPU reference over all three circuits. Each
+difference from the LT CPU reference over all three circuits. Each
 reference used the same precision and sequential sweep order as the GPU.
 
 | GPU backend | ComplexF64 | ComplexF32 |
 | --- | ---: | ---: |
-| FastSimpleTensors | 2.22e-15 | 5.96e-7 |
+| LabelledTensors | 2.22e-15 | 5.96e-7 |
 | ITensors | 1.33e-15 | 5.36e-7 |
 | TensorKit | 2.11e-15 | 5.96e-7 |
 
 During testing, a dense ITensors measurement triggered a CUDA bounds
-error when all indices contracted to a scalar. FST now reuses the
+error when all indices contracted to a scalar. LT now reuses the
 product's storage when the output order is already correct. This skips
-the permutation of a zero-dimensional array. The standalone FST CUDA
+the permutation of a zero-dimensional array. The standalone LT CUDA
 suite also covers this case and passed all 103 checks on the 16 GB V100.

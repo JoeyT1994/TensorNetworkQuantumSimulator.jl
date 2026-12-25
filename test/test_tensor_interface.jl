@@ -1,15 +1,15 @@
 @eval module $(gensym())
 using Test
-import FastSimpleTensors as FST
+import LabelledTensors as LT
 using Adapt: adapt
 using TensorNetworkQuantumSimulator
 using TensorNetworkQuantumSimulator: TensorInterface as TI, bp_factors, setmessage!
 
 @testset "Default tensor backend" begin
-    @test tensor_backend() === :fst
-    @test with_tensor_backend(tensor_backend, FST) === :fst
+    @test tensor_backend() === :labelledtensors
+    @test with_tensor_backend(tensor_backend, LT) === :labelledtensors
     @test_throws ArgumentError set_tensor_backend!(:unknown)
-    @test tensor_backend() === :fst
+    @test tensor_backend() === :labelledtensors
 end
 
 @testset "The tensor library stays behind the interface" begin
@@ -21,18 +21,18 @@ end
 end
 
 @testset "Shared tensor types and operations" begin
-    @test TensorNetworkQuantumSimulator.Index === FST.Index
-    @test TensorNetworkQuantumSimulator.Tensor === FST.Tensor
-    @test TI === FST.TensorInterface
-    @test contract === FST.contract
-    i = FST.Index(2)
-    a = FST.from_array([1.0, 2.0], (i,))
-    b = FST.from_array([3.0, 4.0], (i,))
+    @test TensorNetworkQuantumSimulator.Index === LT.Index
+    @test TensorNetworkQuantumSimulator.Tensor === LT.Tensor
+    @test TI === LT.TensorInterface
+    @test contract === LT.contract
+    i = LT.Index(2)
+    a = LT.from_array([1.0, 2.0], (i,))
+    b = LT.from_array([3.0, 4.0], (i,))
     tn = TensorNetwork([a, b])
-    @test contract(tn; alg = "exact") ≈ FST.scalar(a * b) ≈ 11
+    @test contract(tn; alg = "exact") ≈ LT.scalar(a * b) ≈ 11
     ψ = zerostate(chain(2))
-    @test ψ[1] isa FST.Tensor
-    @test FST.commonind(ψ[1], ψ[2]) == only(virtualinds(ψ, only(edges(ψ))))
+    @test ψ[1] isa LT.Tensor
+    @test LT.commonind(ψ[1], ψ[2]) == only(virtualinds(ψ, only(edges(ψ))))
 end
 
 @testset "Converting a cache preserves the original" begin

@@ -34,7 +34,7 @@ With the same sweep order, the difference fell below 1.6 × 10⁻¹⁴.
 
 ## What else is new?
 
-- **Switchable tensor backends.** FastSimpleTensors.jl is the default.
+- **Switchable tensor backends.** LabelledTensors.jl is the default.
   Import ITensors.jl or TensorKit.jl to run contractions, SVD and QR with
   that library on the same state. CUDA batching uses the default backend.
 - **Conserved charges and fermions.** Use U(1) symmetry to conserve spin
@@ -78,7 +78,7 @@ end
 ```
 
 To change the session default, use `set_tensor_backend!(:itensors)` after
-`import ITensors`, or `set_tensor_backend!(:fst)` to switch back.
+`import ITensors`, or `set_tensor_backend!(:labelledtensors)` to switch back.
 
 For a larger example, [compare your simulation with IBM’s Eagle data](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/docs/src/kicked_ising.md).
 New tutorials also cover [Bose–Hubbard expansion](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/docs/src/bose_hubbard_expansion.md),

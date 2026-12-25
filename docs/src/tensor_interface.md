@@ -1,12 +1,12 @@
 # Tensor Interface
 
-FastSimpleTensors.jl provides dense, charge-conserving and fermionic tensors.
+LabelledTensors.jl provides dense, charge-conserving and fermionic tensors.
 TNQS imports `Tensor`, `Index` and `TensorInterface` directly from that package.
 A tensor created in either package can be used in the other without conversion.
 To add a local basis, state or operator, use the [site registry](states.md).
 
 ```@docs
-FastSimpleTensors
+LabelledTensors
 TensorNetworkQuantumSimulator.TensorInterface
 ```
 
@@ -34,7 +34,8 @@ true
 
 ## Choosing a tensor backend
 
-TNQS uses FastSimpleTensors by default. To enable the other two libraries
+TNQS uses LabelledTensors (LT) by default. The native backend reports
+`:labelledtensors` and accepts `:lt` and the legacy selector `:fst`. To enable the other two libraries
 in your simulation environment, run `pkg> add ITensors TensorKit` once.
 You can also install just one. Importing a package leaves the choice unchanged.
 
@@ -48,25 +49,25 @@ z = with_tensor_backend(:tensorkit) do
     expect(ϕ, ("Z", 2); alg = "exact")
 end
 @assert tensor_backend() == :itensors
-set_tensor_backend!(:fst)
+set_tensor_backend!(:labelledtensors)
 ```
 
 | Choice | Dense contractions | Tensor SVD and QR |
 | --- | --- | --- |
-| `:fst` | FST labelled products and native fused kernels | FST with LinearAlgebra |
+| `:labelledtensors` | LT labelled products and native fused kernels | LT with LinearAlgebra |
 | `:itensors` | ITensor multiplication | ITensors |
 | `:tensorkit` | TensorMap contractions | TensorKit |
 
-FST owns the labelled storage for all three choices. For a symmetric tensor,
-FST handles charge fusion and fermionic signs and calls the selected library
+LT owns the labelled storage for all three choices. For a symmetric tensor,
+LT handles charge fusion and fermionic signs and calls the selected library
 on each compatible matrix block. The truncation policy stays the same.
 Ordinary array operations, Hermitian eigenproblems and the network contraction
 order are independent of the choice. This selection also affects standalone
-FST tensors in the same scope.
+LT tensors in the same scope.
 
 The optional backends use the general gate and message algorithms.
 Leave `batched` unset or use `batched=false` with these backends. Explicit
-`batched=true` requires FST. For CUDA workflows use FST with CUDA.jl.
+`batched=true` requires LT. For CUDA workflows use LT with CUDA.jl.
 Switching libraries does not transfer a state between CPU and GPU.
 
 Use a scoped choice for concurrent calculations. A session default applies
@@ -81,7 +82,7 @@ TensorNetworkQuantumSimulator.with_tensor_backend
 
 ## Using ITensors
 
-TNQS uses FastSimpleTensors.jl for simulations. If you want to use an ITensors
+TNQS uses LabelledTensors.jl for simulations. If you want to use an ITensors
 operation on part of a state, add ITensors to your simulation project once.
 
 ```julia
@@ -130,7 +131,7 @@ A few details matter when exchanging tensors.
 
 ## Indices and tensors
 
-FastSimpleTensors.jl defines the following two types.
+LabelledTensors.jl defines the following two types.
 
 ```@docs
 TensorNetworkQuantumSimulator.Index

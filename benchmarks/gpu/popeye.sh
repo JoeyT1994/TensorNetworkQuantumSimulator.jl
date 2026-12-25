@@ -8,15 +8,15 @@ case "$preset" in
     smoke|full|compare) ;;
     *) echo "Usage: bash benchmarks/gpu/popeye.sh [smoke|full|compare]" >&2; exit 2 ;;
 esac
-if [[ ! -f ../FastSimpleTensors.jl/src/FastSimpleTensors.jl ]]; then
-    echo "Place the FastSimpleTensors.jl checkout next to TNQS before submitting." >&2
+if [[ ! -f ../LabelledTensors.jl/src/LabelledTensors.jl ]]; then
+    echo "Place the LabelledTensors.jl checkout next to TNQS before submitting." >&2
     exit 1
 fi
 
 pack_sources() {
     local -a files tensors
     files=(Project.toml src ext examples/*.jl benchmarks/*.jl benchmarks/gpu/{Project.toml,*.jl,run.sbatch})
-    tensors=(-C .. FastSimpleTensors.jl/{Project.toml,src,ext})
+    tensors=(-C .. LabelledTensors.jl/{Project.toml,src,ext})
     if [[ "$preset" == compare ]]; then
         # macOS bsdtar reads the tagged archive from stdin via @-.
         git archive --prefix=old/ v0.6.2 Project.toml src ext |
@@ -38,7 +38,7 @@ echo "Local log: $log"
         cd \"\$dir/tnqs\"
         echo \"Popeye directory: \$dir/tnqs\"
         tar -xzf -
-        mv FastSimpleTensors.jl ..
+        mv LabelledTensors.jl ..
         trap 'for log in *.log; do if test -f \"\$log\"; then echo \"=== \$log ===\"; cat \"\$log\"; fi; done' EXIT
         if test '$preset' = compare; then
             sbatch --wait --output=compare.log benchmarks/gpu/compare.sbatch

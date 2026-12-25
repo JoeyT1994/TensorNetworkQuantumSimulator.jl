@@ -14,7 +14,7 @@ TNQS checkout. Each report names the selected backend.
 using TensorNetworkQuantumSimulator
 import ITensors, TensorKit
 include("benchmarks/run.jl")
-for backend in (:fst, :itensors, :tensorkit)
+for backend in (:labelledtensors, :itensors, :tensorkit)
     with_tensor_backend(backend) do
         run_benchmarks("small")
     end
@@ -80,7 +80,7 @@ bash benchmarks/gpu/popeye.sh full     # Add long evolution and larger Eagle siz
 bash benchmarks/gpu/popeye.sh compare  # Full run plus CPU and v0.6.2 Eagle timings
 ```
 
-The runner expects FastSimpleTensors.jl next to the TNQS checkout. It sends
+The runner expects LabelledTensors.jl next to the TNQS checkout. It sends
 both packages' working sources, including local edits, to a private directory
 in your Popeye home. Git history, manifests and credentials stay local.
 The runner submits one Slurm job to the `gpu` partition with a one-hour
@@ -108,7 +108,7 @@ and fermion circuits through all three backends in both precisions.
 They disable scalar indexing, check that states and messages remain on
 the GPU and compare observables with native CPU evolution. All three use
 sequential gates and BP so the sweep order stays fixed. The standard
-GPU suite also covers FST's batched paths.
+GPU suite also covers LT's batched paths.
 
 The comparison needs the local Git tag `v0.6.2`. It exports that release
 into a separate directory and instantiates each version in its own Julia

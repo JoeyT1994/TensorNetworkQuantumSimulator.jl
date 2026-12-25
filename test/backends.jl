@@ -4,7 +4,7 @@ using TensorNetworkQuantumSimulator
 import ITensors, TensorKit
 
 @testset "Backend selection across a TNQS calculation" begin
-    @test tensor_backend() == :fst
+    @test tensor_backend() == :labelledtensors
     @test_throws ArgumentError set_tensor_backend!(:unknown)
     g = chain(3)
     initial = zerostate(ComplexF64, g)
@@ -30,7 +30,7 @@ import ITensors, TensorKit
                 @test_throws ArgumentError apply_gates(gates, ψ; batched = true)
                 state
             end
-            @test tensor_backend() == :fst
+            @test tensor_backend() == :labelledtensors
             @test norm_sqr(result; alg = "exact") ≈ 1
             @test inner(ref, result; alg = "exact") ≈ 1
         end
