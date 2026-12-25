@@ -163,6 +163,24 @@ above uses a different GPU, the A100.
 | 32 | 9.910 | 10,432 | 3.10e-6 |
 | 64 | 58.998 | 14,721 | 1.78e-6 |
 
+### V100S validation with direct interleaved contractions
+
+After the small-product kernel change in FastSimpleTensors `44837d6`,
+the full suite passed 88 of 88 checks on a Tesla V100S PCIe 32 GB.
+The maximum local Z difference after 500 steps was 2.01e-6. Boundary
+MPS densities agreed with the CPU to 6.67e-16.
+
+| χ | V100S time (s) | Peak pool (MiB) | Absolute Z difference |
+| ---: | ---: | ---: | ---: |
+| 8 | 2.943 | 1,250 | 1.42e-5 |
+| 16 | 3.947 | 3,921 | 7.17e-6 |
+| 32 | 9.693 | 16,419 | 3.10e-6 |
+| 64 | 39.787 | 31,067 | 1.78e-6 |
+
+The same three-run measurement protocol applies to both tables. The GPU
+model and available memory changed between runs, so these timings cannot
+isolate the effect of the new kernel on Eagle.
+
 ### Switching backends on CUDA
 
 The [backend suite](backends.jl) passed all 91 checks on a Tesla V100S
