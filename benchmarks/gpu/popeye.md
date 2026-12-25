@@ -183,20 +183,28 @@ isolate the effect of the new kernel on Eagle.
 
 ### Switching backends on CUDA
 
-The [backend suite](backends.jl) passed all 91 checks on a Tesla V100S
-PCIe 32 GB. Each backend ran dense, U(1) spin and fermion circuits in
-both precisions. The table reports the largest absolute observable
-difference from the LT CPU reference over all three circuits. Each
-reference used the same precision and sequential sweep order as the GPU.
+After backend selection moved into TNQS, Popeye job `2557526` passed
+**253 checks** on a Tesla V100S PCIe 32 GB. It used TNQS `4d62ac9`,
+LabelledTensors 0.1.2, ITensors 0.9.34, TensorKit 0.17.5, Julia 1.12.7
+and CUDA.jl 6.6.0 with scalar indexing disabled.
+
+| Suite | Checks passed | Coverage |
+| --- | ---: | --- |
+| [Tensor operations](../../test/gpu_backends.jl) | 103/103 | Interleaved products, scalar contractions, QR, SVD and U(1) blocks |
+| [TNQS backend selection](backends.jl) | 91/91 | Backend scope, device storage and observables on all three backends |
+| [Native smoke test](run.jl) | 59/59 | Batched gates and belief propagation, boundary MPS and Eagle at χ = 8 |
+
+The circuit suite compared each backend with the LabelledTensors CPU
+reference at the same precision and sweep order. Each cell gives the
+largest absolute observable difference across dense, U(1) spin and
+fermionic circuits.
 
 | GPU backend | ComplexF64 | ComplexF32 |
 | --- | ---: | ---: |
-| LabelledTensors | 2.22e-15 | 5.96e-7 |
+| LabelledTensors | 1.22e-15 | 5.96e-7 |
 | ITensors | 1.33e-15 | 5.36e-7 |
 | TensorKit | 2.11e-15 | 5.96e-7 |
 
-During testing, a dense ITensors measurement triggered a CUDA bounds
-error when all indices contracted to a scalar. LT now reuses the
-product's storage when the output order is already correct. This skips
-the permutation of a zero-dimensional array. The standalone LT CUDA
-suite also covers this case and passed all 103 checks on the 16 GB V100.
+The tensor tests include a complete contraction to a scalar. The TNQS
+ITensors adapter reuses the product storage when the output order already
+matches, avoiding a CUDA permutation of a zero-dimensional array.
