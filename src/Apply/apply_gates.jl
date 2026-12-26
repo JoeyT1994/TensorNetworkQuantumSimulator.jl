@@ -10,6 +10,8 @@ Apply a sequence of gates, via simple update, to a `TensorNetworkState` or a `Be
 # Keyword Arguments
 - `cache_update_kwargs`: BP options for the initial environment and all subsequent updates.
 - `apply_kwargs`: Keyword arguments for the gate application, such as `maxdim` and `cutoff` for bond dimension truncation.
+  Set `apply_kwargs = (; maxdim, randomized = true)` to allow approximate SVD for
+  aggressively truncated dense bonds. The default uses exact SVD.
 - `update_cache`: Refresh BP before overlapping two-site gates and after the circuit (default `true`).
 - `batched`: Batch disjoint two-site gates and BP sweeps (default on CUDA). Set
   `cache_update_kwargs = (; batched = false)` to keep sequential BP while batching gates.

@@ -203,19 +203,27 @@ function block_triangular(B, ins)
     rest = uniqueinds(B, ins)
     isempty(rest) && return first(with_trivial_leg(B, "Link,qr"))
     !isgraded(B) && dim(rest) <= dim(ins) && return B
-    _, R = tensor_qr(B, rest)
+    _, R = reduced_split(B, rest)
     return R
 end
 
 # The projector pair at an interface, from the blocks on its left (A) and right (B): with the
 # truncated SVD AᵀB = U S V†, P_A = B V S^(-1/2) and P_B = S^(-1/2) U† Aᵀ, so that Aᵀ P_A P_B B = Aᵀ B
 # at full rank. The pairing is bilinear because the network contracts the two sides plainly.
-function projector_pair(left, right, ins, maxdim)
+function projector_pair(left, right, ins, maxdim, sketch = nothing)
     # only blocks with every leg of the interface can be stacked into columns on it
     covers(B) = all(i -> i in inds(B), ins)
     side(blocks) = block_triangular(length(blocks) == 1 ? only(blocks) : stack_blocks(filter(covers, blocks), ins), ins)
     A, B = side(left), side(right)
-    U, S, V = truncated_svd(contract(A, B), uniqueinds(A, ins); trunc = truncation_strategy(; maxdim, rtol = 1.0e-12))
+    C = contract(A, B)
+    rows = uniqueinds(A, ins)
+    trunc = truncation_strategy(; maxdim, rtol = 1.0e-12)
+    if !isnothing(sketch) && !isgraded(C) && TensorInterface.sketch_eligible(dim(rows), dim(C) ÷ dim(rows), maxdim)
+        sketch.used[] = true
+        U, S, V = truncated_svd(C, rows; trunc, randomized = true, rng = sketch.rng)
+    else
+        U, S, V = truncated_svd(C, rows; trunc)
+    end
     u, v = inds(S)
     whiten = dag(map_diag(x -> inv(sqrt(x)), S), [u])
     PA = contract(B, dag(V, [v]), whiten)
@@ -261,7 +269,7 @@ end
 # ones (by P_B(old) M_J P_A(new) on the p side, P_A(old) M_J P_B(new) on the q side). Where a
 # directional corner is projected, which has no enlarged corner behind it, every block projected
 # there is stacked in so that each stays lossless.
-function carried_projectors!(cache::CTMRGCache)
+function carried_projectors!(cache::CTMRGCache, sketch = nothing)
     emb, rules = cache.embedding, cache.rules
     memo = Dict{Any, Tensor}()
     # an enlarged corner serves the interfaces either side of it on its face: drop it after the last
@@ -298,7 +306,7 @@ function carried_projectors!(cache::CTMRGCache)
                 c == p ? push!(left, block(Ql, :A, parts)) : push!(right, block(Qr, :B, parts))
             end
         end
-        new[I] = projector_pair(left, right, interface_legs(cache, I, J -> new[J][3]), cache.env_maxdim)
+        new[I] = projector_pair(left, right, interface_legs(cache, I, J -> new[J][3]), cache.env_maxdim, sketch)
         for k in ((p, f), (q, f))
             (uses[k] -= 1) == 0 && delete!(memo, k)
         end
@@ -457,8 +465,8 @@ function recompute_block(cache::CTMRGCache, block; kwargs...)
 end
 
 # A sequential pass: new projectors, then every block once, in dependency order.
-function sequential_pass!(cache::CTMRGCache)
-    isempty(cache.projectors) ? random_projectors!(cache) : carried_projectors!(cache)
+function sequential_pass!(cache::CTMRGCache, sketch = nothing)
+    isempty(cache.projectors) ? random_projectors!(cache) : carried_projectors!(cache, sketch)
     for block in cache.rules.order
         set_block!(cache, block, recompute_block(cache, block))
     end
@@ -466,7 +474,7 @@ function sequential_pass!(cache::CTMRGCache)
 end
 
 # A Jacobi pass: new projectors, then every block, all from the blocks of the previous pass.
-function jacobi_pass!(cache::CTMRGCache)
+function jacobi_pass!(cache::CTMRGCache, sketch = nothing)
     emb, rules = cache.embedding, cache.rules
     memo = Dict{Any, Tensor}()
     ins(I) = interface_legs(cache, I, J -> cache.sides[J])
@@ -484,7 +492,7 @@ function jacobi_pass!(cache::CTMRGCache)
         Ql, Qr = connectors(emb, rules.exits, p, q)
         Bw = evaluate_recipe(cache, [Ql; (:enlarged, (p, f))]; memo)
         Be = evaluate_recipe(cache, [Qr; (:enlarged, (q, f))]; memo)
-        new[I] = projector_pair([Bw], [Be], ins(I), cache.env_maxdim)
+        new[I] = projector_pair([Bw], [Be], ins(I), cache.env_maxdim, sketch)
     end
     blocks = Dict(b => recompute_block(cache, b; projectors = new, memo) for b in block_keys(emb))
     for (b, t) in blocks
@@ -512,6 +520,9 @@ were built (as after `apply_gates_full_update` on the cache), they are rebuilt f
   the latter never below `100 eps` of the network's precision). With
   `nothing`, exactly `maxiter` passes are run and convergence isn't measured.
 - `maxiter::Integer = 30`: Maximum number of passes.
+- `randomized::Bool = false`: Allow randomized SVD on large dense projectors during
+  the first ten passes, reserving at least two passes for exact SVD. Convergence
+  is checked only between passes with exact projectors.
 - `verbose::Bool = false`: Print the outcome.
 
 # Returns
@@ -522,6 +533,7 @@ function update(
         convergence::Symbol = :messages,
         tolerance::Union{Real, Nothing} = default_ctmrg_tolerance(cache, convergence),
         maxiter::Integer = 30,
+        randomized::Bool = false,
         verbose::Bool = false,
     )
     convergence in (:messages, :freenergy) || throw(ArgumentError("convergence must be :messages or :freenergy, got $(repr(convergence))"))
@@ -530,10 +542,21 @@ function update(
     pass! = isnothing(cache.rules.order) ? jacobi_pass! : sequential_pass!
     signal() = convergence === :messages ? vertex_environments(cache) : freenergy(cache)
     change(a, b) = convergence === :messages ? maximum(message_diff.(a, b)) : abs(a - b) / max(1, abs(a))
+    # Use the same sketches on successive passes. Never accept convergence
+    # between randomized projectors or across the switch to exact SVD.
+    approximate = randomized && cache.projector === :svd && tensor_backend() === :labelledtensors
+    last_sketch = approximate && maxiter > 2 ? min(10, maxiter - 2) : 0
+    iteration = 0
     previous = nothing
     function step!()
-        pass!(cache)
+        iteration += 1
+        sketch = iteration <= last_sketch ? (rng = Xoshiro(901), used = Ref(false)) : nothing
+        pass!(cache, sketch)
         isnothing(tolerance) && return nothing
+        if !isnothing(sketch) && sketch.used[]
+            previous = nothing
+            return nothing
+        end
         current = signal()
         c = isnothing(previous) ? nothing : change(current, previous)
         previous = current

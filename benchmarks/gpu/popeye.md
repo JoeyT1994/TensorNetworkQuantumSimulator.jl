@@ -208,3 +208,50 @@ fermionic circuits.
 The tensor tests include a complete contraction to a scalar. The TNQS
 ITensors adapter reuses the product storage when the output order already
 matches, avoiding a CUDA permutation of a zero-dimensional array.
+
+## Gate reduction and CTMRG
+
+These measurements use the development version of TNQS with
+LabelledTensors 0.1.3, Julia 1.12.7, four Julia threads and one BLAS
+thread. The GPU runs used a Tesla V100S PCIe 32 GB with scalar indexing
+disabled and device synchronization around the timed region.
+
+### Eagle with and without the QR shortcut
+
+Popeye job 2557902 ran TNQS `1cf7221` with LabelledTensors `1c1951a`,
+then the development checkouts on the same device. Both used full SVD
+and the same truncation settings. The change skips QR on gate sides
+whose row dimension would stay the same. Each time is the median of
+five 20-step trajectories after warm-up, including Z₆₂ at every step.
+The last column compares all 20 readouts at θₕ = 0.7.
+
+| χ | Original (s) | Reduced (s) | Speedup | Max absolute ΔZ₆₂ |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 2.365 | 2.232 | 1.06× | 5.22e-15 |
+| 16 | 3.403 | 3.034 | 1.12× | 5.77e-15 |
+| 32 | 9.256 | 8.428 | 1.10× | 8.66e-15 |
+
+The largest absolute change in a reported gate truncation error was
+6.60e-16 or less. This test uses the native batched GPU gate path.
+
+### CTMRG with optional randomized SVD
+
+The [CTMRG comparison](../ctmrg_svd.jl) uses two 4×4 spin states with
+bond dimension 4 and environment dimension 16. The 256×256 projector
+splits keep at most 16 directions. Only the early passes can use
+randomized SVD. Both methods finish with full SVD at the default
+convergence tolerance. Each result is the median of three cache builds
+and updates after warm-up, alternating the two methods. The maximum
+absolute change in local Z covers all 16 sites, measured outside the
+timer against the full-SVD result on the same device.
+
+| Device | Seed | Full SVD (s) | Randomized (s) | Speedup | Max absolute ΔZ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| M5 Max CPU | 525 | 3.281 | 2.362 | 1.39× | 1.93e-8 |
+| M5 Max CPU | 951 | 3.288 | 2.360 | 1.39× | 3.00e-8 |
+| V100S GPU | 525 | 3.052 | 1.865 | 1.64× | 1.33e-8 |
+| V100S GPU | 951 | 3.064 | 1.873 | 1.64× | 3.34e-8 |
+
+The GPU results are from Popeye job 2557910. The CPU measurements used a
+different machine. These two states illustrate the trade-off for this
+environment dimension. Observable errors depend on the state and spectrum.

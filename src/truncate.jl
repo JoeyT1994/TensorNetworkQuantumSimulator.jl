@@ -20,11 +20,11 @@ end
 function truncate(
         bpc::BeliefPropagationCache; cache_update_kwargs = default_bp_update_kwargs(bpc),
         maxdim::Integer, cutoff = nothing, edge_color = true, edge_coloring = edge_color,
-        edge_groups = nothing, normalize_tensors = true,
+        edge_groups = nothing, normalize_tensors = true, randomized::Bool = false,
     )
     bpc = copy(bpc)
     s = siteinds(network(bpc))
-    apply_kwargs = (; maxdim, cutoff, normalize_tensors)
+    apply_kwargs = (; maxdim, cutoff, normalize_tensors, randomized)
     # Truncate a group of disjoint edges at a time (the colours of an edge colouring), or one edge
     # at a time, updating the cache after each group.
     groups = truncation_edge_groups(graph(network(bpc)); edge_coloring, edge_groups)
@@ -73,6 +73,7 @@ Truncate the virtual indices of tensors in the given `TensorNetworkState` using 
 - `maxdim::Integer`: The maximum bond dimension to retain after truncation.
 - `edge_groups` supplies a precomputed edge colouring. Otherwise use `edge_coloring = true` for automatic colouring or `false` for one bond at a time.
 - `cutoff::Number`: The singular value cutoff for truncation (optional).
+- `randomized::Bool = false`: Allow approximate SVD on aggressively truncated dense splits.
 
 # Returns
 - The truncated `TensorNetworkState`.

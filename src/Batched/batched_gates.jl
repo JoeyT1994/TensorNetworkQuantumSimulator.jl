@@ -1,10 +1,10 @@
 # A layer of vertex-disjoint two-site gates applied as one batch. The split is the simple update's:
-# weight the external legs by the square roots of the messages, Householder QR, SVD of the gate on
+# weight the external legs by the square roots of the messages, reduce tall sides, SVD of the gate on
 # the two R factors, un-weight Q. The weighting, the QR and the tensor updates are one device call
 # per shape of site tensor; the small factorisations run threaded on the CPU in double precision.
 
 # Keyword arguments of the simple update that a batched layer honours.
-const BATCHED_GATE_KWARGS = (:maxdim, :cutoff, :normalize_tensors, :sqrt_cutoff)
+const BATCHED_GATE_KWARGS = (:maxdim, :cutoff, :normalize_tensors, :sqrt_cutoff, :randomized)
 
 # Above this many elements per site tensor the QR is large enough for the device's own blocked
 # routine to keep it busy, and a batch gains nothing over one gate at a time.
@@ -92,7 +92,7 @@ end
 # its two sides, split again by SVD with a square root of the singular values on each side.
 # Returns the new factors `X1[r1, (s1′, k)]` and `X2[r2, (s2′, k)]`, the singular values and the
 # discarded weight.
-function reduced_update(G, R1, R2, D, d1, d2; maxdim, cutoff)
+function reduced_update(G, R1, R2, D, d1, d2; maxdim, cutoff, randomized::Bool = false)
     r1, r2 = size(R1, 1), size(R2, 1)
     A = reshape(R1, r1, D, d1)
     B = reshape(R2, r2, D, d2)
@@ -100,11 +100,16 @@ function reduced_update(G, R1, R2, D, d1, d2; maxdim, cutoff)
     AB = permutedims(reshape(AB, r1, d1, r2, d2), (1, 3, 2, 4))
     GAB = reshape(AB, r1 * r2, d1 * d2) * transpose(reshape(G, d1 * d2, d1 * d2))
     Θ = reshape(permutedims(reshape(GAB, r1, r2, d1, d2), (1, 3, 2, 4)), r1 * d1, r2 * d2)
-    F = robust_svd(Θ)
-    k, err = kept_singular_values(F.S, maxdim, cutoff)
+    F = randomized ? TensorInterface.randomized_svd(Θ, maxdim; cutoff) : nothing
+    if isnothing(F)
+        F = robust_svd(Θ)
+        k, err = kept_singular_values(F.S, maxdim, cutoff)
+    else
+        k, err = length(F.S), F.err
+    end
     s = F.S[1:k]
     root = Diagonal(sqrt.(s))
-    return reshape(F.U[:, 1:k] * root, r1, d1 * k), reshape(conj(F.V[:, 1:k]) * root, r2, d2 * k), s, err
+    return reshape(F.U[:, 1:k] * root, r1, d1 * k), reshape(transpose(F.Vt[1:k, :]) * root, r2, d2 * k), s, err
 end
 
 # A batch of gates ready to apply: per gate its two sides and its matrix on the CPU.
@@ -197,7 +202,7 @@ end
 # untouched) if a message is not positive, which the generic simple update knows how to treat.
 function apply_gate_batch!(
         bpc::BeliefPropagationCache, batch::GateBatch{V, W}, ref, ::Type{T};
-        maxdim = nothing, cutoff = nothing, normalize_tensors = true, sqrt_cutoff = nothing,
+        maxdim = nothing, cutoff = nothing, normalize_tensors = true, sqrt_cutoff = nothing, randomized::Bool = false,
     ) where {V, W, T}
     sides = batch.sides
     ng = length(batch)
@@ -230,6 +235,16 @@ function apply_gate_batch!(
         foreach(release!, F)
         rows = size(A, 1)
         r = min(rows, n)
+        if rows <= n
+            # A = I * A. The split needs an isometry and does not use triangularity.
+            top = to_cpu(A)
+            for (k, i) in enumerate(members)
+                Rs[i] = W.(view(top, :, :, k))
+            end
+            release_unless(nothing, weighted, stacked, X, A)
+            work[shape] = (nothing, Finv)
+            continue
+        end
         τ = batched_qr!(A)
         top = to_cpu(A[1:r, :, :])
         Vr = reflectors(A, r)
@@ -246,7 +261,7 @@ function apply_gate_batch!(
     results = Vector{Any}(undef, ng)
     threaded_slices(ng) do i
         a, b = sides[2i - 1], sides[2i]
-        results[i] = reduced_update(batch.gates[i], Rs[2i - 1], Rs[2i], dim(a.bond), dim(a.site), dim(b.site); maxdim, cutoff)
+        results[i] = reduced_update(batch.gates[i], Rs[2i - 1], Rs[2i], dim(a.bond), dim(a.site), dim(b.site); maxdim, cutoff, randomized)
     end
     # Check the singular values on the host before normalizing any output on the device.
     if normalize_tensors && any(result -> iszero(first(result[3])), results)
@@ -261,17 +276,23 @@ function apply_gate_batch!(
         next = length(shape) - 2
         d = shape[end]
         Vr, Finv = work[shape]
-        rows, r = size(Vr, 1), size(Vr, 2)
+        rows = prod(shape[1:next])
+        r = isnothing(Vr) ? rows : size(Vr, 2)
         χmax = maximum(i -> newdim(cld(i, 2)), members)
-        Xc, KXc = zeros(T, r, d * χmax, nb), zeros(T, r, d * χmax, nb)
+        Xc = zeros(T, r, d * χmax, nb)
+        KXc = isnothing(Vr) ? nothing : zeros(T, size(Xc))
         for (k, i) in enumerate(members)
             x = results[cld(i, 2)][isodd(i) ? 1 : 2]
             Xc[:, 1:size(x, 2), k] = x
-            KXc[:, 1:size(x, 2), k] = -(Ks[i] * x)
+            isnothing(Vr) || (KXc[:, 1:size(x, 2), k] = -(Ks[i] * x))
         end
-        Z = batched_mul('N', 'N', Vr, copyto!(similar(Vr, size(KXc)), KXc))
-        view(Z, 1:r, :, :) .+= copyto!(similar(Vr, size(Xc)), Xc)
-        release!(Vr)
+        if isnothing(Vr)
+            Z = copyto!(similar(ref, T, size(Xc)), Xc)
+        else
+            Z = batched_mul('N', 'N', Vr, copyto!(similar(Vr, size(KXc)), KXc))
+            view(Z, 1:r, :, :) .+= copyto!(similar(Vr, size(Xc)), Xc)
+            release!(Vr)
+        end
         Zt = reshape(Z, shape[1:next]..., d * χmax, nb)
         unweighted = mode_products('T', Zt, Finv)
         New = reshape(unweighted, rows * d, χmax, nb)

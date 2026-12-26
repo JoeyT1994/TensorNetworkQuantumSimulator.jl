@@ -28,6 +28,22 @@ OPENBLAS_NUM_THREADS=1 julia --project=. --startup-file=no --threads=4 benchmark
 OPENBLAS_NUM_THREADS=1 julia --project=. --startup-file=no --threads=4 benchmarks/run.jl medium eagle
 ```
 
+To compare full and randomized SVD in CTMRG, run
+
+```sh
+OPENBLAS_NUM_THREADS=1 julia --project=. --startup-file=no --threads=4 benchmarks/ctmrg_svd.jl
+OPENBLAS_NUM_THREADS=1 julia --project=benchmarks/gpu --startup-file=no --threads=4 benchmarks/ctmrg_svd.jl gpu
+```
+
+The first command runs on the CPU. The second requires a CUDA device and
+the GPU environment described below. It transfers the state before timing
+and synchronizes the device around each update. Both commands time three
+updates after warm-up on each of two seeded 4×4 spin states with bond
+dimension 4 and environment dimension 16. The [results](gpu/popeye.md#gate-reduction-and-ctmrg)
+show median times and the largest absolute change in a local Z expectation
+value across all 16 sites. The reference uses full SVD with the same
+environment dimension and convergence tolerance.
+
 In the Julia REPL, load the runner once and choose what to time. If
 `pwd()` already ends in `benchmarks`, use `include("run.jl")` on the first line.
 
@@ -102,6 +118,14 @@ root, with that environment active, run
 ```julia
 include("test/gpu_backends.jl")
 include("benchmarks/gpu/backends.jl")
+```
+
+The first file also checks the gate split with singular weights on CUDA.
+To check dense randomized SVD and QR on individual charge blocks, use
+the LabelledTensors GPU benchmark environment from the TNQS root.
+
+```sh
+julia --project=../LabelledTensors.jl/benchmarks/gpu -t 4 ../LabelledTensors.jl/test/reductions.jl gpu
 ```
 
 The [backend checks](gpu/backends.jl) run the same dense, U(1) spin

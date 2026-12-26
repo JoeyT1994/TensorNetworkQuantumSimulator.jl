@@ -21,7 +21,7 @@ function split_reduced(ψv::Tensor, keep)
         one_r = adapt_like(ψv, from_array(ones(scalartype(ψv), 1), [r]))
         return one_r, contract(ψv, one_r), r
     end
-    Q, R = tensor_qr(ψv, outer)
+    Q, R = reduced_split(ψv, outer)
     return Q, R, commonind(Q, R)
 end
 
@@ -102,6 +102,8 @@ starting SVD gives it.
 
 # Keyword Arguments
 - `maxdim::Integer`: The maximum bond dimension.
+- `randomized::Bool = false`: Allow a randomized SVD of the initial reduced gate
+  when the requested rank is small. The final balancing SVD stays exact.
 - `cutoff`: A singular value cutoff, as in `simple_update`, applied to the starting SVD.
 - `gauge_fix`: Whether to gauge the tensors with the square roots of the environment of each leg
   first, which conditions the optimisation.
@@ -119,7 +121,7 @@ shift); `sweeps`; and the bond's `singular_values` in the gauged frame.
 """
 function full_update(
         o::Tensor, ψ₁::Tensor, ψ₂::Tensor, envs::Vector{<:Tensor};
-        maxdim::Integer, cutoff = nothing, gauge_fix = true, maxsweeps = 100, tol = 1.0e-8,
+        maxdim::Integer, cutoff = nothing, randomized::Bool = false, gauge_fix = true, maxsweeps = 100, tol = 1.0e-8,
         regularization = 1.0e-10, gauge_regularization = 1.0e-8, sequences = Dict{Any, Any}(),
     )
     b = commonind(ψ₁, ψ₂)
@@ -158,7 +160,7 @@ function full_update(
     nΘ = real(scalar(contract([Θ̄, Ñ, Θ])))
 
     # 4. start from the truncated SVD, then sweep
-    A, B, _, _ = factorize_svd(Θ, [r₁, s₁]; ortho = "none", maxdim, cutoff, tags = tags(b))
+    A, B, _, _ = factorize_svd(Θ, [r₁, s₁]; ortho = "none", maxdim, cutoff, randomized, tags = tags(b))
     c = commonind(A, B)
     ĀB̄Ñ = contract([reduced_bra(A, [s₁]), reduced_bra(B, [s₂]), Ñ])
     initial_fidelity = abs2(scalar(contract(ĀB̄Ñ, Θ))) / (real(scalar(contract([ĀB̄Ñ, A, B]))) * nΘ)
@@ -259,6 +261,7 @@ cache returned. Call `update` on it before measuring.
   when it is `nothing`.
 - `normalize_tensors = true`: Normalise the two tensors after each gate.
 - `cache_update_kwargs`: Passed to `update`, merged into `(; tolerance = 1e-6, maxiter = 100)`.
+- `randomized = false` allows approximate low-rank SVD in the starting factors and early CTMRG passes.
 - `health`: The largest `negativity` and `nonhermiticity` (see `full_update`) before a gate falls
   back to a truncated SVD, merged into `(; negativity = 5e-2, nonhermiticity = 5e-2)`.
 - `gauge_fix = true`: Passed to `full_update`.
@@ -289,9 +292,9 @@ gate_list(gates::AbstractVector{<:Tensor}, ψ) = zip(gates, vertices(gates, ψ))
 function full_update_sequence(
         gates, cache::CTMRGCache;
         maxdim::Integer, cutoff = nothing, normalize_tensors = true, cache_update_kwargs = (;),
-        health = (;), gauge_fix = true,
+        health = (;), gauge_fix = true, randomized::Bool = false,
     )
-    cache_update_kwargs = merge((; tolerance = default_env_tolerance(network(cache)), maxiter = 100), cache_update_kwargs)
+    cache_update_kwargs = merge((; tolerance = default_env_tolerance(network(cache)), maxiter = 100, randomized), cache_update_kwargs)
     health = merge((; negativity = 5.0e-2, nonhermiticity = 5.0e-2), health)
     g = graph(cache)
     # A carried cache (one with projectors) counts every vertex as changed, so it is updated at the
@@ -322,7 +325,7 @@ function full_update_sequence(
                 empty!(affected)
             end
             ψ = network(cache)
-            a, b, d = full_update(o, ψ[u], ψ[v], incoming_messages(cache, [u, v]); maxdim, cutoff, sequences, gauge_fix)
+            a, b, d = full_update(o, ψ[u], ψ[v], incoming_messages(cache, [u, v]); maxdim, cutoff, sequences, gauge_fix, randomized)
             fallback = !healthy(d, health)
             if fallback
                 a, b, S = svd_update(o, ψ[u], ψ[v]; maxdim, cutoff)

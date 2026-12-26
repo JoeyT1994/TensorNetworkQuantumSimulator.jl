@@ -49,15 +49,21 @@ function svd_options()
     name === :labelledtensors && return (;)
     return (; matrix_svd = M -> backend_svd(Val(name), M))
 end
-function qr_options()
+function qr_options(reduce_only = false)
     name = tensor_backend()
-    name === :labelledtensors && return (;)
-    return (; matrix_qr = M -> backend_qr(Val(name), M))
+    if name === :labelledtensors
+        return reduce_only ? (; matrix_qr = TensorInterface.isometric_split) : (;)
+    end
+    factor = M -> backend_qr(Val(name), M)
+    reduce_only || return (; matrix_qr = factor)
+    return (; matrix_qr = M -> TensorInterface.isometric_split(M, factor))
 end
 
 tensor_qr(t, rows; kw...) = LinearAlgebra.qr(t, rows; kw..., qr_options()...)
+# Gate and gauge updates only need an isometry and its complementary factor.
+reduced_split(t, rows) = LinearAlgebra.qr(t, rows; qr_options(true)...)
 tensor_svd(t, rows; kw...) = LinearAlgebra.svd(t, rows; kw..., svd_options()...)
 factorize_svd(t, rows; kw...) = TensorInterface.factorize_svd(t, rows; kw..., svd_options()...)
 truncated_svd(t, rows; kw...) = TensorInterface.truncated_svd(t, rows; kw..., svd_options()...)
 tensor_factorize(t, rows...; kw...) =
-    LinearAlgebra.factorize(t, rows...; kw..., qr_options()..., svd_options()...)
+    LinearAlgebra.factorize(t, rows...; kw..., qr_options(true)..., svd_options()...)

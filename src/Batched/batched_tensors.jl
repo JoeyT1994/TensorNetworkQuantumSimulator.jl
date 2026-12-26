@@ -115,7 +115,7 @@ end
 # double precision. Returns the truncation errors.
 function apply_symmetric_gate_batch!(
         bpc::BeliefPropagationCache, gates, gate_vertices;
-        maxdim = nothing, cutoff = nothing, normalize_tensors = true, sqrt_cutoff = nothing,
+        maxdim = nothing, cutoff = nothing, normalize_tensors = true, sqrt_cutoff = nothing, randomized::Bool = false,
     )
     ψ = network(bpc)
     T = scalartype(ψ)
@@ -141,7 +141,7 @@ function apply_symmetric_gate_batch!(
             release!(root)
             t = next
         end
-        Q, R = batched_qr(t, [uniqueinds(t[i], sides[k].kept) for (i, k) in enumerate(members)])
+        Q, R = batched_qr(t, [uniqueinds(t[i], sides[k].kept) for (i, k) in enumerate(members)]; reduce_only = true)
         release!(t)
         Qs[z] = Q
         Rs[members] = collect(R)
@@ -152,7 +152,7 @@ function apply_symmetric_gate_batch!(
         a, b = Rs[2i - 1], Rs[2i]
         o = to_cpu(gates[i])
         rows = unioninds(uniqueinds(a, sides[2i - 1].tensor, b), commoninds(sides[2i - 1].tensor, o))
-        X, Y, s, err = factorize_svd(apply(o, a * b), rows; ortho = "none", maxdim, cutoff)
+        X, Y, s, err = factorize_svd(apply(o, a * b), rows; ortho = "none", maxdim, cutoff, randomized)
         normalize_tensors && (s = normalize_gate_result(s))
         factors[i] = (X, Y, bond_messages(s, noprime(X))..., err)
     end

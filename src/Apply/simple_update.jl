@@ -65,12 +65,12 @@ function gauged_qr(ψ, right, envs, cutoff)
     local_envs = filter(env -> hascommoninds(env, ψ), envs)
     fast = with_kernel_workspace() do
         tensor_backend() === :labelledtensors || return nothing
-        TensorInterface.fused_gauged_qr(ψ, right, local_envs, cutoff)
+        TensorInterface.fused_gauged_qr(ψ, right, local_envs, cutoff; reduce_only = true)
     end
     isnothing(fast) || return fast
 
     roots = pseudo_sqrt_inv_sqrt.(local_envs; cutoff)
     weighted = contract([ψ; first.(roots)])
-    Q, R = tensor_qr(weighted, uniqueinds(weighted, right))
+    Q, R = reduced_split(weighted, uniqueinds(weighted, right))
     return contract([Q; dag.(last.(roots))]), R
 end

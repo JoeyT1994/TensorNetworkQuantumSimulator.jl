@@ -230,6 +230,29 @@ apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
 ψ, errors = apply_gates(circuit, ψ; apply_kwargs)
 ```
 
+TNQS reduces a gate side by QR only when that shrinks its row dimension.
+Square and wide sides use an identity isometry, including when the bond
+will be truncated. The same rule applies per charge block, before padding
+batches. Ordinary `qr` still returns a triangular factor.
+
+**Optional randomized SVD.** The default uses the full SVD. With the
+LabelledTensors backend, set `randomized = true` in `apply_kwargs` or
+pass it to `truncate`, `apply_gates_full_update` or `update` on a CTMRG
+cache. Only dense splits with both dimensions at least 192 and a rank cap
+at most one eighth of the smaller dimension qualify. Ordinary gate updates
+that keep half the rank still use the full SVD.
+
+```julia
+ψ, errors = apply_gates(circuit, ψ; apply_kwargs = (; maxdim = 16, randomized = true))
+cache = update(CTMRGCache(ψ, 16); randomized = true)
+```
+
+CTMRG reuses the same random draws on successive early passes. It limits
+randomized projectors to the first ten passes and reserves at least two
+passes for exact SVD before accepting convergence. The message tolerance
+does not bound the change in an observable. The [CTMRG benchmark](benchmarks/ctmrg_svd.jl)
+compares timings and local Z expectations with the full SVD on two states.
+
 You can also pass a `BeliefPropagationCache` directly to reuse BP messages between gate applications:
 
 ```julia
