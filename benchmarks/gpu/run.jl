@@ -148,6 +148,8 @@ function run_gpu(preset = "smoke")
     tensors = TensorNetworkQuantumSimulator.LabelledTensors
     isnothing(Base.get_extension(tensors, :LabelledTensorsCUDAExt)) &&
         error("LabelledTensors CUDA extension did not load.")
+    isnothing(Base.get_extension(TensorNetworkQuantumSimulator, :TensorNetworkQuantumSimulatorCUDAExt)) &&
+        error("TNQS CUDA extension did not load. Resolve the GPU benchmark environment.")
     CUDA.allowscalar(false)
     CUDA.versioninfo()
     println("TNQS $(pkgversion(TensorNetworkQuantumSimulator))   LabelledTensors $(pkgversion(tensors))   Julia $VERSION   CUDA.jl $(pkgversion(CUDA))")

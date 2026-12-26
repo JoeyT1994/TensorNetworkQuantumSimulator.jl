@@ -22,9 +22,9 @@ end
 
 side_shape(s::GateSide) = (dim.(s.ext)..., dim(s.bond), dim(s.site))
 # (ext..., bond, site)
-side_array(s::GateSide) = TensorInterface.array(s.tensor, s.ext..., s.bond, s.site)
+side_tensor(s::GateSide) = (s.tensor, Index[s.ext..., s.bond, s.site])
 # M[e, e′]
-side_message(s::GateSide, j) = TensorInterface.array(s.messages[j], s.ext[j], prime(s.ext[j]))
+side_message(s::GateSide, j) = (s.messages[j], (s.ext[j], prime(s.ext[j])))
 
 # The side of the gate on `v => w` at `v`, or `nothing` if a batch cannot take it.
 function gate_side(bpc::BeliefPropagationCache, v, w, ::Type{T}) where {T}
@@ -220,12 +220,12 @@ function apply_gate_batch!(
         nb = length(members)
         next = length(shape) - 2
         n = shape[end - 1] * shape[end]
-        Ms = [stack_slices(ref, T, [side_message(sides[i], j) for i in members]) for j in 1:next]
+        Ms = [stack_tensors(ref, T, [side_message(sides[i], j) for i in members], (shape[j], shape[j])) for j in 1:next]
         roots = [message_roots(to_cpu(M), T, sqrt_cutoff) for M in Ms]
         any(isnothing, roots) && return nothing
         F = [copyto!(similar(Ms[j]), roots[j][1]) for j in 1:next]
         Finv = [copyto!(similar(Ms[j]), roots[j][2]) for j in 1:next]
-        stacked = stack_slices(ref, T, [side_array(sides[i]) for i in members])
+        stacked = stack_tensors(ref, T, [side_tensor(sides[i]) for i in members], shape)
         X = reshape(stacked, shape[1:next]..., n, nb)
         weighted = mode_products('T', X, F)
         A = reshape(weighted, :, n, nb)

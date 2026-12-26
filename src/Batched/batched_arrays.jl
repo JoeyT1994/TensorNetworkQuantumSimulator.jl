@@ -16,6 +16,14 @@ function stack_slices(ref, ::Type{T}, arrays) where {T}
     return X
 end
 
+# Pack labelled tensors in the requested leg order. A BP site can have several
+# physical legs that are combined into a single axis in the resulting batch.
+stack_tensors(ref, T, batch, shape) = stack_individually(ref, T, batch, shape)
+function stack_individually(ref, T, batch, shape)
+    arrays = [reshape(TensorInterface.array(t, order...), shape) for (t, order) in batch]
+    return stack_slices(ref, T, arrays)
+end
+
 # Slice `k` of a batch of matrices as an array of its own. On a device a contiguous view is already
 # such an array, so nothing is copied.
 function matrix_slice(X::AbstractArray{<:Any, 3}, k::Integer)
@@ -40,7 +48,7 @@ function mode_products(t::Char, X, Ms)
         Y = reshape(Z, dims)
         if k > 1
             # bring the next leg to the front; after the last one the legs are back in order
-            P = permutedims(Y, (2:k..., 1, (k + 1):length(dims)...))
+            P = TensorInterface.permute_axes(Y, (2:k..., 1, (k + 1):length(dims)...))
             release!(Y)
             release!(Z)
             Y = P

@@ -19,21 +19,24 @@ StatsBase = "2913bbd2-ae8a-5f71-8c99-4fb6c76f3a91"
 LabelledTensors = {path = "../LabelledTensors.jl"}
 
 [weakdeps]
+CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"
 ITensors = "9136182c-28ba-11e9-034c-db9fb085ebd5"
 TensorKit = "07d1fe3e-3e46-537d-9eac-e9e13d0d4cec"
 Qiskit = "91d9a17d-f964-4b6c-a3c4-2f4cfdea2c95"
 
 [extensions]
+TensorNetworkQuantumSimulatorCUDAExt = "CUDA"
 TensorNetworkQuantumSimulatorITensorsExt = "ITensors"
 TensorNetworkQuantumSimulatorTensorKitExt = "TensorKit"
 TensorNetworkQuantumSimulatorQiskitExt = "Qiskit"
 
 [compat]
 Adapt = "4.3.0"
+CUDA = "5, 6"
 Dictionaries = "0.4"
 FastSimpleGraphs = "0.1"
 ITensors = "0.9"
-LabelledTensors = "0.1.3"
+LabelledTensors = "0.1.4"
 TensorKit = "0.17"
 LinearAlgebra = "1.10"
 OMEinsumContractionOrders = "1.3"

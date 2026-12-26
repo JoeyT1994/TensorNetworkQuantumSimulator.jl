@@ -234,6 +234,83 @@ The last column compares all 20 readouts at θₕ = 0.7.
 The largest absolute change in a reported gate truncation error was
 6.60e-16 or less. This test uses the native batched GPU gate path.
 
+### Dense CUDA belief propagation and gate packing
+
+In Popeye job `2558867`, TNQS `a4c3aba` and the updated code ran on the same
+V100S with LabelledTensors `c738d9d`. The GPU columns show medians of five
+20-step Eagle trajectories after warm-up, including the measurement of
+Z₆₂ at every step. Both versions used θₕ = 0.7, a cutoff of 1e-12, full SVD
+and the QR shortcut. The GPU time reduction compares the two GPU columns.
+The [CPU run](../compare_eagle.jl) used the updated code on a separate
+Apple M5 Max. At χ = 8 and 16, CPU times are medians of three runs
+after warm-up. At χ = 32, three of six samples coincided with large clock
+jumps on the Mac and took over 960 s. The table uses the median of
+the three uninterrupted runs (28.42, 28.97 and 29.72 s).
+The CPU used sequential BP and the GPU used batched BP. The last
+column compares the 20 readouts between GPU versions only.
+
+| χ | M5 Max CPU (s) | V100S before (s) | V100S after (s) | GPU time reduction | Max absolute ΔZ₆₂ on GPU |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 1.059 | 2.287 | 1.283 | 43.9% | 5.66e-15 |
+| 16 | 3.402 | 3.148 | 2.389 | 24.1% | 9.55e-15 |
+| 32 | 28.970 | 8.616 | 7.868 | 8.7% | 7.55e-15 |
+
+Across all three sizes the largest absolute difference in a gate
+truncation error was 5.12e-16 or less. The three-step 3×3 dense circuit
+went from 78.27 to 52.18 ms on the same GPU (median of 11 runs).
+
+At χ = 64, a separate test in job `2558869` took 35.975 s on the
+V100S (median of three runs). The CUDA pool peaked at 29.9 GiB. The
+final Z₆₂ was 0.511292, within 1.78e-6 of the rounded sequential CPU
+reference. There was no paired baseline for the BP changes at this size.
+
+The [sweep benchmark](bp.jl) compares a single convergence-checked
+sweep on the same packed tensors. Both paths use the same vertex colours
+and ComplexF64 random states with uniform bond dimensions. The CUDA path
+keeps the edge locations on the device, combines small products with leg
+permutations and checks convergence while storing each message. Larger
+products use cuBLAS. Packing is timed separately. Values are medians
+of nine synchronized runs on a V100S in job `2558870`.
+
+| Graph | χ | Pack sites (µs) | Staged sweep (µs) | CUDA sweep (µs) | Sweep speedup |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3×3 grid | 2 | 241.2 | 908.5 | 122.2 | 7.43× |
+| 3×3 grid | 4 | 244.7 | 903.9 | 145.5 | 6.21× |
+| 3×3 grid | 8 | 261.0 | 1046.5 | 265.3 | 3.94× |
+| Eagle | 4 | 976.1 | 882.0 | 133.5 | 6.61× |
+| Eagle | 8 | 970.9 | 897.7 | 262.1 | 3.43× |
+| Eagle | 16 | 1052.7 | 1388.0 | 790.8 | 1.76× |
+| Eagle | 32 | 2844.4 | 3886.9 | 3251.2 | 1.20× |
+
+The [regression tests](../../test/gpu_bp.jl) passed all 87 checks in
+job `2558869`. The dense circuit also agreed with CPU observables using
+the same BP order to within 1.78e-15 in ComplexF64 and 9.54e-7 in ComplexF32.
+
+### CUDA memory during Eagle evolution
+
+At χ = 64 the peak fell by **62.7%** after LabelledTensors began
+releasing temporary views and reshapes at their last use. Its CUDA
+transpose also avoids creating extra references to the source and
+destination. TNQS uses the same permutation routine to rotate tensor
+legs between batched products. The new code never forces garbage collection.
+
+| LabelledTensors | Popeye job | Peak used (GiB) | Median time (s) | Cumulative GPU allocations (TiB) |
+| --- | ---: | ---: | ---: | ---: |
+| 0.1.3 | 2558938 | 29.73 | 35.80 | 1.075 |
+| 0.1.4 | 2558946 | 11.08 | 35.31 | 1.074 |
+
+Each job ran the same 20-step ComplexF64 circuit at θₕ = 0.7 on a
+32 GiB V100S. Times are medians of three synchronized runs after
+warm-up. Peak is the maximum of the three CUDA pool high-water
+marks for used memory. The cumulative column counts repeated use
+of the same space and reports the median. The 20 measurements of
+Z₆₂ agreed exactly between the two validation trajectories.
+
+On a separate random Eagle state with all bond dimensions fixed at
+64, the tensors occupied 299.13 MiB, the messages 18 MiB and the packed
+sites 886.25 MiB. A full BP sweep peaked at 4.13 GiB. After each of 12
+sweeps the pool returned to about 1.18 GiB without explicit collection.
+
 ### CTMRG with optional randomized SVD
 
 The [CTMRG comparison](../ctmrg_svd.jl) uses two 4×4 spin states with

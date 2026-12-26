@@ -160,11 +160,19 @@ done
 On a machine with a CUDA GPU you can run the same checks directly.
 
 ```sh
-julia --project=benchmarks/gpu -e 'using Pkg; Pkg.instantiate()'
+julia --project=benchmarks/gpu -e 'using Pkg; Pkg.resolve(); Pkg.instantiate()'
+OPENBLAS_NUM_THREADS=1 julia --project=benchmarks/gpu --threads=4 test/gpu_bp.jl
+OPENBLAS_NUM_THREADS=1 julia --project=benchmarks/gpu --threads=4 benchmarks/gpu/bp.jl
 OPENBLAS_NUM_THREADS=1 julia --project=benchmarks/gpu --threads=4 benchmarks/gpu/run.jl full
 ```
 
-Timings are medians of three runs after warm-up, with GPU synchronization.
+The [BP microbenchmark](gpu/bp.jl) times site packing separately from
+one sweep with convergence checking. It compares both implementations
+on the same GPU and reports medians of nine synchronized runs after warm-up.
+The [BP tests](../test/gpu_bp.jl) also cover fixed iteration counts,
+mixed bond dimensions, partial caches and zero messages.
+
+The [full GPU suite](gpu/run.jl) reports medians of three synchronized runs after warm-up.
 At χ = 64 the CPU comparison times one 20-step trajectory after a six-step
 warm-up. CPU and GPU MiB are cumulative allocations. The pool peak is the
 highest live allocation in the CUDA memory pool across those runs, when

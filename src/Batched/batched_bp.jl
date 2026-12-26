@@ -55,8 +55,8 @@ function BatchedBP(ψ::TensorNetworkState, ref, ::Type{T}; check_convergence = t
         end
         site_elements += dim(t) * length(nbrs)
     end
-    # Packed sites plus two work buffers. A sweep needs old and new messages.
-    # Convergence also keeps a snapshot and forms overlaps in double precision.
+    # Conservative bound for the staged sweep, including a snapshot and double
+    # precision overlaps when checking convergence. CUDA can reuse message slots.
     sweep_bytes = sizeof(T) * (3 * site_elements + 2 * message_elements + gathered_elements)
     if check_convergence
         sweep_bytes += sizeof(T) * message_elements
@@ -78,8 +78,10 @@ function BatchedBP(ψ::TensorNetworkState, ref, ::Type{T}; check_convergence = t
         ext = Index[bond[(v, n)] for n in nbrs]
         sites = siteinds(ψ, v)
         shape = (dim.(ext)..., prod(dim, sites; init = 1), dim(bonds[i]))
-        tensors, ins, outs = get!(() -> (Any[], [Int[] for _ in nbrs], Int[]), stages[colour[v]], shape)
-        push!(tensors, reshape(TensorInterface.array(ψ[v], ext..., sites..., bonds[i]), shape))
+        tensors, ins, outs = get!(stages[colour[v]], shape) do
+            (Tuple{Tensor, Vector{Index}}[], [Int[] for _ in nbrs], Int[])
+        end
+        push!(tensors, (ψ[v], Index[ext..., sites..., bonds[i]]))
         for (j, n) in enumerate(nbrs)
             push!(ins[j], slots[index[Edge(n => v)]])
         end
@@ -87,15 +89,15 @@ function BatchedBP(ψ::TensorNetworkState, ref, ::Type{T}; check_convergence = t
     end
     # Each norm message is quadratic in the site tensor. Scale the packed
     # copies once so squaring the messages to normalize them stays in range.
-    function packed_sites(tensors)
-        X = stack_slices(ref, T, tensors)
+    function packed_sites(tensors, shape)
+        X = stack_tensors(ref, T, tensors, shape)
         flat = reshape(X, :, length(tensors))
         scale = maximum(abs, flat; dims = 1)
         flat ./= ifelse.(iszero.(scale), one(eltype(scale)), scale)
         return X
     end
     groups(stage) = [
-        BatchedBPGroup(packed_sites(tensors), Int[shape[1:(end - 2)]...], ins, shape[end], outs)
+        BatchedBPGroup(packed_sites(tensors, shape), Int[shape[1:(end - 2)]...], ins, shape[end], outs)
             for (shape, (tensors, ins, outs)) in stage
     ]
     return BatchedBP(es, bonds, slots, map(groups, stages))
@@ -109,14 +111,16 @@ function batched_messages(bp::BatchedBP, bpc::BeliefPropagationCache, ref, ::Typ
         counts[dim(b)] = get(counts, dim(b), 0) + 1
     end
     H = Dict{Int, Any}()
-    for (D, n) in counts
-        identities = zeros(T, D, D, n)
-        for k in 1:n, i in 1:D
-            identities[i, i, k] = 1 / sqrt(D)
-        end
-        H[D] = copyto!(similar(ref, T, D, D, n), identities)
-    end
     stored = messages(bpc)
+    complete = all(e -> haskey(stored, e), bp.edges)
+    for (D, n) in counts
+        stack = similar(ref, T, D, D, n)
+        if !complete
+            fill!(stack, zero(T))
+            reshape(stack, D * D, n)[1:(D + 1):end, :] .= T(1 / sqrt(D))
+        end
+        H[D] = stack
+    end
     for (e, b, slot) in zip(bp.edges, bp.bonds, bp.slots)
         haskey(stored, e) || continue
         m = stored[e]
@@ -180,6 +184,20 @@ function message_change(H, previous)
     return total / count
 end
 
+# Prepare any device-specific sweep data once per BP update.
+bp_stepper(ref, bp, H, check) = staged_bp_stepper(bp, H, check)
+function staged_bp_stepper(bp, H, check)
+    function step!()
+        check || return (sweep!(bp, H); nothing)
+        previous = Dict(D => copy(A) for (D, A) in H)
+        sweep!(bp, H)
+        change = message_change(H, previous)
+        foreach(release!, values(previous))
+        return change
+    end
+    return step!
+end
+
 # Run the update `alg` on the cache in place with batched sweeps. Returns whether it did: `false`
 # leaves the cache as it was, for the sequential update.
 function batched_update!(alg::Algorithm"bp", bpc::BeliefPropagationCache)
@@ -195,14 +213,7 @@ function batched_update!(alg::Algorithm"bp", bpc::BeliefPropagationCache)
     H = batched_messages(bp, bpc, ref, T)
     isnothing(H) && return false
 
-    function step!()
-        isnothing(tolerance) && return (sweep!(bp, H); nothing)
-        previous = Dict(D => copy(A) for (D, A) in H)
-        sweep!(bp, H)
-        change = message_change(H, previous)
-        foreach(release!, values(previous))
-        return change
-    end
+    step! = bp_stepper(ref, bp, H, !isnothing(tolerance))
     iterate_to_convergence(step!, alg.kwargs.maxiter, tolerance; name = "BP", verbose = alg.kwargs.verbose)
 
     for (e, b, slot) in zip(bp.edges, bp.bonds, bp.slots)

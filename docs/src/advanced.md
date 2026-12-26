@@ -30,9 +30,9 @@ Testing on Metal.jl has been limited.
 A GPU call has a fixed cost, so one call per site tensor wastes the device when the tensors are
 small. With CUDA.jl loaded and the state on a CUDA device, `apply_gates` therefore collects
 consecutive two-site gates that act on disjoint vertices (a Trotter layer of one edge colour, say)
-and applies them together: the site tensors of one shape are stacked, and the weighting by the
-messages, the Householder QR and the update of the tensors are each one cuBLAS call for the whole
-stack. The small factorisations (message roots, the SVD of the gate on the two R factors) run
+and applies them together. TNQS stacks site tensors by shape, weights them with the
+incoming messages and uses QR only where it reduces the dimension of a gate side.
+The small factorisations (message roots, the SVD of the gate on the reduced factors) run
 threaded on the CPU in double precision. Disjoint gates use the same simple update as
 individual gates for a given set of incoming messages.
 
@@ -42,6 +42,13 @@ one colour, then the next. This changes the order of the updates. On a loopy gra
 multiple BP fixed points, the order can affect which solution BP reaches. To keep the
 sequential sweep while batching gates, set `batched = false` in `cache_update_kwargs`.
 This applies to the initial environment as well as later updates.
+
+For dense CUDA states, TNQS packs site tensors in the required leg order
+and reuses the message locations for every sweep of an update. A single GPU
+kernel applies each small incoming matrix while reordering the legs. Larger
+matrices use batched cuBLAS. Since adjacent vertices have different colours,
+each outgoing message can be compared with its previous value and replaced
+in place. Convergence checks accumulate overlaps in double precision.
 
 ```julia
 ψ, errors = apply_gates(circuit, ψ_gpu; apply_kwargs)          # batched on CUDA
@@ -55,12 +62,12 @@ States with U(1) charges or fermions are batched in the same way. Their
 blocks have many sizes, so they are padded to a few sizes to be multiplied together. When the bonds are
 small, a CPU can still be faster.
 
-Pass `batched = true` to use the same code on the CPU, where it is rarely faster.
+Pass `batched = true` to use the same schedule on the CPU, where it is rarely faster.
 BP always respects an explicit `edge_sequence` and keeps the exact sequential sweep on trees.
 It also falls back to sequential updates for unsupported message updates or when the
 estimated working memory exceeds the available memory. Gates are applied individually
 for site tensors above 2^18 elements or for `apply_kwargs` other than `maxdim`, `cutoff`,
-`normalize_tensors` and `sqrt_cutoff`.
+`normalize_tensors`, `sqrt_cutoff` and `randomized`.
 
 ### Where the work runs
 
