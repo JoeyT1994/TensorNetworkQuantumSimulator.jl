@@ -62,4 +62,46 @@ collect_leaves!(acc, x) = (for y in x; collect_leaves!(acc, y); end; acc)
     @test contract(open_tensors; sequence = seq_open) ≈
         contract(open_tensors; sequence = TNQS.contraction_sequence(open_tensors; alg = "optimal"))
 end
+
+# The number of multiplications of a sequence, and the legs it leaves open.
+function sequence_cost(tensors, seq)
+    seq isa Integer && return 0.0, Set(TNQS.inds(tensors[seq]))
+    cost, legs = sequence_cost(tensors, first(seq))
+    for s in Iterators.drop(seq, 1)
+        c, more = sequence_cost(tensors, s)
+        cost += c + prod(i -> Float64(TNQS.dim(i)), union(legs, more); init = 1.0)
+        legs = symdiff(legs, more)
+    end
+    return cost, legs
+end
+
+@testset "The table over subsets finds the optimum of ExhaustiveSearch" begin
+    rng = Random.MersenneTwister(7)
+    exhaustive(ts) = TNQS.contraction_sequence(ts; alg = "omeinsum", optimizer = ExhaustiveSearch())
+    for n in 1:TNQS.SMALL_SEQUENCE_LENGTH, _ in 1:10
+        # a random tree with some extra bonds, and an open leg on some of the tensors
+        legs = [Index[] for _ in 1:n]
+        bonds = [(rand(rng, 1:(k - 1)), k) for k in 2:n]
+        n > 2 && append!(bonds, [Tuple(randperm(rng, n)[1:2]) for _ in 1:rand(rng, 0:3)])
+        for (a, b) in bonds
+            i = Index(rand(rng, 1:4))
+            push!(legs[a], i)
+            push!(legs[b], i)
+        end
+        foreach(l -> (isempty(l) || rand(rng, Bool)) && push!(l, Index(2)), legs)
+        ts = [random_tensor(Float64, shuffle(rng, l)) for l in legs]
+        seq = TNQS.small_optimal_sequence(ts)
+        @test sort(collect_leaves!(Int[], seq)) == 1:n
+        @test first(sequence_cost(ts, seq)) ≈ first(sequence_cost(ts, exhaustive(ts)))
+        n <= 5 && @test contract(ts; sequence = seq) ≈ contract(ts; sequence = exhaustive(ts))
+    end
+
+    # what the table does not cover goes to ExhaustiveSearch
+    i, j, k, l = Index(2), Index(3), Index(2), Index(3)
+    A, B, C = random_tensor(Float64, [i, j]), random_tensor(Float64, [j, k]), random_tensor(Float64, [l])
+    hyper = [random_tensor(Float64, [i, x]) for x in (j, k, l)]
+    chain = [random_tensor(Float64, [Index(2)]) for _ in 1:(TNQS.SMALL_SEQUENCE_LENGTH + 1)]
+    @test all(isnothing ∘ TNQS.small_optimal_sequence, ([A, B, C], hyper, chain))
+    @test sort(collect_leaves!(Int[], TNQS.contraction_sequence([A, B, C]))) == 1:3
+end
 end
