@@ -2,7 +2,7 @@ module TensorNetworkQuantumSimulatorITensorsExt
 
 import TensorNetworkQuantumSimulator as TNQS
 import ITensors as IT
-using LabelledTensors: TensorInterface as TI
+using TNQSTensors: TensorInterface as TI
 
 const Backend = Val{:itensors}
 # Match by the same ID and prime level as LT. Tags are display metadata

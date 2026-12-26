@@ -20,7 +20,7 @@ energy = expect(ψ, H; alg = "bp")
 mz = expect(ψ, ("Z", (3, 3)); alg = "bp")
 ```
 
-LabelledTensors is the default. See [Choosing a tensor backend](tensor_interface.md#Choosing-a-tensor-backend)
+TNQSTensors is the default. See [Choosing a tensor backend](tensor_interface.md#Choosing-a-tensor-backend)
 to switch to ITensors or TensorKit for one calculation or a whole session.
 If you already use ITensors.jl, see [Using ITensors](tensor_interface.md#Using-ITensors)
 to convert individual tensors or bring an existing chain into TNQS.

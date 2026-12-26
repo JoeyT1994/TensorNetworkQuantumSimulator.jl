@@ -3,7 +3,7 @@ using Test, Random, LinearAlgebra
 using TensorNetworkQuantumSimulator
 using Adapt: adapt
 import CUDA
-const LT = TensorNetworkQuantumSimulator.LabelledTensors
+const LT = TensorNetworkQuantumSimulator.TNQSTensors
 
 const TN = TensorNetworkQuantumSimulator
 CUDA.functional() || error("GPU tests require a CUDA device")

@@ -1,7 +1,7 @@
 @eval module $(gensym())
 using LinearAlgebra, Random, Test
 using TensorNetworkQuantumSimulator
-import LabelledTensors as LT
+import TNQSTensors as LT
 const TN = TensorNetworkQuantumSimulator
 
 @testset "Wide and tall gate sides" begin

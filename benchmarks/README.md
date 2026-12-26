@@ -14,7 +14,7 @@ TNQS checkout. Each report names the selected backend.
 using TensorNetworkQuantumSimulator
 import ITensors, TensorKit
 include("benchmarks/run.jl")
-for backend in (:labelledtensors, :itensors, :tensorkit)
+for backend in (:tnqstensors, :itensors, :tensorkit)
     with_tensor_backend(backend) do
         run_benchmarks("small")
     end
@@ -96,7 +96,7 @@ bash benchmarks/gpu/popeye.sh full     # Add long evolution and larger Eagle siz
 bash benchmarks/gpu/popeye.sh compare  # Full run plus CPU and v0.6.2 Eagle timings
 ```
 
-The runner expects LabelledTensors.jl next to the TNQS checkout. It sends
+The runner expects TNQSTensors.jl next to the TNQS checkout. It sends
 both packages' working sources, including local edits, to a private directory
 in your Popeye home. Git history, manifests and credentials stay local.
 The runner submits one Slurm job to the `gpu` partition with a one-hour
@@ -112,7 +112,7 @@ against exact contraction and runs Eagle at χ = 8. The full run adds a
 500-step spin chain and Eagle at χ = 16, 32 and 64.
 
 To check backend switching on CUDA, use a Julia environment containing
-this TNQS checkout, LabelledTensors, Adapt, CUDA, ITensors and TensorKit. From the TNQS
+this TNQS checkout, TNQSTensors, Adapt, CUDA, ITensors and TensorKit. From the TNQS
 root, with that environment active, run
 
 ```julia
@@ -122,10 +122,10 @@ include("benchmarks/gpu/backends.jl")
 
 The first file also checks the gate split with singular weights on CUDA.
 To check dense randomized SVD and QR on individual charge blocks, use
-the LabelledTensors GPU benchmark environment from the TNQS root.
+the TNQSTensors GPU benchmark environment from the TNQS root.
 
 ```sh
-julia --project=../LabelledTensors.jl/benchmarks/gpu -t 4 ../LabelledTensors.jl/test/reductions.jl gpu
+julia --project=../TNQSTensors.jl/benchmarks/gpu -t 4 ../TNQSTensors.jl/test/reductions.jl gpu
 ```
 
 The [backend checks](gpu/backends.jl) run the same dense, U(1) spin

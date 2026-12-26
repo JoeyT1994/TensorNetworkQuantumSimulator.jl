@@ -1,7 +1,7 @@
 module TensorNetworkQuantumSimulatorTensorKitExt
 
 import TensorNetworkQuantumSimulator as TNQS
-import LabelledTensors.TensorInterface as TI
+import TNQSTensors.TensorInterface as TI
 import TensorKit as TK
 using TensorKit: ⊗
 

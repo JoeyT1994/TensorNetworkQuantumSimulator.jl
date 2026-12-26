@@ -1,9 +1,9 @@
-# Run in an environment with TNQS, LabelledTensors, ITensors and TensorKit.
+# Run in an environment with TNQS, TNQSTensors, ITensors and TensorKit.
 using Test
 using TensorNetworkQuantumSimulator
 using Random, LinearAlgebra
 import TensorNetworkQuantumSimulator as TNQS
-import LabelledTensors as LT
+import TNQSTensors as LT
 
 @testset "Optional adapters require an import" begin
     @test_throws ArgumentError set_tensor_backend!(:itensors)
@@ -12,7 +12,7 @@ end
 import ITensors, TensorKit
 
 @testset "Backend selection across a TNQS calculation" begin
-    @test tensor_backend() == :labelledtensors
+    @test tensor_backend() == :tnqstensors
     @test_throws ArgumentError set_tensor_backend!(:unknown)
     g = chain(3)
     initial = zerostate(ComplexF64, g)
@@ -38,7 +38,7 @@ import ITensors, TensorKit
                 @test_throws ArgumentError apply_gates(gates, ψ; batched = true)
                 state
             end
-            @test tensor_backend() == :labelledtensors
+            @test tensor_backend() == :tnqstensors
             @test norm_sqr(result; alg = "exact") ≈ 1
             @test inner(ref, result; alg = "exact") ≈ 1
         end
@@ -81,11 +81,11 @@ end
         TNQS.with_tensor_backend(mod) do
             check_backend(name)
         end
-        @test TNQS.tensor_backend() === :labelledtensors
+        @test TNQS.tensor_backend() === :tnqstensors
         @test_throws ErrorException TNQS.with_tensor_backend(() -> error("stop"), name)
-        @test TNQS.tensor_backend() === :labelledtensors
+        @test TNQS.tensor_backend() === :tnqstensors
         @test TNQS.set_tensor_backend!(string(mod)) === name
         @test TNQS.tensor_backend() === name
-        @test TNQS.set_tensor_backend!(LT) === :labelledtensors
+        @test TNQS.set_tensor_backend!(LT) === :tnqstensors
     end
 end

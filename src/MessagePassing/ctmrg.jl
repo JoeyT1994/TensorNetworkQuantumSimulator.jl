@@ -544,7 +544,7 @@ function update(
     change(a, b) = convergence === :messages ? maximum(message_diff.(a, b)) : abs(a - b) / max(1, abs(a))
     # Use the same sketches on successive passes. Never accept convergence
     # between randomized projectors or across the switch to exact SVD.
-    approximate = randomized && cache.projector === :svd && tensor_backend() === :labelledtensors
+    approximate = randomized && cache.projector === :svd && tensor_backend() === :tnqstensors
     last_sketch = approximate && maxiter > 2 ? min(10, maxiter - 2) : 0
     iteration = 0
     previous = nothing

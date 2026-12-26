@@ -4,7 +4,7 @@ import LinearAlgebra
 
 function contract(a::Tensor, b::Tensor)
     name = tensor_backend()
-    name === :labelledtensors && return a * b
+    name === :tnqstensors && return a * b
     (isempty(a.legs) || isempty(b.legs)) && return a * b
     ca, fa, cb, fb = NativeBackend.match_legs(a.legs, b.legs)
     backend = Val(name)
@@ -25,7 +25,7 @@ contract(a::Tensor, b::Tensor, c::Tensor) = contract(contract(a, b), c)
 contract(ts::AbstractVector; sequence = nothing) = TensorInterface.contract(ts; sequence, product = contract)
 apply(o::Tensor, t::Tensor) = TensorInterface.apply(o, t; product = contract)
 
-# LabelledTensors computes the fusion plans and signs. The extension sees
+# TNQSTensors computes the fusion plans and signs. The extension sees
 # the matrix slices belonging to one compatible charge at a time.
 function multiply_charge_blocks!(backend, data, C, a, A, b, B)
     part(x, F, p) = reshape(view(x, (F.offsets[p]+1):F.offsets[p+1]), F.sizes[p])
@@ -46,12 +46,12 @@ end
 # factorizations performed by the caller or by unrelated packages.
 function svd_options()
     name = tensor_backend()
-    name === :labelledtensors && return (;)
+    name === :tnqstensors && return (;)
     return (; matrix_svd = M -> backend_svd(Val(name), M))
 end
 function qr_options(reduce_only = false)
     name = tensor_backend()
-    if name === :labelledtensors
+    if name === :tnqstensors
         return reduce_only ? (; matrix_qr = TensorInterface.isometric_split) : (;)
     end
     factor = M -> backend_qr(Val(name), M)

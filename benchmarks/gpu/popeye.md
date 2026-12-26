@@ -146,7 +146,7 @@ live GPU memory after garbage collection and synchronization.
 ## V100 validation after the tensor package split
 
 The [full CUDA suite](run.jl) passed 88 checks on a Tesla V100 PCIe
-16 GB with TNQS 0.7.0, LabelledTensors 0.1.1, Julia 1.12.7 and CUDA.jl
+16 GB with TNQS 0.7.0, TNQSTensors 0.1.1, Julia 1.12.7 and CUDA.jl
 6.6.0. This run used the default LT backend. At step 500 the largest
 local Z difference was 2.01e-6 and the absolute total Sz was 5.48e-8.
 
@@ -165,7 +165,7 @@ above uses a different GPU, the A100.
 
 ### V100S validation with direct interleaved contractions
 
-After the small-product kernel change in LabelledTensors `44837d6`,
+After the small-product kernel change in TNQSTensors `44837d6`,
 the full suite passed 88 of 88 checks on a Tesla V100S PCIe 32 GB.
 The maximum local Z difference after 500 steps was 2.01e-6. Boundary
 MPS densities agreed with the CPU to 6.67e-16.
@@ -185,7 +185,7 @@ isolate the effect of the new kernel on Eagle.
 
 After backend selection moved into TNQS, Popeye job `2557526` passed
 **253 checks** on a Tesla V100S PCIe 32 GB. It used TNQS `4d62ac9`,
-LabelledTensors 0.1.2, ITensors 0.9.34, TensorKit 0.17.5, Julia 1.12.7
+TNQSTensors 0.1.2, ITensors 0.9.34, TensorKit 0.17.5, Julia 1.12.7
 and CUDA.jl 6.6.0 with scalar indexing disabled.
 
 | Suite | Checks passed | Coverage |
@@ -194,14 +194,14 @@ and CUDA.jl 6.6.0 with scalar indexing disabled.
 | [TNQS backend selection](backends.jl) | 91/91 | Backend scope, device storage and observables on all three backends |
 | [Native smoke test](run.jl) | 59/59 | Batched gates and belief propagation, boundary MPS and Eagle at χ = 8 |
 
-The circuit suite compared each backend with the LabelledTensors CPU
+The circuit suite compared each backend with the TNQSTensors CPU
 reference at the same precision and sweep order. Each cell gives the
 largest absolute observable difference across dense, U(1) spin and
 fermionic circuits.
 
 | GPU backend | ComplexF64 | ComplexF32 |
 | --- | ---: | ---: |
-| LabelledTensors | 1.22e-15 | 5.96e-7 |
+| TNQSTensors | 1.22e-15 | 5.96e-7 |
 | ITensors | 1.33e-15 | 5.36e-7 |
 | TensorKit | 2.11e-15 | 5.96e-7 |
 
@@ -212,13 +212,13 @@ matches, avoiding a CUDA permutation of a zero-dimensional array.
 ## Gate reduction and CTMRG
 
 These measurements use the development version of TNQS with
-LabelledTensors 0.1.3, Julia 1.12.7, four Julia threads and one BLAS
+TNQSTensors 0.1.3, Julia 1.12.7, four Julia threads and one BLAS
 thread. The GPU runs used a Tesla V100S PCIe 32 GB with scalar indexing
 disabled and device synchronization around the timed region.
 
 ### Eagle with and without the QR shortcut
 
-Popeye job 2557902 ran TNQS `1cf7221` with LabelledTensors `1c1951a`,
+Popeye job 2557902 ran TNQS `1cf7221` with TNQSTensors `1c1951a`,
 then the development checkouts on the same device. Both used full SVD
 and the same truncation settings. The change skips QR on gate sides
 whose row dimension would stay the same. Each time is the median of
@@ -237,7 +237,7 @@ The largest absolute change in a reported gate truncation error was
 ### Dense CUDA belief propagation and gate packing
 
 In Popeye job `2558867`, TNQS `a4c3aba` and the updated code ran on the same
-V100S with LabelledTensors `c738d9d`. The GPU columns show medians of five
+V100S with TNQSTensors `c738d9d`. The GPU columns show medians of five
 20-step Eagle trajectories after warm-up, including the measurement of
 Z₆₂ at every step. Both versions used θₕ = 0.7, a cutoff of 1e-12, full SVD
 and the QR shortcut. The GPU time reduction compares the two GPU columns.
@@ -288,13 +288,13 @@ the same BP order to within 1.78e-15 in ComplexF64 and 9.54e-7 in ComplexF32.
 
 ### CUDA memory during Eagle evolution
 
-At χ = 64 the peak fell by **62.7%** after LabelledTensors began
+At χ = 64 the peak fell by **62.7%** after TNQSTensors began
 releasing temporary views and reshapes at their last use. Its CUDA
 transpose also avoids creating extra references to the source and
 destination. TNQS uses the same permutation routine to rotate tensor
 legs between batched products. The new code never forces garbage collection.
 
-| LabelledTensors | Popeye job | Peak used (GiB) | Median time (s) | Cumulative GPU allocations (TiB) |
+| TNQSTensors | Popeye job | Peak used (GiB) | Median time (s) | Cumulative GPU allocations (TiB) |
 | --- | ---: | ---: | ---: | ---: |
 | 0.1.3 | 2558938 | 29.73 | 35.80 | 1.075 |
 | 0.1.4 | 2558946 | 11.08 | 35.31 | 1.074 |

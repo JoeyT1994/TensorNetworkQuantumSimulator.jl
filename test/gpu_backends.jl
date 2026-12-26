@@ -1,8 +1,8 @@
-# Run with the same environment as benchmarks/gpu/backends.jl plus LabelledTensors.
+# Run with the same environment as benchmarks/gpu/backends.jl plus TNQSTensors.
 using Test, LinearAlgebra, Random
 using Adapt: adapt
 import CUDA, ITensors, TensorKit
-import LabelledTensors as LT
+import TNQSTensors as LT
 import TensorNetworkQuantumSimulator as TNQS
 
 CUDA.functional() || error("GPU tests require a CUDA device")
@@ -75,10 +75,10 @@ function check_backend(name, T)
 end
 
 @testset "Backend selection on CUDA" begin
-    @testset "$name $T" for name in (:labelledtensors,:itensors,:tensorkit), T in (ComplexF64, ComplexF32)
+    @testset "$name $T" for name in (:tnqstensors,:itensors,:tensorkit), T in (ComplexF64, ComplexF32)
         println("Testing $name $T")
         flush(stdout)
         check_backend(name,T)
     end
-    @test TNQS.tensor_backend() === :labelledtensors
+    @test TNQS.tensor_backend() === :tnqstensors
 end

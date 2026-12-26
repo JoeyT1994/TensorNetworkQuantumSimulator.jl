@@ -1,12 +1,12 @@
 # Tensor Interface
 
-LabelledTensors.jl provides dense, charge-conserving and fermionic tensors.
+TNQSTensors.jl provides dense, charge-conserving and fermionic tensors.
 TNQS imports `Tensor`, `Index` and `TensorInterface` directly from that package.
 A tensor created in either package can be used in the other without conversion.
 To add a local basis, state or operator, use the [site registry](states.md).
 
 ```@docs
-LabelledTensors
+TNQSTensors
 TensorNetworkQuantumSimulator.TensorInterface
 ```
 
@@ -34,8 +34,8 @@ true
 
 ## Choosing a tensor backend
 
-TNQS uses LabelledTensors (LT) by default. The native backend reports
-`:labelledtensors` and accepts `:lt` and the legacy selector `:fst`. To enable the other two libraries
+TNQS uses TNQSTensors by default. The native backend reports
+`:tnqstensors` and accepts the earlier selectors `:labelledtensors`, `:lt` and `:fst`. To enable the other two libraries
 in your simulation environment, run `pkg> add ITensors TensorKit` once.
 You can also install just one. Importing a package leaves the choice unchanged.
 
@@ -49,17 +49,17 @@ z = with_tensor_backend(:tensorkit) do
     expect(ϕ, ("Z", 2); alg = "exact")
 end
 @assert tensor_backend() == :itensors
-set_tensor_backend!(:labelledtensors)
+set_tensor_backend!(:tnqstensors)
 ```
 
 | Choice | Dense contractions | Tensor SVD and QR |
 | --- | --- | --- |
-| `:labelledtensors` | LT labelled products and native fused kernels | LT with LinearAlgebra |
+| `:tnqstensors` | Its own labelled products and fused kernels | LinearAlgebra |
 | `:itensors` | ITensor multiplication | ITensors |
 | `:tensorkit` | TensorMap contractions | TensorKit |
 
 TNQS owns the selector and loads its ITensors and TensorKit adapters on
-demand. All three choices share LT storage, so an existing state needs no
+demand. All three choices share its storage, so an existing state needs no
 conversion. For symmetric tensors LT handles charge fusion and fermionic
 signs. TNQS passes each compatible matrix block to the selected library.
 The truncation policy, network contraction order, ordinary array operations
@@ -67,8 +67,8 @@ and Hermitian eigenproblems stay the same.
 
 The choice applies to TNQS algorithms and explicit calls to
 `TensorNetworkQuantumSimulator.contract`. In the same scope, `a * b`,
-`LabelledTensors.contract([a,b])` and `svd(a, rows)` on standalone
-LabelledTensors still run their own implementations. Qualify `contract`
+`TNQSTensors.contract([a,b])` and `svd(a, rows)` on standalone
+TNQSTensors still run their own implementations. Qualify `contract`
 when importing both packages.
 
 The optional backends use the general gate and message algorithms.
@@ -88,7 +88,7 @@ TensorNetworkQuantumSimulator.with_tensor_backend
 
 ## Using ITensors
 
-TNQS uses LabelledTensors.jl for simulations. If you want to use an ITensors
+TNQS uses TNQSTensors.jl for simulations. If you want to use an ITensors
 operation on part of a state, add ITensors to your simulation project once.
 
 ```julia
@@ -137,7 +137,7 @@ A few details matter when exchanging tensors.
 
 ## Indices and tensors
 
-LabelledTensors.jl defines the following two types.
+TNQSTensors.jl defines the following two types.
 
 ```@docs
 TensorNetworkQuantumSimulator.Index

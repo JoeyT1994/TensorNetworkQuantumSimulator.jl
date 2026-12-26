@@ -1,20 +1,20 @@
 @eval module $(gensym())
 using Test
-import LabelledTensors as LT
+import TNQSTensors as LT
 using Adapt: adapt
 using TensorNetworkQuantumSimulator
 using TensorNetworkQuantumSimulator: TensorInterface as TI, bp_factors, setmessage!
 
 @testset "Default tensor backend" begin
-    @test tensor_backend() === :labelledtensors
-    for name in (LT, :labelledtensors, "LabelledTensors", :lt, :fst, "FastSimpleTensors")
-        @test with_tensor_backend(tensor_backend, name) === :labelledtensors
+    @test tensor_backend() === :tnqstensors
+    for name in (LT, :tnqstensors, "TNQSTensors", :lt, :fst, "FastSimpleTensors")
+        @test with_tensor_backend(tensor_backend, name) === :tnqstensors
     end
     @test !isdefined(TI, :tensor_backend)
     @test !isdefined(TI, :set_tensor_backend!)
     @test !isdefined(TI, :with_tensor_backend)
     @test_throws ArgumentError set_tensor_backend!(:unknown)
-    @test tensor_backend() === :labelledtensors
+    @test tensor_backend() === :tnqstensors
 end
 
 @testset "The tensor library stays behind the interface" begin
@@ -54,7 +54,7 @@ end
         l,r,_,_ = LT.factorize_svd(a, [i])
         @test l * r ≈ a
     end
-    @test tensor_backend() == :labelledtensors
+    @test tensor_backend() == :tnqstensors
 end
 
 @testset "Converting a cache preserves the original" begin

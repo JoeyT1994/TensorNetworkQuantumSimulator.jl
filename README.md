@@ -4,7 +4,7 @@
 
 ![Overview of TensorNetworkQuantumSimulator.jl](docs/src/mainfig.svg)
 
-A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks (TNs) of near-arbitrary geometry. It uses LabelledTensors.jl for tensor operations and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl) for graph operations.
+A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks (TNs) of near-arbitrary geometry. It uses TNQSTensors.jl for tensor operations and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl) for graph operations.
 
 The main workhorses of the simulation are _belief propagation_ (BP) and the _singular value decomposition_ for applying gates, and _BP_, _boundary MPS_, or _CTMRG_ for estimating expectation values, partition functions, and sampling. Circuits can be built directly in Julia or imported from OpenQASM 2 and [Qiskit.jl](https://github.com/Qiskit/Qiskit.jl).
 
@@ -59,21 +59,21 @@ Full documentation is available at **https://JoeyT1994.github.io/TensorNetworkQu
 
 For a registered release, run `pkg> add TensorNetworkQuantumSimulator` in Julia.
 
-This branch uses a sibling checkout of the private LabelledTensors.jl
+This branch uses a sibling checkout of the private TNQSTensors.jl
 repository. With GitHub SSH access, run these commands from the TNQS
 checkout on Julia 1.12 or later. Skip the clone if the sibling already exists.
 
 ```sh
-git clone git@github.com:JoeyT1994/LabelledTensors.jl.git ../LabelledTensors.jl
+git clone git@github.com:JoeyT1994/TNQSTensors.jl.git ../TNQSTensors.jl
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 ```
 
-On Julia 1.10 or 1.11, run `pkg> dev ../LabelledTensors.jl` in the active
+On Julia 1.10 or 1.11, run `pkg> dev ../TNQSTensors.jl` in the active
 TNQS environment before instantiating.
 
 Julia's package manager installs FastSimpleGraphs.jl automatically from
 [General](https://github.com/JuliaRegistries/General/tree/master/F/FastSimpleGraphs).
-LabelledTensors (LT) is the default. To try another tensor backend, add
+TNQSTensors is the default. To try another tensor backend, add
 `ITensors` or `TensorKit` to your simulation project and import it alongside TNQS.
 
 ## Choosing a tensor backend
@@ -87,21 +87,21 @@ using TensorNetworkQuantumSimulator
 import ITensors, TensorKit
 
 ψ = zerostate(chain(3))
-tensor_backend()                 # :labelledtensors
+tensor_backend()                 # :tnqstensors
 mz = with_tensor_backend(:tensorkit) do
     expect(ψ, ("Z", 2); alg = "exact")
 end
-tensor_backend()                 # :labelledtensors again
+tensor_backend()                 # :tnqstensors again
 set_tensor_backend!(:itensors)
 ϕ, errors = apply_gates([("Ry", 1, 0.4), ("CNOT", [1, 2])], ψ)
-set_tensor_backend!(:labelledtensors)
+set_tensor_backend!(:tnqstensors)
 ```
 
 TNQS uses the selected library for contractions, SVD and QR. LT supplies
 the shared storage, index labels, charge bookkeeping and fermion signs.
-Standalone LabelledTensors operations always use their own implementation.
+Standalone TNQSTensors operations always use their own implementation.
 Use `TensorNetworkQuantumSimulator.contract` to apply the TNQS choice to a
-pair or list of tensors. Native batching requires `:labelledtensors`. See [backend details](docs/src/tensor_interface.md#choosing-a-tensor-backend)
+pair or list of tensors. Native batching requires `:tnqstensors`. See [backend details](docs/src/tensor_interface.md#choosing-a-tensor-backend)
 for scope and device support, or [Using ITensors](#using-itensors) to convert
 individual tensors.
 
@@ -236,7 +236,7 @@ will be truncated. The same rule applies per charge block, before padding
 batches. Ordinary `qr` still returns a triangular factor.
 
 **Optional randomized SVD.** The default uses the full SVD. With the
-LabelledTensors backend, set `randomized = true` in `apply_kwargs` or
+TNQSTensors backend, set `randomized = true` in `apply_kwargs` or
 pass it to `truncate`, `apply_gates_full_update` or `update` on a CTMRG
 cache. Only dense splits with both dimensions at least 192 and a rank cap
 at most one eighth of the smaller dimension qualify. Ordinary gate updates
@@ -478,7 +478,7 @@ The package was strongly influenced by [ITensorNetworks](https://github.com/ITen
 
 ## Upgrading from v0.6 to v0.7
 
-TNQS now uses `LabelledTensors.Tensor` for every state. If you passed a vector of dense
+TNQS now uses `TNQSTensors.Tensor` for every state. If you passed a vector of dense
 `ITensor`s to `TensorNetwork`, use `TNQS.TensorNetwork(TNQS.Tensor.(ts))`.
 Call `TNQS.contract` and `TNQS.inner` on TNQS networks. For operations on individual
 tensors, [import ITensors and convert them](#using-itensors). You can remove any

@@ -1,13 +1,13 @@
 # Keep the v0.7 tensor names and module paths bound to the same types as the library.
-import LabelledTensors
-using LabelledTensors: TensorInterface, NativeBackend, Tensor, Index
+import TNQSTensors
+using TNQSTensors: TensorInterface, NativeBackend, Tensor, Index
 
 # Backend choice is independent of storage. Keep the default branch cheap and
 # avoid loading either optional library until it is explicitly imported.
 mutable struct BackendSetting
     @atomic name::Symbol
 end
-const DEFAULT_BACKEND = BackendSetting(:labelledtensors)
+const DEFAULT_BACKEND = BackendSetting(:tnqstensors)
 @static if VERSION >= v"1.11"
     const LOCAL_BACKEND = Base.ScopedValues.ScopedValue(:default)
     local_backend() = LOCAL_BACKEND[]
@@ -18,7 +18,7 @@ else
     scoped_backend(f, name) = task_local_storage(f, BACKEND_KEY, name)
 end
 
-"""Return the active tensor backend as `:labelledtensors`, `:itensors` or `:tensorkit`."""
+"""Return the active tensor backend as `:tnqstensors`, `:itensors` or `:tensorkit`."""
 function tensor_backend()
     local_name = local_backend()
     local_name === :default || return local_name
@@ -28,10 +28,10 @@ end
 backend_name(m::Module) = backend_name(nameof(m))
 function backend_name(name::Union{Symbol,AbstractString})
     key = lowercase(string(name))
-    # Accept the old selector in saved simulation configurations.
-    key in ("labelledtensors", "lt", "fst", "fastsimpletensors") && return :labelledtensors
+    # Accept the old selectors in saved simulation configurations.
+    key in ("tnqstensors", "labelledtensors", "lt", "fst", "fastsimpletensors") && return :tnqstensors
     pkg = key == "itensors" ? :ITensors : key == "tensorkit" ? :TensorKit :
-        throw(ArgumentError("Unknown backend `$name`. Choose :labelledtensors, :itensors or :tensorkit."))
+        throw(ArgumentError("Unknown backend `$name`. Choose :tnqstensors, :itensors or :tensorkit."))
     ext = Symbol("TensorNetworkQuantumSimulator", pkg, "Ext")
     isnothing(Base.get_extension(@__MODULE__, ext)) &&
         throw(ArgumentError("Run `import $pkg` before selecting this backend. Add $pkg to your project first if needed."))
@@ -43,7 +43,7 @@ end
 
 Select the TNQS backend for contractions, SVD and QR in this Julia
 session. Import the optional package before selecting it. Existing tensors
-retain their storage. Standalone LabelledTensors operations are unaffected.
+retain their storage. Standalone TNQSTensors operations are unaffected.
 """
 function set_tensor_backend!(name)
     selected = backend_name(name)
@@ -69,8 +69,8 @@ function backend_qr end
 # Batched gates and message updates operate on native storage directly.
 # Use the ordinary algorithms when a package backend was requested.
 function native_batching(choice)
-    tensor_backend() === :labelledtensors && return choice
-    choice === true && throw(ArgumentError("batched=true requires the :labelledtensors tensor backend. Omit batched to use the selected backend."))
+    tensor_backend() === :tnqstensors && return choice
+    choice === true && throw(ArgumentError("batched=true requires the :tnqstensors tensor backend. Omit batched to use the selected backend."))
     return false
 end
 

@@ -1,11 +1,11 @@
 using TensorNetworkQuantumSimulator
-using TensorNetworkQuantumSimulator: LabelledTensors
+using TensorNetworkQuantumSimulator: TNQSTensors
 using Documenter
 
 DocMeta.setdocmeta!(TensorNetworkQuantumSimulator, :DocTestSetup, :(using TensorNetworkQuantumSimulator); recursive = true)
 
 makedocs(;
-    modules = [TensorNetworkQuantumSimulator, LabelledTensors],
+    modules = [TensorNetworkQuantumSimulator, TNQSTensors],
     authors = "Joseph Tindall <jtindall@flatironinstitute.org> and contributors",
     sitename = "TensorNetworkQuantumSimulator.jl",
     workdir = dirname(@__DIR__),
