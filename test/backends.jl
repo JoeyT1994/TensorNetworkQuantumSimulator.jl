@@ -89,3 +89,21 @@ end
         @test TNQS.set_tensor_backend!(LT) === :tnqstensors
     end
 end
+
+@testset "Graded contraction results survive workspace reuse" begin
+    rng = Xoshiro(3943)
+    for symmetry in ("U1", "fU1")
+        legs = [LT.new_index(48; charges = repeat([0, 1], 24), symmetry) for _ in 1:7]
+        ts = [LT.random_tensor(rng, ComplexF64, [LT.dag(legs[j]), legs[j + 1]]) for j in 1:6]
+        inputs = copy.(ts)
+        reference = reduce(*, ts)
+        LT.TensorInterface.with_kernel_workspace() do
+            results = [TNQS.with_tensor_backend(name) do
+                TNQS.contract(ts; sequence)
+            end for name in (:tnqstensors, :itensors, :tensorkit) for sequence in (nothing, [[1, 2], [3, 4], [5, 6]])]
+            @test all(result -> result ≈ reference, results)
+            @test allunique(pointer(result.data) for result in results)
+            @test ts == inputs
+        end
+    end
+end

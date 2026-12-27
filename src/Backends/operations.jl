@@ -22,8 +22,20 @@ end
 
 # Preserve the caller's contraction tree, including fermionic leg ordering.
 contract(a::Tensor, b::Tensor, c::Tensor) = contract(contract(a, b), c)
-contract(ts::AbstractVector; sequence = nothing) = TensorInterface.contract(ts; sequence, product = contract)
+function contract(ts::AbstractVector; sequence = nothing)
+    # Native multiplication can recycle intermediates. Custom products may retain them.
+    tensor_backend() === :tnqstensors && return TensorInterface.contract(ts; sequence)
+    return TensorInterface.contract(ts; sequence, product = contract)
+end
 apply(o::Tensor, t::Tensor) = TensorInterface.apply(o, t; product = contract)
+
+# For graded products contract_blocks allocates the result in TNQSTensors
+# and copies each backend block into it. Dense adapters return external storage.
+@static if isdefined(NativeBackend, :owns_product)
+    function NativeBackend.owns_product(::typeof(contract), a::Tensor, b::Tensor)
+        return (!isnothing(a.layout) || !isnothing(b.layout)) && NativeBackend.owns_product(*, a, b)
+    end
+end
 
 # TNQSTensors computes the fusion plans and signs. The extension sees
 # the matrix slices belonging to one compatible charge at a time.
