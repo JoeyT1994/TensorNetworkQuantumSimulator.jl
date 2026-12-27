@@ -62,7 +62,7 @@ jobs:
           Pkg.activate(; temp=true)
           Pkg.develop([PackageSpec(path=p) for p in ("../TNQSTensors.jl", "../FastSimpleGraphs.jl", ".")])
           Pkg.add(["ITensors", "TensorKit"])
-          include("test/backends.jl")
+          include(abspath("test/backends.jl"))
       - uses: julia-actions/julia-processcoverage@v1
       - uses: codecov/codecov-action@v4
         with:
