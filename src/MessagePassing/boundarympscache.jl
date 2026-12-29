@@ -284,7 +284,7 @@ function gauge_step!(
     m1, m2 = message(bmps_cache, e1), message(bmps_cache, e2)
     @assert !isempty(commoninds(m1, m2))
     left_inds = uniqueinds(m1, m2)
-    m1, Y = tensor_factorize(m1, left_inds; ortho = "left", kwargs...)
+    m1, Y = factorize(m1, left_inds; ortho = "left", kwargs...)
     m2 = contract(m2, Y)
     setmessage!(bmps_cache, e1, m1)
     setmessage!(bmps_cache, e2, m2)
@@ -439,7 +439,7 @@ function generic_apply(
         end
 
         keep = left_link === nothing ? Index[site...] : Index[site..., left_link]
-        L, R = tensor_factorize(T, keep...; ortho = "left", cutoff, maxdim, tags = "Link,l=$i")
+        L, R = factorize(T, keep...; ortho = "left", cutoff, maxdim, tags = "Link,l=$i")
         push!(out, L)
         carry = R
         left_link = only(commoninds(L, R))
@@ -450,7 +450,7 @@ function generic_apply(
     # Back sweep: right-to-left SVD recompression (optimal truncation of the forward result).
     for i in length(out):-1:2
         bond = only(commoninds(out[i - 1], out[i]))
-        L, R = tensor_factorize(out[i], bond; ortho = "right", cutoff, maxdim, tags = "Link,l=$(i - 1)")
+        L, R = factorize(out[i], bond; ortho = "right", cutoff, maxdim, tags = "Link,l=$(i - 1)")
         out[i] = R
         out[i - 1] = contract(out[i - 1], L)
     end

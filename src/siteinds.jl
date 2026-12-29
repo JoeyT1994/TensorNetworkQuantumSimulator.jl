@@ -106,8 +106,7 @@ parity of the number of fermions and the default, `"fU1"`, that number, or for e
 ordering of the sites enters.
 
 If there are several indices per site, those in the second
-half are the bra copies of the first half and have the opposite charges. Symmetries need
-the native tensor backend.
+half are the bra copies of the first half and have the opposite charges.
 """
 function siteinds(sitetype::String, g::AbstractGraph, d::Union{Nothing, Integer} = nothing;
         inds_per_site::Integer = 1, symmetry::Union{Nothing, String} = nothing, kwargs...)

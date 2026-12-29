@@ -47,7 +47,6 @@ function apply_gates(
     end
 
     # An explicit BP choice takes precedence, including for the very first sweep.
-    batched = native_batching(batched)
     isnothing(batched) || (cache_update_kwargs = merge((; batched), cache_update_kwargs))
     cache = input isa TensorNetworkState ? converged_cache(Algorithm("bp"), ψ; cache_update_kwargs) : copy(input)
     batch_gates = isnothing(batched) ? batched_device(device_reference(ψ)) : batched

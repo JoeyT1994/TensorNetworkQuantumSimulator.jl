@@ -32,39 +32,6 @@ julia> TI.diagonal(S) ≈ [3.0] && err ≈ 1 / 10
 true
 ```
 
-## Choosing a tensor backend
-
-TNQS uses TNQSTensors by default. Load ITensors or TensorKit to run contractions, SVD and QR
-with that library instead.
-
-```julia
-using TensorNetworkQuantumSimulator
-import ITensors, TensorKit
-ψ = zerostate(chain(3))
-set_tensor_backend!(:itensors)
-ϕ, _ = apply_gates([("Ry", 1, 0.4), ("CNOT", [1, 2])], ψ)
-z = with_tensor_backend(:tensorkit) do
-    expect(ϕ, ("Z", 2); alg = "exact")
-end
-@assert tensor_backend() == :itensors
-set_tensor_backend!(:tnqstensors)
-```
-
-| Choice | Dense contractions | Tensor SVD and QR |
-| --- | --- | --- |
-| `:tnqstensors` | Its own labelled products and fused kernels | LinearAlgebra |
-| `:itensors` | ITensor multiplication | ITensors |
-| `:tensorkit` | TensorMap contractions | TensorKit |
-
-Existing states work with every choice. Batching on CUDA needs `:tnqstensors`. For
-concurrent calculations use `with_tensor_backend`, since `set_tensor_backend!` applies to the whole session.
-
-```@docs
-TensorNetworkQuantumSimulator.tensor_backend
-TensorNetworkQuantumSimulator.set_tensor_backend!
-TensorNetworkQuantumSimulator.with_tensor_backend
-```
-
 ## Using ITensors
 
 Loading both packages adds conversions in both directions.

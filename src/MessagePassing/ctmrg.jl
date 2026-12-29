@@ -168,7 +168,7 @@ const PINV_RTOL = 1.0e-3
 # The pseudo-inverse N of a two-leg connector M, so that M N M = M (bilinearly). Singular values
 # below `rtol` (relative) are dropped.
 function pseudo_inverse(M, l1, l2, rtol)
-    U, S, V = tensor_svd(M, [l1])
+    U, S, V = svd(M, [l1])
     cut = rtol * maximum(abs, diagonal(S))
     return dag(contract(U, map_diag(s -> abs(s) > cut ? inv(s) : zero(s), S), V), [l1])
 end
@@ -237,7 +237,7 @@ function random_projector(cache::CTMRGCache, ins, rng)
     ins = dag.(ins)     # the projector P_A contracts with the legs of the blocks on side A
     k = any(isgraded, ins) ? dag(link_index(ins, dag.(ins), cache.env_maxdim)) : new_index(min(cache.env_maxdim, dim(ins)))
     ref = first(cache.messages)
-    Q, _ = tensor_qr(adapt_like(ref, random_tensor(rng, real(scalartype(ref)), [ins; k])), ins)
+    Q, _ = qr(adapt_like(ref, random_tensor(rng, real(scalartype(ref)), [ins; k])), ins)
     return Q, dag(Q, ins), only(uniqueinds(Q, ins))
 end
 
@@ -544,7 +544,7 @@ function update(
     change(a, b) = convergence === :messages ? maximum(message_diff.(a, b)) : abs(a - b) / max(1, abs(a))
     # Use the same sketches on successive passes. Never accept convergence
     # between randomized projectors or across the switch to exact SVD.
-    approximate = randomized && cache.projector === :svd && tensor_backend() === :tnqstensors
+    approximate = randomized && cache.projector === :svd
     last_sketch = approximate && maxiter > 2 ? min(10, maxiter - 2) : 0
     iteration = 0
     previous = nothing

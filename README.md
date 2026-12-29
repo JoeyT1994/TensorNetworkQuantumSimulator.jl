@@ -141,9 +141,6 @@ A = IT.ITensor(ψ[1])    # TNQS → ITensors
 ψ[1] = TNQS.Tensor(A)   # ITensors → TNQS
 ```
 
-To run the contractions with ITensors or TensorKit instead of TNQSTensors, see
-[Choosing a tensor backend](docs/src/tensor_interface.md#choosing-a-tensor-backend).
-
 ### Building Circuits
 
 Circuits can also be written as gate tuples:
@@ -379,7 +376,7 @@ The package was strongly influenced by [ITensorNetworks](https://github.com/ITen
 ## Upgrading from v0.6 to v0.7
 
 TNQS now uses its own tensors, `TNQS.Tensor`, instead of `ITensor`. [Convert](#using-itensors) existing dense
-`ITensor`s with `TNQS.Tensor.(ts)`. Remove any `tensor_backend` setting from `LocalPreferences.toml`.
+`ITensor`s with `TNQS.Tensor.(ts)`.
 
 Existing gate tuples, site aliases and `register_op!(...; sitedim = ...)` still work.
 The spin tags remain `S=1/2` and `S=1`. If you override a spin site’s dimension
@@ -394,7 +391,7 @@ rebuild them with `Graph` using their vertex labels and endpoint pairs.
 Edge coloring can change the order of bond updates. To reproduce a particular
 order, pass the same `edge_groups` to `trotter_gates` and `truncate`.
 
-For backend authors, `TensorInterface.factorize_svd` now returns
+`TensorInterface.factorize_svd` now returns
 `(L, R, S, error)`. See the [tensor interface guide](docs/src/tensor_interface.md)
 for the new conventions. Some state and cache types gained type parameters.
 If you use Julia serialization, keep v0.6 available to read older files.

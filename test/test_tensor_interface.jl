@@ -5,22 +5,10 @@ using Adapt: adapt
 using TensorNetworkQuantumSimulator
 using TensorNetworkQuantumSimulator: TensorInterface as TI, bp_factors, setmessage!
 
-@testset "Default tensor backend" begin
-    @test tensor_backend() === :tnqstensors
-    for name in (LT, :tnqstensors, "TNQSTensors", :lt, :fst, "FastSimpleTensors")
-        @test with_tensor_backend(tensor_backend, name) === :tnqstensors
-    end
-    @test !isdefined(TI, :tensor_backend)
-    @test !isdefined(TI, :set_tensor_backend!)
-    @test !isdefined(TI, :with_tensor_backend)
-    @test_throws ArgumentError set_tensor_backend!(:unknown)
-    @test tensor_backend() === :tnqstensors
-end
-
 @testset "The tensor library stays behind the interface" begin
     for (root, _, files) in walkdir(joinpath(@__DIR__, "..", "src")), file in files
         path = joinpath(root, file)
-        endswith(file, ".jl") && !occursin("Backends", path) || continue
+        endswith(file, ".jl") && file != "tensors.jl" || continue
         @test !occursin(r"NativeBackend|\bITensors\b|\.(layout|legs|sectors)\b", read(path, String))
     end
 end
@@ -38,23 +26,6 @@ end
     ψ = zerostate(chain(2))
     @test ψ[1] isa LT.Tensor
     @test LT.commonind(ψ[1], ψ[2]) == only(virtualinds(ψ, only(edges(ψ))))
-end
-
-@testset "A TNQS selection cannot redirect standalone operations" begin
-    i, j = LT.Index(3), LT.Index(4)
-    a = LT.random_tensor(ComplexF64, [i,j])
-    b = LT.dag(a)
-    # A missing adapter makes accidental fallbacks and leaked choices observable.
-    tn = TensorNetworkQuantumSimulator
-    tn.scoped_backend(:missing_adapter) do
-        @test_throws MethodError contract([a,b])
-        @test_throws MethodError tn.tensor_qr(a, [i])
-        @test_throws MethodError tn.tensor_svd(a, [i])
-        @test LT.contract([a,b]) ≈ a * b
-        l,r,_,_ = LT.factorize_svd(a, [i])
-        @test l * r ≈ a
-    end
-    @test tensor_backend() == :tnqstensors
 end
 
 @testset "Converting a cache preserves the original" begin

@@ -15,8 +15,8 @@ at maximum bond dimension χ ([code](https://github.com/JoeyT1994/TensorNetworkQ
 
 ## What's new?
 
-- **Switchable tensor backends.** TNQSTensors.jl is the default, with ITensors.jl
-  and TensorKit.jl as alternatives.
+- **[TNQSTensors.jl](https://github.com/JoeyT1994/TNQSTensors.jl)** supplies the tensors.
+  They convert to and from `ITensor`.
 - **Conserved charges and fermions.** Use U(1) symmetry to conserve spin
   magnetization or boson number, or the new `Fermion` and `Electron` sites.
 - **Hamiltonians and time evolution.** Define a model once, generate first- or
