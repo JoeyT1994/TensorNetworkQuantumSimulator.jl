@@ -6,7 +6,7 @@ CurrentModule = TensorNetworkQuantumSimulator
 
 A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks of near-arbitrary geometry. It uses TNQSTensors.jl for tensor operations and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl) for graph operations.
 
-![Workflow: a graph and tensors make a tensor network, which is evolved and measured](workflow.svg)
+![TNQS.jl is built on FastSimpleGraphs.jl and TNQSTensors.jl](packages.svg)
 
 ![Overview of TensorNetworkQuantumSimulator.jl](mainfig.svg)
 

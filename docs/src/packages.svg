@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 130" width="100%" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3A3A3A"/></marker></defs>
+  <rect width="760" height="130" fill="#FFFFFF"/>
+  <g stroke="#3A3A3A" stroke-width="1.5">
+    <rect x="150" y="12" width="200" height="44" rx="6" fill="#E1E4E8"/>
+    <rect x="150" y="74" width="200" height="44" rx="6" fill="#E1E4E8"/>
+    <rect x="460" y="43" width="150" height="44" rx="6" fill="#F1DFB8"/>
+    <path d="M350 34L456 58" fill="none" marker-end="url(#a)"/><path d="M350 96L456 72" fill="none" marker-end="url(#a)"/>
+  </g>
+  <g fill="#1A1A1A"><text x="250" y="40">FastSimpleGraphs.jl</text><text x="250" y="102">TNQSTensors.jl</text><text x="535" y="71">TNQS.jl</text></g>
+</svg>
