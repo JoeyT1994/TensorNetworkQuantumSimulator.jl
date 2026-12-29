@@ -55,9 +55,9 @@ The largest relative improvement was at χ = 8. The small difference at
 - FastSimpleGraphs.jl at `d9e0760`, with the same Julia source as registered v0.1.0
 - Two workers on separate sets of four cores, each with four Julia threads and one BLAS thread
 
-Run `bash benchmarks/gpu/popeye.sh compare` from the repository root with
-an active Popeye SSH connection and the local `v0.6.2` tag. The CPU and GPU
-workers run concurrently. The two releases run sequentially on each worker.
+The CPU and GPU workers ran concurrently, and the two releases ran one after
+the other on each worker. To repeat the measurements, see the [benchmark
+instructions](../README.md).
 CUDA.jl flagged the cluster's Julia module as an unofficial build.
 
 All 88 assertions in the v0.7 GPU suite passed with scalar GPU indexing

@@ -88,21 +88,13 @@ the GPU at χ = 16, 32 and 64.
 | 32 | 31.998 | 9.196 | 3.48× |
 | 64 | 335.193 | 40.042 | 8.37× |
 
-From the repository root on a Mac with an active `ssh popeye` connection, run
+On a machine with a CUDA GPU, run the timings from the repository root.
 
 ```sh
-bash benchmarks/gpu/popeye.sh          # Smoke test
-bash benchmarks/gpu/popeye.sh full     # Add long evolution and larger Eagle sizes
-bash benchmarks/gpu/popeye.sh compare  # Full run plus CPU and v0.6.2 Eagle timings
+julia --project=benchmarks/gpu -e 'using Pkg; Pkg.resolve(); Pkg.instantiate()'
+OPENBLAS_NUM_THREADS=1 julia --project=benchmarks/gpu --threads=4 benchmarks/gpu/run.jl smoke
+OPENBLAS_NUM_THREADS=1 julia --project=benchmarks/gpu --threads=4 benchmarks/gpu/run.jl full
 ```
-
-The runner expects TNQSTensors.jl next to the TNQS checkout. It sends
-both packages' working sources, including local edits, to a private directory
-in your Popeye home. Git history, manifests and credentials stay local.
-The runner submits one Slurm job to the `gpu` partition with a one-hour
-limit. The terminal prints the remote directory and local log path. The log
-comes back when the job finishes. The job loads Julia 1.12.7 from Popeye's
-`modules/2.5-20261027` collection.
 
 The smoke test times dense spins, U(1) spins and fermions in single and double
 precision. It measures the default CPU path and three GPU modes, with both
@@ -135,12 +127,9 @@ the GPU and compare observables with native CPU evolution. All three use
 sequential gates and BP so the sweep order stays fixed. The standard
 GPU suite also covers LT's batched paths.
 
-The comparison needs the local Git tag `v0.6.2`. It exports that release
-into a separate directory and instantiates each version in its own Julia
-environment. [The comparison runner](compare_eagle.jl) exports the v0.7
-graph and ordered two-qubit gates so v0.6.2 runs the same circuit. Two
-workers use separate sets of four cores. One times the CPU trajectories
-while the other runs the GPU checks and timings. Both use one BLAS thread.
+The release comparison needs the local Git tag `v0.6.2`. [The comparison
+runner](compare_eagle.jl) exports the v0.7 graph and ordered two-qubit gates
+so v0.6.2 runs the same circuit.
 
 To reproduce the CPU comparison locally, start in a checkout of v0.7
 with its environment instantiated. Use a temporary directory so the old
