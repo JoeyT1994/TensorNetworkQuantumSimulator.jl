@@ -19,7 +19,7 @@ function norm_scalar_kernel(tns::TensorNetworkState, vs::Vector, incoming_ms::Ve
             ms = filter(m -> hascommoninds(tns[v], m), incoming_ms)
             # An operator joins the physical legs just like an incoming message.
             # Only the identity leaves the ket and bra sharing the site index.
-            shared = isempty(ops) ? siteinds(tns, v) : Index[]
+            shared = isempty(ops) ? siteinds(tns, v) : empty(siteinds(tns, v))
             return norm_message_kernel(tns, v, append!(ms, ops), shared)
         end
         (isnothing(a) || isnothing(b)) && return nothing
@@ -34,8 +34,8 @@ end
 
 function site_operators(tns, v, name)
     name isa String || return nothing
-    name == "I" && return Tensor[]
+    name == "I" && return typeof(tns[v])[]
     sinds = siteinds(tns, v)
     (name == "ρ" || length(sinds) != 1) && return nothing
-    return Tensor[adapt_like(tns[v], op(name, only(sinds)))]
+    return [adapt_like(tns[v], op(name, only(sinds)))]
 end

@@ -19,13 +19,13 @@ first half being the "ket" indices and the second half the "bra" indices; index 
 index `n/2 + i`.
 """
 function identity_tensornetworkstate(eltype, g::Graph, s::Dictionary = siteinds("S=1/2", g; inds_per_site = 2))
-    links = edge_indices(g, 1; tags = e -> "e$(src(e))_$(dst(e))")
-    ts = Dictionary{vertextype(g), Tensor}()
+    links = edge_indices(index_type(s), g, 1; tags = e -> "e$(src(e))_$(dst(e))")
+    ts = Dictionary{vertextype(g), tensor_type(s)}()
     for v in vertices(g)
         es = incident_edges(g, v; dir = :in)
         ninds = length(s[v])
         ninds % 2 != 0 && error("Odd number of siteinds on vertex $v - don't know how to partition into rows and column")
-        t = delta(eltype, [links[e] for e in es])
+        t = delta(eltype, index_type(s)[links[e] for e in es])
         if ninds > 0
             row_inds, col_inds = s[v][1:(ninds÷2)], s[v][((ninds÷2)+1):ninds]
             id = identity_tensor(eltype, row_inds, col_inds)
@@ -58,10 +58,10 @@ Returns a [`TensorNetworkState`](@ref) of bond dimension 2.
 function toriccode_groundstate(n::Int, s::Dictionary = siteinds("S=1/2", grid((n,n); periodic = true)))
     n >= 3 || throw(ArgumentError("A toric code on a simple periodic grid needs n ≥ 3."))
     g = grid((n, n); periodic = true)
-    l = edge_indices(g, 2)
+    l = edge_indices(index_type(s), g, 2)
     # |11⟩ ± |22⟩ on a pair of legs
     bell(a, b, sign) = contract(onehot(ComplexF64, a => 1), onehot(ComplexF64, b => 1)) + sign * contract(onehot(ComplexF64, a => 2), onehot(ComplexF64, b => 2))
-    tensors = Dictionary{vertextype(g), Tensor}()
+    tensors = Dictionary{vertextype(g), tensor_type(s)}()
     for v in vertices(g)
         north = l[Edge((mod1(v[1] + 1, n), v[2]) => v)]
         east = l[Edge((v[1], mod1(v[2] + 1, n)) => v)]
@@ -96,7 +96,8 @@ Returns a `TensorNetwork` (not a `TensorNetworkState`); contract it to obtain
 ``Z(β)``.
 """
 function ising_partitionfunction(g::Graph, β::Real; Js::Dictionary = Dictionary(edges(g), [1.0 for e in edges(g)]))
-    links = edge_indices(g, 2; tags = e -> "e$(src(e))_$(dst(e))")
+    I = DEFAULT_INDEX_TYPE[]
+    links = edge_indices(I, g, 2; tags = e -> "e$(src(e))_$(dst(e))")
 
     # symmetric sqrt of Boltzmann matrix W = exp(β σσ')
     sqrt_Ws = Dictionary{keytype(links), Matrix}()
@@ -112,10 +113,10 @@ function ising_partitionfunction(g::Graph, β::Real; Js::Dictionary = Dictionary
         set!(sqrt_Ws, reverse(e), sqrt_W)
     end
 
-    ts = Dictionary{vertextype(g), Tensor}()
+    ts = Dictionary{vertextype(g), tensor_type(I)}()
     for v in vertices(g)
         es = incident_edges(g, v; dir = :in)
-        t = delta([links[e] for e in es])
+        t = delta(I[links[e] for e in es])
         for e in es
             t = noprime(contract(from_array(ComplexF64.(sqrt_Ws[e]), [links[e], prime(links[e])]), t))
         end

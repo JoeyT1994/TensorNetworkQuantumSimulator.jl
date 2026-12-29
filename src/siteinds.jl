@@ -15,7 +15,7 @@ always_graded(site::SiteType) = !isempty(site.charges) && all(startswith("f"), k
 # Integer keys support the original sitedim API. Native tags avoid string
 # allocations on each call to op and state.
 site_key(name) = replace(lowercase(name), " " => "")
-site_tag(name) = only(tags(new_index(1; tags = name)))
+site_tag(name) = only(tags(fresh_index(Index, 1; tags = name)))
 const SITE_TYPES = Dict{Union{String, Int}, SiteType}()
 const SITE_TAGS = Dict{typeof(site_tag("Site")), SiteType}()
 
@@ -67,7 +67,7 @@ end
 # The original dimension-based API is also the fallback for untyped indices.
 default_site_type(d) = get(SITE_TYPES, d, nothing)
 
-function site_type(i::Index)
+function site_type(i)
     site = nothing
     ts = tags(i)
     for k in 1:length(ts)
@@ -125,15 +125,18 @@ function siteinds(sitetype::String, g::AbstractGraph, d::Union{Nothing, Integer}
     end
     vs = collect(vertices(g))
     isnothing(symmetry) && always_graded(site) && (symmetry = "fZ2")
+    I = DEFAULT_INDEX_TYPE[]
     indices = if isnothing(symmetry)
-        [Index[new_index(d; tags = tag) for _ in 1:inds_per_site] for _ in vs]
+        [I[fresh_index(I, d; tags = tag) for _ in 1:inds_per_site] for _ in vs]
     else
         symmetry == "U(1)" && (symmetry = "U1")
         q = site_charges(site, d, symmetry)
         is_ket(k) = inds_per_site == 1 || 2k <= inds_per_site
-        [Index[new_index(d; tags = tag, charges = is_ket(k) ? q : map(c -> .-c, q), symmetry) for k in 1:inds_per_site] for _ in vs]
+        [I[fresh_index(I, d; tags = tag, charges = is_ket(k) ? q : map(c -> .-c, q), symmetry) for k in 1:inds_per_site] for _ in vs]
     end
-    return Dictionary{vertextype(g), Vector{Index}}(vs, indices)
+    isempty(tag) || isempty(vs) || all(i -> site_type(i) === site, first(indices)) ||
+        throw(ArgumentError("The site name \"$tag\" does not fit in an index tag of these tensors."))
+    return Dictionary{vertextype(g), Vector{I}}(vs, indices)
 end
 
 function site_charges(site, d, symmetry)

@@ -6,9 +6,11 @@ abstract type AbstractBeliefPropagationCache{V} <: AbstractGraph{V} end
 messages(bp_cache::AbstractBeliefPropagationCache) = not_implemented()
 contraction_sequences(bp_cache::AbstractBeliefPropagationCache) = not_implemented()
 
-const Message = Union{Tensor, Vector{Tensor}}
-const MessageDict = Dictionary{<:Edge, <:Message}
-default_messages() = Dictionary{Edge, Message}()
+const MessageDict = Dictionary{<:Edge}
+# A message is a tensor, or a vector of the tensors of its layers.
+default_messages(tn) = (T = tensor_type(tn); Dictionary{Edge, Union{T, Vector{T}}}())
+tensor_type(cache::AbstractBeliefPropagationCache) = tensor_type(network(cache))
+index_type(cache::AbstractBeliefPropagationCache) = index_type(network(cache))
 
 function rescale_messages!(
         bp_cache::AbstractBeliefPropagationCache, edges::Vector{<:AbstractEdge}; kwargs...
@@ -61,7 +63,7 @@ function invalidate_contraction_sequences!(bp_cache::AbstractBeliefPropagationCa
     return bp_cache
 end
 
-function setindex_preserve!(bp_cache::AbstractBeliefPropagationCache, value::Tensor, vertex)
+function setindex_preserve!(bp_cache::AbstractBeliefPropagationCache, value, vertex)
     setindex_preserve!(network(bp_cache), value, vertex)
     return bp_cache
 end
@@ -73,7 +75,7 @@ function deletemessage!(bp_cache::AbstractBeliefPropagationCache, e::AbstractEdg
     return bp_cache
 end
 
-function setmessage!(bp_cache::AbstractBeliefPropagationCache, e::AbstractEdge, message::Message)
+function setmessage!(bp_cache::AbstractBeliefPropagationCache, e::AbstractEdge, message)
     ms = messages(bp_cache)
     set!(ms, e, message)
     return bp_cache
@@ -85,10 +87,10 @@ function message(bp_cache::AbstractBeliefPropagationCache, edge::AbstractEdge; k
 end
 
 function messages(bp_cache::AbstractBeliefPropagationCache, edges::Vector{<:AbstractEdge})
-    ms = Tensor[]
+    ms = tensor_type(bp_cache)[]
     for e in edges
         m = message(bp_cache, e)
-        if m isa Tensor
+        if !(m isa Vector)
             push!(ms, m)
         else
             append!(ms, m)
@@ -184,7 +186,7 @@ function updated_message(
     incoming_ms = incoming_messages(bp_cache, vertex; ignore_edges = (reverse(edge),))
     m = norm_message_kernel(network(bp_cache), vertex, incoming_ms)
     if isnothing(m)
-        ts = Tensor[incoming_ms; bp_factors(bp_cache, vertex)]
+        ts = [incoming_ms; bp_factors(bp_cache, vertex)]
         sequence = get!(() -> contraction_sequence(ts; alg = alg.kwargs.sequence_alg), contraction_sequences(bp_cache), vertex => edge)
         m = contract(ts; sequence)
     end

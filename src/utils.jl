@@ -6,7 +6,7 @@ end
 
 # The square root and pseudo-inverse square root of a Hermitian two-leg tensor, with eigenvalues
 # at or below `cutoff` in magnitude dropped. A message is Hermitian as `gram(M)`.
-function pseudo_sqrt_inv_sqrt(M::Tensor; cutoff = 10 * eps(real(scalartype(M))))
+function pseudo_sqrt_inv_sqrt(M; cutoff = 10 * eps(real(scalartype(M))))
     @assert length(inds(M)) == 2
     l, r = inds(M)
     D, U = safe_eigen(gram(M), l, r; ishermitian = true)
@@ -35,7 +35,7 @@ function group_by(f, items::AbstractVector{T}) where {T}
     return groups
 end
 
-function identity_tensor(eltype, row_inds::Vector{<:Index}, col_inds::Vector{<:Index})
+function identity_tensor(eltype, row_inds::Vector, col_inds::Vector)
     c_row, c_col = combiner(row_inds), combiner(col_inds)
     t = dense(delta(eltype, combinedind(c_row), combinedind(c_col)))
     return (t * c_row) * c_col
@@ -117,16 +117,16 @@ function converged_cache(
 end
 
 """
-    safe_eigen(m::Tensor, args...; kwargs...)
+    safe_eigen(m, args...; kwargs...)
 
 Compute the eigendecomposition of `m` in at least double precision. When promotion
 is necessary, the backend chooses where to perform it. The factors return on the
 original device in the original precision.
 """
-function safe_eigen(m::Tensor, args...; kwargs...)
+function safe_eigen(m, args...; kwargs...)
     T = promote_type(eltype(m), Float64)
-    T == eltype(m) && return eigen(m, args...; kwargs...)
-    D, U = eigen(TensorInterface.eigen_input(m, T), args...; kwargs...)
+    T == eltype(m) && return tensor_eigen(m, args...; kwargs...)
+    D, U = tensor_eigen(TensorInterface.eigen_input(m, T), args...; kwargs...)
     return adapt_like(m, D), adapt_like(m, U)
 end
 

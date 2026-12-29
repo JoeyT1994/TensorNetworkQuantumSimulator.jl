@@ -1,6 +1,5 @@
 module TensorNetworkQuantumSimulator
 
-include("tensors.jl")
 include("imports.jl")
 
 include("siteinds.jl")
@@ -71,6 +70,7 @@ export NamedGraph, NamedEdge, named_grid, named_path_graph, named_comb_tree,
     nv, rem_vertex, rem_vertex!
 
 export
+    set_tensor_backend!,
     apply_gates,
     apply_gates_full_update,
     apply_circuit,

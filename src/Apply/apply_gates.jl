@@ -30,8 +30,8 @@ function apply_gates(
     )
     isempty(circuit) && return copy(input), Float64[]
     ψ = input isa TensorNetworkState ? input : network(input)
-    if circuit isa Vector{<:Tensor}
-        gates, supports = circuit, vertices(circuit, ψ)
+    if is_tensor(first(circuit))
+        gates, supports = circuit, gate_supports(circuit, ψ)
     else
         parsed = toitensor(circuit, graph(ψ), siteinds(ψ))
         gates, supports = first.(parsed), last.(parsed)
@@ -47,6 +47,7 @@ function apply_gates(
     end
 
     # An explicit BP choice takes precedence, including for the very first sweep.
+    batched === true && check_batching(ψ)
     isnothing(batched) || (cache_update_kwargs = merge((; batched), cache_update_kwargs))
     cache = input isa TensorNetworkState ? converged_cache(Algorithm("bp"), ψ; cache_update_kwargs) : copy(input)
     batch_gates = isnothing(batched) ? batched_device(device_reference(ψ)) : batched
@@ -115,9 +116,9 @@ function check_gate_edge(cache, vs)
 end
 
 function apply_gate!(
-        gate::Tensor,
+        gate,
         ψ_bpc::BeliefPropagationCache;
-        v⃗ = vertices(gate, network(ψ_bpc)),
+        v⃗ = only(gate_supports([gate], network(ψ_bpc))),
         apply_kwargs
     )
     nv = length(v⃗)
@@ -131,7 +132,7 @@ function apply_gate!(
 
     envs = nv == 1 ? nothing : incoming_messages(ψ_bpc, v⃗)
 
-    ψ⃗ = Tensor[network(ψ_bpc)[v] for v in v⃗]
+    ψ⃗ = [network(ψ_bpc)[v] for v in v⃗]
     updated_tensors, s_values, err = simple_update(gate, ψ⃗; envs, apply_kwargs...)
     if nv == 2
         e = Edge(first(v⃗) => last(v⃗))

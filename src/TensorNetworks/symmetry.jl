@@ -16,8 +16,8 @@ function drop_symmetry(ψ::TensorNetworkState)
         # the charge leg has a single state
         reduce(contract, (onehot(scalartype(t), i => 1) for i in inds(t) if is_charge_leg(i)); init = t)
     end
-    s = map(is -> Index[ungraded(i) for i in is], siteinds(ψ))
-    return TensorNetworkState(TensorNetwork(Dictionary(collect(vertices(ψ)), collect(Tensor, tensors)), copy(graph(ψ))), s)
+    s = map(is -> [ungraded(i) for i in is], siteinds(ψ))
+    return TensorNetworkState(TensorNetwork(Dictionary(collect(vertices(ψ)), collect(tensor_type(ψ), tensors)), copy(graph(ψ))), s)
 end
 
 # Vertex => leg for the legs that carry the total charge
@@ -54,7 +54,7 @@ function symmetric_product_state(eltype, states::Dictionary, g::AbstractGraph, s
     sym = symmetry(only(s[first(vs)]))
     legs = Dict(v => Index[only(s[v])] for v in vs)
     for v in reverse(order[2:end])
-        l = new_index(1; charges = [q[v]], symmetry = sym)
+        l = fresh_index(Index, 1; charges = [q[v]], symmetry = sym)
         push!(legs[parent[v]], l)
         push!(legs[v], dag(l))
         q[parent[v]] = q[parent[v]] .+ q[v]
@@ -63,7 +63,7 @@ function symmetric_product_state(eltype, states::Dictionary, g::AbstractGraph, s
     for e in edges(g)
         in_tree = get(parent, src(e), nothing) == dst(e) || get(parent, dst(e), nothing) == src(e)
         in_tree && continue
-        l = new_index(1; charges = [0 .* q[src(e)]], symmetry = sym)
+        l = fresh_index(Index, 1; charges = [0 .* q[src(e)]], symmetry = sym)
         push!(legs[src(e)], l)
         push!(legs[dst(e)], dag(l))
     end
@@ -88,7 +88,7 @@ function charge_linked_operators(names, sites::Vector)
     after = reverse(accumulate((r, c) -> unique(subtract(x, y) for x in r for y in c), reverse(changes); init = [none]))
     # the charge added by the first k operators; a link that nothing passes makes the product vanish
     added = [let r = sort(intersect(before[k], after[k + 1])); isempty(r) ? [none] : r end for k in 1:(n - 1)]
-    links = [new_index(length(r); charges = r, symmetry = sym) for r in added]
+    links = [fresh_index(Index, length(r); charges = r, symmetry = sym) for r in added]
     added = [[[none]]; added; [[none]]]
     return map(1:n) do k
         m, q, l, r = ms[k], qs[k], added[k], added[k + 1]

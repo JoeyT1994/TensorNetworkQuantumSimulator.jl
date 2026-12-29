@@ -7,9 +7,13 @@ A tensor network state defined on a graph with vertices of type `V`. Wraps a `Te
 - `tensornetwork` holds the tensors and the graph.
 - `siteinds` maps each vertex to a vector of physical indices.
 """
-struct TensorNetworkState{V, S <: AbstractVector{<:Index}} <: AbstractTensorNetwork{V}
-    tensornetwork::TensorNetwork{V}
+struct TensorNetworkState{V, S <: AbstractVector, T} <: AbstractTensorNetwork{V}
+    tensornetwork::TensorNetwork{V, T}
     siteinds::Dictionary{V, S}
+    function TensorNetworkState(tn::TensorNetwork{V, T}, siteinds::Dictionary{V, S}) where {V, S <: AbstractVector, T}
+        tensor_type(eltype(S)) === T || mixed_tensors(T, eltype(S))
+        return new{V, S, T}(tn, siteinds)
+    end
 end
 TensorNetworkState{V}(tn::TensorNetwork{V}, s::Dictionary{V}) where {V} = TensorNetworkState(tn, s)
 
@@ -22,13 +26,13 @@ Base.copy(tns::TensorNetworkState) = TensorNetworkState(copy(tensornetwork(tns))
 
 TensorNetworkState(tn::TensorNetwork) = TensorNetworkState(tn, siteinds(tn))
 TensorNetworkState(tensors::Dictionary, g::Graph) = TensorNetworkState(TensorNetwork(tensors, g))
-TensorNetworkState(tensors::Union{Dictionary, Vector{<:Tensor}}) = TensorNetworkState(TensorNetwork(tensors))
+TensorNetworkState(tensors::Union{Dictionary, Vector}) = TensorNetworkState(TensorNetwork(tensors))
 
 Base.getindex(tns::TensorNetworkState, args...; kwargs...) = getindex(tensornetwork(tns), args...; kwargs...)
 
 siteinds(tns::TensorNetworkState, v) = siteinds(tns)[v]
 
-function Base.setindex!(tns::TensorNetworkState, value::Tensor, v)
+function Base.setindex!(tns::TensorNetworkState, value, v)
     setindex!(tensornetwork(tns), value, v)
     sinds = siteinds(tns)
     for vn in vcat(neighbors(tns, v), [v])
@@ -38,20 +42,20 @@ function Base.setindex!(tns::TensorNetworkState, value::Tensor, v)
 end
 
 function norm_factors(tns::TensorNetworkState, verts::Vector; op_strings::Function = v -> "I")
-    factors = Tensor[]
+    factors = tensor_type(tns)[]
     for v in verts
         sinds = siteinds(tns, v)
         tnv = tns[v]
         tnv_dag = dag(prime(tnv))
         if op_strings(v) == "ρ" || isempty(sinds)
-            append!(factors, Tensor[tnv, tnv_dag])
+            append!(factors, [tnv, tnv_dag])
         elseif op_strings(v) == "I"
             tnv_dag = replaceinds(tnv_dag, prime.(sinds), sinds)
-            append!(factors, Tensor[tnv, tnv_dag])
+            append!(factors, [tnv, tnv_dag])
         else
             o = op_strings(v)
-            o = adapt_like(tnv, o isa Tensor ? o : op(o, only(sinds)))
-            append!(factors, Tensor[tnv, tnv_dag, o])
+            o = adapt_like(tnv, is_tensor(o) ? o : op(o, only(sinds)))
+            append!(factors, [tnv, tnv_dag, o])
         end
     end
     return factors
@@ -82,8 +86,8 @@ function random_tensornetworkstate(eltype::Type, g::AbstractGraph, siteinds::Dic
     vs = collect(vertices(g))
     any(isgraded, Iterators.flatten(siteinds)) &&
         throw(ArgumentError("Random states with a symmetry are not supported. Apply gates to a product state instead."))
-    l = edge_indices(g, bond_dimension)
-    tensors = Dictionary{vertextype(g), Tensor}()
+    l = edge_indices(index_type(siteinds), g, bond_dimension)
+    tensors = Dictionary{vertextype(g), tensor_type(siteinds)}()
     for v in vs
         is = vcat(siteinds[v], [l[Edge(v => vn)] for vn in neighbors(g, v)])
         set!(tensors, v, random_tensor(eltype, is))
@@ -139,11 +143,11 @@ function tensornetworkstate(eltype::Type, f::Function, g::AbstractGraph, siteind
     if any(isgraded, Iterators.flatten(siteinds))
         return symmetric_product_state(eltype, Dictionary(vs, local_states), g, siteinds)
     end
-    tensors = Dictionary{vertextype(g), Tensor}(vs, [adapt(eltype)(from_array(v, [only(siteinds[k])])) for (k, v) in zip(vs, local_states)])
+    tensors = Dictionary{vertextype(g), tensor_type(siteinds)}(vs, [adapt(eltype)(from_array(v, [only(siteinds[k])])) for (k, v) in zip(vs, local_states)])
 
     # product state: a trivial bond on every edge
     for e in edges(g)
-        l = new_index(1)
+        l = fresh_index(index_type(siteinds), 1)
         tensors[src(e)] = contract(tensors[src(e)], onehot(eltype, l => 1))
         tensors[dst(e)] = contract(tensors[dst(e)], onehot(eltype, l => 1))
     end
@@ -178,13 +182,15 @@ function tensornetworkstate(f::Function, args...; kwargs...)
     return tensornetworkstate(Float64, f, args...; kwargs...)
 end
 
-vertices(t::Tensor, tns::TensorNetworkState) = only(vertices([t], tns))
+vertices(t::Tensor, tns::TensorNetworkState) = only(gate_supports([t], tns))
+vertices(gates::AbstractVector{<:Tensor}, tns::TensorNetworkState) = gate_supports(gates, tns)
 
 # Look up all gates in one pass over the sites. Return each vertex once, in network order.
-function vertices(gates::AbstractVector{<:Tensor}, tns::TensorNetworkState)
+function gate_supports(gates, tns::TensorNetworkState)
     vs = collect(vertices(tns))
     position = Dict(i => k for (k, v) in enumerate(vs) for i in siteinds(tns, v))
     return map(gates) do gate
+        check_tensor(tensor_type(tns), gate)
         ks = Int[]
         legs = inds(gate)
         for i in legs

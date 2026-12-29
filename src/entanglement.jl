@@ -45,8 +45,8 @@ function renyi_entropy(ρ::AbstractMatrix, α::Real; normalize = true)
     return -logscale - (logscale + log(sum(x -> (x / scale)^α, p))) / δ
 end
 
-function matricize(a::Tensor, row_inds = inds(a; plev = 0))
-    row_inds isa Index && (row_inds = (row_inds,))
+function matricize(a, row_inds = inds(a; plev = 0))
+    row_inds isa Union{AbstractVector, Tuple} || (row_inds = (row_inds,))
     col_inds = prime.(row_inds)
     return matrix(a, row_inds, col_inds)
 end
@@ -67,7 +67,7 @@ and primed indices are column indices.
 - `normalize`: If `true` (default), normalise by the trace.
 - `α`: Rényi index (default `1`, i.e. von Neumann entropy).
 """
-function renyi_entropy(a::Tensor, row_inds = inds(a; plev = 0); normalize = true, α = 1)
+function renyi_entropy(a, row_inds = inds(a; plev = 0); normalize = true, α = 1)
     return renyi_entropy(matricize(a, row_inds), α; normalize)
 end
 

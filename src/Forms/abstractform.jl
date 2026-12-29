@@ -17,6 +17,8 @@ for f in [
     end
 end
 
+tensor_type(form::AbstractForm) = tensor_type(ket(form))
+
 function map_tensors!(f::Function, form::AbstractForm, vs = vertices(form))
     for layer in stored_layers(form)
         map_tensors!(f, layer, vs)
@@ -25,13 +27,13 @@ function map_tensors!(f::Function, form::AbstractForm, vs = vertices(form))
 end
 
 function virtualinds(form::AbstractForm, edge::Edge)
-    return Index[virtualinds(ket(form), edge); virtualinds(operator(form), edge); bra_virtualinds(form, edge)]
+    return [virtualinds(ket(form), edge); virtualinds(operator(form), edge); bra_virtualinds(form, edge)]
 end
 
 function bp_factors(form::AbstractForm, verts::Vector)
-    factors = Tensor[]
+    factors = tensor_type(ket(form))[]
     for v in verts
-        append!(factors, Tensor[ket(form)[v], operator(form)[v], bra_tensor(form, v)])
+        append!(factors, [ket(form)[v], operator(form)[v], bra_tensor(form, v)])
     end
     return factors
 end

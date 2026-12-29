@@ -11,7 +11,7 @@ struct BeliefPropagationCache{V, N <: AbstractTensorNetwork{V}, M <: MessageDict
 end
 
 # 1 - |⟨a, b⟩|² / (‖a‖‖b‖)², in double precision: in single precision it can't resolve below ~1e-4.
-function message_diff(message_a::Tensor, message_b::Tensor)
+function message_diff(message_a, message_b)
     a, b = in_double(message_a), in_double(message_b)
     n_a, n_b = norm(a)::Float64, norm(b)::Float64
     # A projection can annihilate a message. Two zeros agree.
@@ -26,7 +26,7 @@ function message_diff(message_a::Tensor, message_b::Tensor)
     end
     return max(0.0, 1 - (abs2(overlap)::Float64))
 end
-function in_double(t::Tensor)
+function in_double(t)
     T = scalartype(t)
     real(T) == Float64 && return t
     return adapt(T <: Complex ? ComplexF64 : Float64, t)
@@ -40,7 +40,7 @@ function BeliefPropagationCache(network, messages, contraction_sequences)
     return BeliefPropagationCache(network, messages, contraction_sequences, edge_sweep(graph(network)))
 end
 BeliefPropagationCache(network, messages) = BeliefPropagationCache(network, messages, Dictionary{Pair, Vector}())
-BeliefPropagationCache(network) = BeliefPropagationCache(network, default_messages())
+BeliefPropagationCache(network) = BeliefPropagationCache(network, default_messages(network))
 
 contraction_sequences(bp_cache::BeliefPropagationCache) = bp_cache.contraction_sequences
 
@@ -127,16 +127,16 @@ function loop_correlation(bpc::BeliefPropagationCache, loop::Vector{<:Edge}, tar
     is_tree(bpc) && return 0
 
     es = vcat(loop, [target_e])
-    incoming_messages = Tensor[message(bpc, e) for e in incoming_edges(bpc, es)]
+    incoming_messages = [message(bpc, e) for e in incoming_edges(bpc, es)]
     vs = unique(vcat(src.(loop), dst.(loop)))
 
     src_vertex = src(target_e)
     e_virtualinds = inds(message(bpc, target_e))
     e_virtualinds_sim = sim.(e_virtualinds)
 
-    local_tensors = Tensor[replaceinds(t, e_virtualinds, e_virtualinds_sim) for t in bp_factors(bpc, src_vertex)]
+    local_tensors = [replaceinds(t, e_virtualinds, e_virtualinds_sim) for t in bp_factors(bpc, src_vertex)]
 
-    tensors = Tensor[local_tensors; reduce(vcat, [bp_factors(bpc, v) for v in setdiff(vs, [src_vertex])]); incoming_messages]
+    tensors = [local_tensors; reduce(vcat, [bp_factors(bpc, v) for v in setdiff(vs, [src_vertex])]); incoming_messages]
     seq = contraction_sequence(tensors; alg = "omeinsum", optimizer = GreedyMethod())
     t = contract(tensors; sequence = seq)
 

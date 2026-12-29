@@ -130,7 +130,20 @@ The optional first argument sets the element type (`Float64` by default). Use `C
 
 ### Using ITensors
 
-Loading ITensors adds conversions in both directions.
+To build states from `ITensor`s and run everything in ITensors, choose it once at the start:
+
+```julia
+import ITensors
+using TensorNetworkQuantumSimulator
+set_tensor_backend!(:itensor)
+
+ψ = zerostate(grid((3, 3)))    # ψ[(1, 1)] isa ITensor
+```
+
+The tensors in a network decide which library runs, so don't switch midway or mix the two.
+This mode is dense and CPU only. Symmetries, fermions, batching and GPUs need the default, `:tnqstensors`.
+
+Loading ITensors also adds conversions in both directions.
 
 ```julia
 import TensorNetworkQuantumSimulator as TNQS

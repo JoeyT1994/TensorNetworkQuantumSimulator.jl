@@ -34,7 +34,26 @@ true
 
 ## Using ITensors
 
-Loading both packages adds conversions in both directions.
+To build states from `ITensor`s and run everything in ITensors, choose it once at the start:
+
+```julia
+import ITensors
+using TensorNetworkQuantumSimulator
+set_tensor_backend!(:itensor)
+
+ψ = zerostate(grid((3, 3)))    # ψ[(1, 1)] isa ITensor
+```
+
+The tensors in a network decide which library runs, so don't switch midway or mix the two.
+This mode is dense and CPU only. Symmetries, fermions, batching and GPUs need the default, `:tnqstensors`.
+
+```@docs
+set_tensor_backend!
+```
+
+### Converting tensors
+
+Loading both packages also adds conversions in both directions.
 
 ```julia
 import TensorNetworkQuantumSimulator as TNQS

@@ -218,8 +218,9 @@ function local_hamiltonians(g::Graph{V}, obs, s) where {V}
     filter!(!iszero, onsite)
     filter!(!iszero, bonds)
     sites(v) = only(s[v])
-    return Dictionary{V, Tensor}(keys(onsite), [operator_tensor(m, [sites(v)]) for (v, m) in pairs(onsite)]),
-        Dictionary{Edge{V}, Tensor}(keys(bonds), [operator_tensor(m, [sites(src(e)), sites(dst(e))]) for (e, m) in pairs(bonds)])
+    T = tensor_type(s)
+    return Dictionary{V, T}(keys(onsite), [operator_tensor(m, [sites(v)]) for (v, m) in pairs(onsite)]),
+        Dictionary{Edge{V}, T}(keys(bonds), [operator_tensor(m, [sites(src(e)), sites(dst(e))]) for (e, m) in pairs(bonds)])
 end
 
 # Sufficient for commutation: every bond uses the same operator at each shared site.
@@ -237,7 +238,7 @@ end
 function trotter_layers(g, onsite, bonds, edge_groups)
     groups = isnothing(edge_groups) ? edge_coloring(g, keys(bonds)) :
         restrict_edge_coloring(g, edge_groups, keys(bonds))
-    layers = [Tensor[bonds[e] for e in group] for group in groups]
+    layers = [[bonds[e] for e in group] for group in groups]
     isempty(onsite) || pushfirst!(layers, collect(onsite))
     return layers
 end
@@ -260,12 +261,12 @@ vertex must have one physical index.
 """
 function trotter_gates(H::Hamiltonian, s, z::Number; order::Integer = 2, edge_groups = nothing)
     order in (1, 2) || throw(ArgumentError("Trotter order must be 1 or 2."))
-    iszero(z) && return Tensor[]
+    iszero(z) && return tensor_type(s)[]
     obs = observables(H)
     onsite, bonds = local_hamiltonians(graph(H), obs, s)
     layers = trotter_layers(graph(H), onsite, bonds, edge_groups)
     if order == 1 || length(layers) <= 1
-        return Tensor[exp(z * h) for layer in layers for h in layer]
+        return [exp(z * h) for layer in layers for h in layer]
     end
 
     # Commuting bonds share the central full step, in colour order.
@@ -273,7 +274,7 @@ function trotter_gates(H::Hamiltonian, s, z::Number; order::Integer = 2, edge_gr
     if commuting_bonds(obs)
         first_full = isempty(onsite) ? 1 : 2
     end
-    half = Tensor[exp((z / 2) * h) for layer in layers[1:(first_full - 1)] for h in layer]
-    middle = Tensor[exp(z * h) for layer in layers[first_full:end] for h in layer]
+    half = tensor_type(s)[exp((z / 2) * h) for layer in layers[1:(first_full - 1)] for h in layer]
+    middle = [exp(z * h) for layer in layers[first_full:end] for h in layer]
     return [half; middle; reverse(half)]
 end

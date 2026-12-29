@@ -1,7 +1,9 @@
 using LinearAlgebra
 using StatsBase: StatsBase, Weights
 
-using Dictionaries: Dictionary, set!
+using Dictionaries: AbstractDictionary, Dictionary, set!
+
+include("tensors.jl")
 
 using FastSimpleGraphs
 import FastSimpleGraphs: graph, vertices, edges, remove_vertex!
@@ -13,7 +15,7 @@ using .TensorInterface: inds, commonind, commoninds, unioninds, noncommonind, no
     hascommoninds, dim, plev, tags, isgraded, same_space, ungraded, charges, charge_leg, is_charge_leg,
     symmetry, is_fermionic, reduce_charge, twist, gram, metric_dag, outward, link_index, basis_projector, from_matrix,
     dag, prime, noprime, sim, replaceind, replaceinds,
-    new_index, from_array, random_tensor, onehot, delta, dense, combiner, combinedind, directsum,
+    from_array, random_tensor, onehot, delta, dense, combiner, combinedind, directsum,
     scalar, map_diag, truncation_strategy, kept_singular_values,
     to_cpu, matrix, diagonal, fused_norm_message, fused_norm_scalar, with_kernel_workspace
 import .TensorInterface: truncate, inner, uniqueinds, datatype, scalartype

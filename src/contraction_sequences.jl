@@ -3,7 +3,7 @@ using OMEinsumContractionOrders: OMEinsumContractionOrders, optimize_code, EinCo
 # The exact "optimal" contraction order, which minimises the total number of multiplications without
 # outer products: from a table over all subsets for the short lists of BP, else from
 # OMEinsumContractionOrders' `ExhaustiveSearch` optimizer (Pfeifer 2014 netcon).
-function contraction_sequence(::Algorithm"optimal", tensors::Vector{<:Tensor})
+function contraction_sequence(::Algorithm"optimal", tensors::Vector)
     seq = small_optimal_sequence(tensors)
     isnothing(seq) || return seq
     return contraction_sequence(Algorithm("omeinsum"), tensors; optimizer = ExhaustiveSearch())
@@ -14,7 +14,7 @@ const SMALL_SEQUENCE_LENGTH = 8
 # The optimal order of at most `SMALL_SEQUENCE_LENGTH` tensors, or `nothing` if there are more, if they
 # are not connected, or if a leg is repeated within a tensor or shared by more than two. Bit k of a
 # subset stands for tensor k, and bit l of its open legs for the l-th distinct leg.
-function small_optimal_sequence(tensors::Vector{<:Tensor})
+function small_optimal_sequence(tensors::Vector)
     n = length(tensors)
     n <= SMALL_SEQUENCE_LENGTH || return nothing
     n <= 2 && return collect(1:n)
@@ -92,7 +92,7 @@ function split_sequence(s::Int, splits::Vector{Int})
     return Any[split_sequence(a, splits), split_sequence(b, splits)]
 end
 
-function contraction_sequence(::Algorithm"omeinsum", tensors::Vector{<:Tensor}; optimizer = TreeSA())
+function contraction_sequence(::Algorithm"omeinsum", tensors::Vector; optimizer = TreeSA())
     code, size_dict = to_eincode(tensors)
     optcode = optimize_code(code, size_dict, optimizer)
     seq = to_contraction_sequence(optcode)
@@ -100,12 +100,12 @@ function contraction_sequence(::Algorithm"omeinsum", tensors::Vector{<:Tensor}; 
     return seq isa Integer ? [seq] : seq
 end
 
-function contraction_sequence(tensors::Vector{<:Tensor}; alg = "optimal", kwargs...)
+function contraction_sequence(tensors::Vector; alg = "optimal", kwargs...)
     return contraction_sequence(Algorithm(alg), tensors; kwargs...)
 end
 
 # Contract `tensors` in an optimal order (for the small lists of a vertex and its environment).
-contract_optimal(tensors::Vector{<:Tensor}) = contract(tensors; sequence = contraction_sequence(tensors))
+contract_optimal(tensors::Vector) = contract(tensors; sequence = contraction_sequence(tensors))
 
 # Contract `tensors`, for lists that recur: the order is kept in `sequences` by the list's structure
 # (which legs each tensor shares, and their dimensions). Optimal for short lists, greedy for longer.
@@ -122,7 +122,7 @@ function contract_memoized(sequences::AbstractDict, tensors::Vector)
 end
 
 #OMEinsumContractionOrders helpers
-function to_eincode(tensors::Vector{<:Tensor})
+function to_eincode(tensors::Vector)
     ixs = map(t -> collect(inds(t)), tensors)
     LT = eltype(eltype(ixs))
     #`reduce` over a single tensor returns the tensor itself, not its indices; a one-tensor

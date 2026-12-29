@@ -24,6 +24,7 @@ end
 function use_batched_bp(alg::Algorithm"bp", bpc::BeliefPropagationCache)
     choice = get(alg.kwargs, :batched, nothing)
     choice === false && return false
+    choice === true && check_batching(network(bpc))
     network(bpc) isa TensorNetworkState && !isempty(vertices(bpc)) || return false
     update_alg = alg.kwargs.message_update_alg
     update_alg isa Algorithm"contract" && update_alg.kwargs.normalize || return false

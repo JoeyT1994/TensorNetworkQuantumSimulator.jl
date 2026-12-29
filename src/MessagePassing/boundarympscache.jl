@@ -144,7 +144,7 @@ function BoundaryMPSCache(
     pes = all_quotientedges(supergraph)
     sorted_es = Dictionary{PartitionEdge, Vector{Edge}}(pes, Vector{Edge}[sorted_edges(supergraph, pe) for pe in pes])
 
-    messages = default_messages()
+    messages = default_messages(tn)
     bmps_cache = BoundaryMPSCache(tn, messages, supergraph, sorted_es, Int(env_maxdim), Dictionary{Pair, Vector}())
     is_correct_format(bmps_cache)
     set_messages && set_interpartition_messages!(bmps_cache, pes)
@@ -186,7 +186,7 @@ function set_message_links!(bmps_cache::BoundaryMPSCache, es::Vector{<:Edge})
         [link_index(reduce(vcat, legs[1:i]), reduce(vcat, legs[(i + 1):n]), env_maxdim(bmps_cache);
             tags = "m$(i)$(i + 1)", oversample = LINK_OVERSAMPLING) for i in 1:(n - 1)]
     else
-        [new_index(virtual_index_dimension(bmps_cache, es[i], es[i + 1]); tags = "m$(i)$(i + 1)") for i in 1:(n - 1)]
+        [fresh_index(index_type(bmps_cache), virtual_index_dimension(bmps_cache, es[i], es[i + 1]); tags = "m$(i)$(i + 1)") for i in 1:(n - 1)]
     end
     # Repeating the identity along a fitted link leaves the first QR with an
     # arbitrary null space. Give both devices the same independent columns.
@@ -202,7 +202,7 @@ function set_message_links!(bmps_cache::BoundaryMPSCache, es::Vector{<:Edge})
     rng = Xoshiro(1)    # fixed, so that every cache of a network starts the same
     for (i, e) in enumerate(es)
         m = message(bmps_cache, e)
-        is = Index[legs[i]; (i > 1 ? [links[i - 1]] : Index[]); (i < n ? [dag(links[i])] : Index[])]
+        is = [legs[i]; (i > 1 ? [links[i - 1]] : empty(links)); (i < n ? [dag(links[i])] : empty(links))]
         T = graded ? real(scalartype(m)) : scalartype(m)
         t = random_tensor(rng, T, is)
         scale = norm(t)
@@ -284,7 +284,7 @@ function gauge_step!(
     m1, m2 = message(bmps_cache, e1), message(bmps_cache, e2)
     @assert !isempty(commoninds(m1, m2))
     left_inds = uniqueinds(m1, m2)
-    m1, Y = factorize(m1, left_inds; ortho = "left", kwargs...)
+    m1, Y = tensor_factorize(m1, left_inds; ortho = "left", kwargs...)
     m2 = contract(m2, Y)
     setmessage!(bmps_cache, e1, m1)
     setmessage!(bmps_cache, e2, m2)
@@ -311,7 +311,7 @@ function fitting_tensor(cache::BoundaryMPSCache, g, e, next_e, sequences)
     if !isnothing(sequences) && has_edge(g, v, w)
         incoming = Edge(w => v)
         ms = incoming_messages(cache, v; ignore_edges = (reverse(e), incoming))
-        partial = contract_memoized(sequences, Tensor[ms; bp_factors(cache, v)])
+        partial = contract_memoized(sequences, [ms; bp_factors(cache, v)])
         return contract(partial, message(cache, incoming)), partial
     end
     alg = set_default_kwargs(Algorithm("contract"; normalize = false), cache)
@@ -392,7 +392,7 @@ function prev_quotientedge(bmps_cache::BoundaryMPSCache, pe::PartitionEdge)
     return PartitionEdge(only(setdiff(vns, [parent(dst(pe))])) => parent(src(pe)))
 end
 
-function set_interpartition_message!(bmps_cache::BoundaryMPSCache, M::AbstractVector{<:Tensor}, pe::PartitionEdge)
+function set_interpartition_message!(bmps_cache::BoundaryMPSCache, M::AbstractVector, pe::PartitionEdge)
     sorted_es = sorted_edges(bmps_cache, pe)
     for i in 1:length(M)
         setmessage!(bmps_cache, sorted_es[i], M[i])
@@ -413,9 +413,9 @@ end
 # Returns the truncated result as a `Vector{Tensor}`, one tensor per non-empty `right_inds[i]`, in
 # increasing position order.
 function generic_apply(
-        mpo::Vector{<:Tensor},
-        mps::Dictionary{Int, <:Tensor},
-        right_inds::Vector{<:Vector{<:Index}};
+        mpo::Vector,
+        mps::Dictionary{Int},
+        right_inds::Vector{<:Vector};
         cutoff = 0.0,
         maxdim = typemax(Int),
         normalize = true,
@@ -424,7 +424,7 @@ function generic_apply(
     @assert length(right_inds) == b
 
     # Forward sweep: carry · MPO[i] · MPS[i], peel off the output legs, truncate the new bond.
-    out = Tensor[]
+    out = eltype(mpo)[]
     carry = nothing        # forward environment: singular values + still-open virtual bonds
     left_link = nothing    # bond from the previously emitted output tensor into `carry`
     for i in 1:b
@@ -438,8 +438,8 @@ function generic_apply(
             continue
         end
 
-        keep = left_link === nothing ? Index[site...] : Index[site..., left_link]
-        L, R = factorize(T, keep...; ortho = "left", cutoff, maxdim, tags = "Link,l=$i")
+        keep = left_link === nothing ? site : [site; left_link]
+        L, R = tensor_factorize(T, keep; ortho = "left", cutoff, maxdim, tags = "Link,l=$i")
         push!(out, L)
         carry = R
         left_link = only(commoninds(L, R))
@@ -450,7 +450,7 @@ function generic_apply(
     # Back sweep: right-to-left SVD recompression (optimal truncation of the forward result).
     for i in length(out):-1:2
         bond = only(commoninds(out[i - 1], out[i]))
-        L, R = factorize(out[i], bond; ortho = "right", cutoff, maxdim, tags = "Link,l=$(i - 1)")
+        L, R = tensor_factorize(out[i], bond; ortho = "right", cutoff, maxdim, tags = "Link,l=$(i - 1)")
         out[i] = R
         out[i - 1] = contract(out[i - 1], L)
     end
@@ -479,10 +479,10 @@ function bmps_apply_inputs(bmps_cache::BoundaryMPSCache, pe::PartitionEdge; inco
     b = length(sorted_vs)
 
     # One MPO tensor per site (position) of the source partition.
-    mpo = Tensor[net[v] for v in sorted_vs]
+    mpo = [net[v] for v in sorted_vs]
 
     # Incoming MPS, keyed by the site each tensor attaches to.
-    mps = Dictionary{Int, Tensor}()
+    mps = Dictionary{Int, tensor_type(bmps_cache)}()
     prev_pe = prev_quotientedge(bmps_cache, pe)
     if prev_pe !== nothing
         for (k, e) in enumerate(sorted_edges(bmps_cache, prev_pe))   # e = prev_v => current_v
@@ -492,7 +492,7 @@ function bmps_apply_inputs(bmps_cache::BoundaryMPSCache, pe::PartitionEdge; inco
     end
 
     # Outgoing site legs: the network index on each edge of `pe`, keyed by the source site.
-    right_inds = [Index[] for _ in 1:b]
+    right_inds = [index_type(bmps_cache)[] for _ in 1:b]
     for e in sorted_edges(bmps_cache, pe)            # e = current_v => next_v
         right_inds[pos[src(e)]] = collect(virtualinds(net, e))
     end
@@ -525,9 +525,10 @@ end
 
 function edge_scalar(bmps_cache::BoundaryMPSCache, pe::PartitionEdge)
     es = sorted_edges(bmps_cache, pe)
-    out = from_array(fill(one(Bool)), Index[])
+    out = nothing
     for e in es
-        out = contract(out, message(bmps_cache, e), message(bmps_cache, reverse(e)))
+        m = message(bmps_cache, e)
+        out = contract(isnothing(out) ? m : contract(out, m), message(bmps_cache, reverse(e)))
     end
     return scalar(out)
 end

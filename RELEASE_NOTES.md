@@ -16,7 +16,8 @@ at maximum bond dimension χ ([code](https://github.com/JoeyT1994/TensorNetworkQ
 ## What's new?
 
 - **[TNQSTensors.jl](https://github.com/JoeyT1994/TNQSTensors.jl)** supplies the tensors.
-  They convert to and from `ITensor`.
+  They convert to and from `ITensor`, and `set_tensor_backend!(:itensor)` runs dense CPU
+  simulations in ITensors instead.
 - **Conserved charges and fermions.** Use U(1) symmetry to conserve spin
   magnetization or boson number, or the new `Fermion` and `Electron` sites.
 - **Hamiltonians and time evolution.** Define a model once, generate first- or

@@ -14,10 +14,10 @@ zeros between the blocks. They act on the ket as `matrix` represents it, so ferm
 
 # ψᵥ = Qᵥ Rᵥ with Rᵥ on `keep` (the site and the bond) and a new leg rᵥ. A tensor with no other
 # legs gets a trivial Qᵥ on a dimension-one rᵥ.
-function split_reduced(ψv::Tensor, keep)
+function split_reduced(ψv, keep)
     outer = setdiff(inds(ψv), keep)
     if isempty(outer)
-        r = new_index(1; tags = "r")
+        r = fresh_index(index_type(typeof(ψv)), 1; tags = "r")
         one_r = adapt_like(ψv, from_array(ones(scalartype(ψv), 1), [r]))
         return one_r, contract(ψv, one_r), r
     end
@@ -27,7 +27,7 @@ end
 
 # Reuse the old bond when possible. A resized SVD bond can be primed, but the
 # symmetric gauge expects the ket bond at level zero and its bra at level one.
-function keep_bond_index(A::Tensor, B::Tensor, b)
+function keep_bond_index(A, B, b)
     c = commonind(A, B)
     bond = same_space(c, b) ? b : noprime(c)
     return replaceind(A, c, bond), replaceind(B, c, bond)
@@ -35,7 +35,7 @@ end
 
 # The bra of a tensor on the reduced legs: conjugated with its virtual legs primed and its site
 # legs `sinds` left unprimed, since they are shared with the ket.
-reduced_bra(t::Tensor, sinds) = replaceinds(dag(prime(t)), prime.(sinds), sinds)
+reduced_bra(t, sinds) = replaceinds(dag(prime(t)), prime.(sinds), sinds)
 
 # The Hermitian square root of ρ + δ λₘₐₓ, for ρ positive semi-definite with largest eigenvalue
 # λₘₐₓ, and its inverse.
@@ -46,7 +46,7 @@ function regularized_sqrt(ρ::AbstractMatrix; δ)
 end
 
 # Apply the matrix `M` to the leg `r` of `t`, in place of `r`.
-function apply_to_leg(M::AbstractMatrix, t::Tensor, r)
+function apply_to_leg(M::AbstractMatrix, t, r)
     Mt = from_matrix(M, [prime(dag(r))], [dag(r)])      # r is the leg of Q, so t has its dual
     return replaceinds(contract(t, Mt), [prime(r)], [r])
 end
@@ -82,12 +82,12 @@ end
 function bond_environment(envs, Q₁, Q₂, sequences)
     side₁, side₂ = bond_side(envs, Q₁), bond_side(envs, Q₂)
     if isempty(side₁) || isempty(side₂) || !isempty(intersect(side₁, side₂))
-        return contract_memoized(sequences, vcat(envs, Tensor[Q₁, Q₂, dag(prime(Q₁)), dag(prime(Q₂))]))
+        return contract_memoized(sequences, vcat(envs, [Q₁, Q₂, dag(prime(Q₁)), dag(prime(Q₂))]))
     end
-    half₁ = contract_memoized(sequences, vcat(envs[side₁], Tensor[Q₁, dag(prime(Q₁))]))
-    half₂ = contract_memoized(sequences, vcat(envs[side₂], Tensor[Q₂, dag(prime(Q₂))]))
+    half₁ = contract_memoized(sequences, vcat(envs[side₁], [Q₁, dag(prime(Q₁))]))
+    half₂ = contract_memoized(sequences, vcat(envs[side₂], [Q₂, dag(prime(Q₂))]))
     rest = envs[setdiff(eachindex(envs), side₁, side₂)]
-    return contract_memoized(sequences, vcat(rest, Tensor[half₁, half₂]))
+    return contract_memoized(sequences, vcat(rest, [half₁, half₂]))
 end
 
 """
@@ -120,7 +120,7 @@ relative norms of its negative eigenvalues and anti-Hermitian part) and `conditi
 shift); `sweeps`; and the bond's `singular_values` in the gauged frame.
 """
 function full_update(
-        o::Tensor, ψ₁::Tensor, ψ₂::Tensor, envs::Vector{<:Tensor};
+        o, ψ₁, ψ₂, envs::Vector;
         maxdim::Integer, cutoff = nothing, randomized::Bool = false, gauge_fix = true, maxsweeps = 100, tol = 1.0e-8,
         regularization = 1.0e-10, gauge_regularization = 1.0e-8, sequences = Dict{Any, Any}(),
     )
@@ -211,7 +211,7 @@ end
 
 # The gate applied with no environment and the bond split by a truncated SVD, with its singular
 # values. With `exact`, nothing above rounding is truncated, or `nothing` is returned.
-function svd_update(o::Tensor, ψ₁::Tensor, ψ₂::Tensor; maxdim::Integer, cutoff = nothing, exact = false)
+function svd_update(o, ψ₁, ψ₂; maxdim::Integer, cutoff = nothing, exact = false)
     b = commonind(ψ₁, ψ₂)
     s₁, s₂ = commonind(ψ₁, o), commonind(ψ₂, o)
     Q₁, R₁, r₁ = split_reduced(ψ₁, [s₁, b])
@@ -284,8 +284,10 @@ end
 apply_gates_full_update(circuit::Vector, cache::CTMRGCache; kwargs...) =
     full_update_sequence(gate_list(circuit, network(cache)), copy(cache); kwargs...)
 
-gate_list(circuit, ψ) = toitensor(circuit, graph(ψ), siteinds(ψ))
-gate_list(gates::AbstractVector{<:Tensor}, ψ) = zip(gates, vertices(gates, ψ))
+function gate_list(circuit, ψ)
+    !isempty(circuit) && is_tensor(first(circuit)) && return zip(circuit, gate_supports(circuit, ψ))
+    return toitensor(circuit, graph(ψ), siteinds(ψ))
+end
 
 # Apply the `(gate, vertices)` in `gates` in order to the network of `cache`, which is modified, two-site
 # gates by `full_update`; see `apply_gates_full_update`.

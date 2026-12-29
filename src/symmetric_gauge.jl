@@ -1,5 +1,5 @@
 # The square root of a Hermitian message and its inverse, its spectrum shifted by `regularization`.
-function regularized_roots(m::Tensor, regularization)
+function regularized_roots(m, regularization)
     D, U = safe_eigen(gram(m); ishermitian = true, cutoff = nothing)
     D = map_diag(x -> x + regularization, D)
     k = commonind(U, D)
@@ -25,7 +25,7 @@ function symmetric_gauge!(bp_cache::BeliefPropagationCache; regularization = 10 
 
         Ce = contract(rootX, replaceinds(rootY, edge_ind, edge_ind_sim))
 
-        U, S, V = svd(Ce, edge_ind; kwargs...)
+        U, S, V = tensor_svd(Ce, edge_ind; kwargs...)
 
         new_edge_ind = [sim(noprime(commonind(S, U)); tags = tags(first(edge_ind)))]
 

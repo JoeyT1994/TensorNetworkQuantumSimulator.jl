@@ -5,11 +5,19 @@ abstract type AbstractTensorNetwork{V} <: AbstractGraph{V} end
 graph(tn::AbstractTensorNetwork) = not_implemented()
 tensors(tn::AbstractTensorNetwork) = not_implemented()
 remove_vertex!(tn::AbstractTensorNetwork, v) = not_implemented()
-add_tensor!(tn::AbstractTensorNetwork, tensor::Tensor, v) = not_implemented()
+add_tensor!(tn::AbstractTensorNetwork, tensor, v) = not_implemented()
+
+# The type of the tensors, and of their indices
+tensor_type(tn::AbstractTensorNetwork) = eltype(tensors(tn))
+index_type(tn::AbstractTensorNetwork) = index_type(tensor_type(tn))
+check_same_tensors(a, b) = tensor_type(a) === tensor_type(b) || mixed_tensors(tensor_type(a), tensor_type(b))
+
+# Batches are laid out for the tensors of TNQSTensors.
+check_batching(tn) = tensor_type(tn) === Tensor || throw(ArgumentError("`batched = true` is not available with $(tensor_type(tn))s."))
 
 # A new index of dimension `d` for every edge of `g` (tagged `tags(e)`), under both orientations.
-function edge_indices(g::AbstractGraph, d::Integer; tags = e -> "")
-    l = Dictionary(collect(edges(g)), [new_index(d; tags = tags(e)) for e in edges(g)])
+function edge_indices(I::Type, g::AbstractGraph, d::Integer; tags = e -> "")
+    l = Dictionary(collect(edges(g)), [fresh_index(I, d; tags = tags(e)) for e in edges(g)])
     return merge(l, Dictionary(reverse.(collect(edges(g))), collect(l)))
 end
 
@@ -30,14 +38,14 @@ maxvirtualdim(tn::AbstractTensorNetwork) = maximum(e -> maximum(dim, virtualinds
 uniqueinds(tn::AbstractTensorNetwork, v) =
     filter!(!is_charge_leg, setdiff(inds(tn[v]), (i for vn in neighbors(tn, v) for i in inds(tn[vn]))))
 
-function setindex_preserve!(tn::AbstractTensorNetwork, value::Tensor, vertex)
-    tensors(tn)[vertex] = value
+function setindex_preserve!(tn::AbstractTensorNetwork, value, vertex)
+    tensors(tn)[vertex] = check_tensor(tensor_type(tn), value)
     return tn
 end
 
-function Base.setindex!(tn::AbstractTensorNetwork, value::Tensor, vertex)
+function Base.setindex!(tn::AbstractTensorNetwork, value, vertex)
     !has_vertex(graph(tn), vertex) && error("Vertex not in tensor network")
-    add_tensor!(tn, value, vertex)
+    add_tensor!(tn, check_tensor(tensor_type(tn), value), vertex)
     return tn
 end
 
@@ -69,7 +77,7 @@ function insert_virtualinds!(tn::AbstractTensorNetwork; bond_dimension::Integer 
     dtype = datatype(tn)
     for e in edges(tn)
         if isempty(commoninds(tn[src(e)], tn[dst(e)]))
-            l = new_index(bond_dimension)
+            l = fresh_index(index_type(tn), bond_dimension)
             p = adapt(dtype)(onehot(l => 1))
             setindex_preserve!(tn, contract(tn[src(e)], p), src(e))
             setindex_preserve!(tn, contract(tn[dst(e)], p), dst(e))
@@ -119,6 +127,7 @@ end
 
 """Add two tensornetworks together. The network structures need to be have the same graph structure"""
 function add(tn1::AbstractTensorNetwork, tn2::AbstractTensorNetwork)
+    check_same_tensors(tn1, tn2)
     @assert graph(tn1) == graph(tn2)
     # The direct-sum sector must be shared across the entire network.
     is_connected(graph(tn1)) || throw(ArgumentError("Adding tensor networks requires a connected graph."))
@@ -137,9 +146,9 @@ function add(tn1::AbstractTensorNetwork, tn2::AbstractTensorNetwork)
     for v in vertices(tn1)
         es_v = filter(x -> src(x) == v || dst(x) == v, es)
 
-        tn1v_linkinds = Index[only(virtualinds(tn1, e)) for e in es_v]
-        tn2v_linkinds = Index[only(virtualinds(tn2, e)) for e in es_v]
-        tn12v_linkinds = Index[new_edge_indices[e] for e in es_v]
+        tn1v_linkinds = [only(virtualinds(tn1, e)) for e in es_v]
+        tn2v_linkinds = [only(virtualinds(tn2, e)) for e in es_v]
+        tn12v_linkinds = [new_edge_indices[e] for e in es_v]
 
         setindex_preserve!(
             tn12, directsum(

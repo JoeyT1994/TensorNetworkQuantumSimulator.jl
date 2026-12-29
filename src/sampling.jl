@@ -203,7 +203,7 @@ function get_one_sample(
             es = sorted_edges(norm_bmps_cache, pe)
 
             for (k, e) in enumerate(es)
-                setmessage!(norm_bmps_cache, e, Tensor[outgoing_mps[k], prime(dag(outgoing_mps[k]))])
+                setmessage!(norm_bmps_cache, e, [outgoing_mps[k], prime(dag(outgoing_mps[k]))])
             end
 
             incoming_mps = outgoing_mps

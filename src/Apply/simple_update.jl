@@ -19,12 +19,12 @@ Simple update of one or two local tensors in the presence of factorized environm
 - `err::Number`: The truncation error from the SVD (if applicable).
 """
 function simple_update(
-        o::Tensor, ψ⃗::Vector{<:Tensor};
+        o, ψ⃗::Vector;
         envs, normalize_tensors = true, sqrt_cutoff = nothing, apply_kwargs...
     )
 
     if length(ψ⃗) == 1
-        updated_tensors = Tensor[apply(o, only(ψ⃗))]
+        updated_tensors = [apply(o, only(ψ⃗))]
         s_values, err = nothing, 0
     else
         sqrt_cutoff = something(sqrt_cutoff, 10 * eps(real(scalartype(first(ψ⃗)))))
