@@ -1,4 +1,4 @@
-# Run with the same environment as benchmarks/gpu/backends.jl plus TNQSTensors.
+# Needs CUDA, Adapt, ITensors, TensorKit, TNQSTensors and TensorNetworkQuantumSimulator.
 using Test, LinearAlgebra, Random
 using Adapt: adapt
 import CUDA, ITensors, TensorKit

@@ -3,36 +3,17 @@
 TensorNetworkQuantumSimulator (TNQS) v0.7 brings native Julia tensors,
 fermionic simulations and automatic [CUDA batching](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/docs/src/advanced.md#batched-gate-layers-and-belief-propagation).
 
-We simulated 20 steps of the kicked Ising circuit on IBM’s 127-qubit Eagle
-lattice, measuring qubit 62 after every step. At a bond dimension of 32,
-the runtime on an NVIDIA A100 fell from **49.13 seconds in v0.6.2 to
-9.20 seconds in v0.7**. On an Intel Xeon Platinum 8362, it fell from
-46.01 to 32.00 seconds. Both devices gave a final ⟨Z₆₂⟩ of **0.54976** to
-five decimal places.
+Time for 20 steps of the [127-qubit IBM Eagle circuit](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/examples/ibm_eagle.jl)
+at maximum bond dimension χ ([code](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/benchmarks/README.md)):
 
-## When does a GPU help?
+| χ | M5 Max, v0.6.2 | M5 Max, v0.7.0 | A100, v0.6.2 | A100, v0.7.0 |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 2.60 s | **0.63 s** | 38.70 s | **2.77 s** |
+| 16 | 5.47 s | **3.22 s** | 42.32 s | **3.65 s** |
+| 32 | 35.81 s | **30.13 s** | 49.13 s | **9.20 s** |
+| 64 | 374.35 s | **343.64 s** | 67.77 s | **40.04 s** |
 
-For this circuit, the CPU was still faster at χ = 8. The A100 pulled ahead
-at χ = 16. At χ = 64 it ran the simulation **8.37× faster than the CPU**.
-
-| Max bond dimension χ | CPU time, v0.6.2 → v0.7 | A100 time, v0.6.2 → v0.7 | A100 speedup over v0.6.2 |
-| ---: | ---: | ---: | ---: |
-| 8 | 5.16 → 2.26 s | 38.70 → 2.77 s | **13.95×** |
-| 16 | 9.88 → 5.24 s | 42.32 → 3.65 s | **11.59×** |
-| 32 | 46.01 → 32.00 s | 49.13 → 9.20 s | **5.34×** |
-| 64 | 379.66 → 335.19 s | 67.77 → 40.04 s | **1.69×** |
-
-We ran both versions on one Popeye node at θₕ = 0.7 in double precision,
-with four Julia threads and one BLAS thread per worker. Times are medians
-of three runs after warm-up, except for one CPU run per version at χ = 64.
-
-On CUDA, v0.7 groups disjoint two-site gates and batches belief propagation
-(BP) updates automatically. Batching changes the BP sweep order. Across the
-four bond dimensions, the largest CPU–GPU difference in final ⟨Z₆₂⟩ was 1.40 × 10⁻⁵.
-With the same sweep order, the difference fell below 1.6 × 10⁻¹⁴.
-[See the full benchmark, accuracy checks and memory use](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/benchmarks/gpu/popeye.md).
-
-## What else is new?
+## What's new?
 
 - **Switchable tensor backends.** TNQSTensors.jl is the default.
   Import ITensors.jl or TensorKit.jl to run contractions, SVD and QR with

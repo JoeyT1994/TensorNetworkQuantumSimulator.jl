@@ -50,10 +50,6 @@ TNQS environment before instantiating.
 ## Tutorials
 
 After [Getting Started](getting_started.md), try a complete simulation.
-The [performance suite](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/tree/main/benchmarks)
-covers all four tutorials and three algorithm examples. The
-[CPU baseline](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/main/benchmarks/baseline.md)
-records timings after warm-up, allocations and machine details.
 
 | Tutorial | What you'll measure |
 | --- | --- |

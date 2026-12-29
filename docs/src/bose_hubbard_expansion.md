@@ -126,12 +126,12 @@ is within ``10^{-7}`` of two. Let's see how well we did on each site.
 With two particles on nine sites we can store a wavefunction ``\psi_{ij}``
 indexed by their positions. The Hamiltonian is just ``81\times81``.
 Either coordinate can hop, and the diagonal gets an extra ``U`` when
-``i=j``. The [reference calculation](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/main/benchmarks/references.jl)
+``i=j``. The [reference calculation](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/main/docs/references.jl)
 evolves this state directly. By exchange symmetry the density on site
 ``i`` is ``2\sum_j|\psi_{ij}|^2``.
 
 ```@example bosons
-include("benchmarks/references.jl")
+include("docs/references.jl")
 model = bose_hubbard_expansion()
 reference = exact_density(model, 4)
 
@@ -206,5 +206,3 @@ end
 Halving the time step helps a little. Doubling `maxdim` barely changes
 the answer here. For this particular calculation we gained more by
 changing the measurement, and we didn't have to apply a single extra gate.
-
-To time the two measurements, run `julia --project=. benchmarks/run.jl small bosons`.

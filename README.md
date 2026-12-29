@@ -8,30 +8,16 @@ A Julia package for simulating quantum circuits, quantum dynamics and equilibriu
 
 The main workhorses of the simulation are _belief propagation_ (BP) and the _singular value decomposition_ for applying gates, and _BP_, _boundary MPS_, or _CTMRG_ for estimating expectation values, partition functions, and sampling. Circuits can be built directly in Julia or imported from OpenQASM 2 and [Qiskit.jl](https://github.com/Qiskit/Qiskit.jl).
 
-## Performance on 127 qubits
+## Performance
 
-On the [IBM Eagle kicked Ising circuit](examples/ibm_eagle.jl), v0.7 ran up to
-**13.95× faster on the GPU** and **2.28× faster on the CPU** than v0.6.2.
-The CPU was still faster at χ = 8. At χ = 64, the GPU ran v0.7 **8.37× faster**
-than the CPU, finishing in 40 seconds versus 5 minutes 35 seconds.
+Time for 20 steps of the [127-qubit IBM Eagle circuit](examples/ibm_eagle.jl) at maximum bond dimension χ ([code](benchmarks/README.md)):
 
-| χ | CPU v0.6.2 | CPU v0.7 | CPU speedup | GPU v0.6.2 | GPU v0.7 | GPU speedup |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 8 | 5.16 s | **2.26 s** | 2.28× | 38.70 s | 2.77 s | 13.95× |
-| 16 | 9.88 s | 5.24 s | 1.89× | 42.32 s | **3.65 s** | 11.59× |
-| 32 | 46.01 s | 32.00 s | 1.44× | 49.13 s | **9.20 s** | 5.34× |
-| 64 | 379.66 s | 335.19 s | 1.13× | 67.77 s | **40.04 s** | 1.69× |
-
-χ is the maximum bond dimension. **Bold** marks the fastest time in each row.
-The speedup columns compare releases on the same device, an Intel Xeon
-Platinum 8362 (4 Julia threads, 1 BLAS thread) or an NVIDIA A100 PCIe 40 GB.
-Each run covers 20 steps at θₕ = 0.7 in `ComplexF64`, measuring ⟨Z₆₂⟩ after
-every step.
-
-Times are medians of three runs after warm-up, except for one timed CPU run
-per release at χ = 64. GPU batching in v0.7 changes the BP update order.
-[See the accuracy checks and memory use](benchmarks/gpu/popeye.md) or
-[reproduce the comparison](benchmarks/README.md#cpu-and-gpu-comparisons).
+| χ | M5 Max, v0.6.2 | M5 Max, v0.7.0 | A100, v0.6.2 | A100, v0.7.0 |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 2.60 s | **0.63 s** | 38.70 s | **2.77 s** |
+| 16 | 5.47 s | **3.22 s** | 42.32 s | **3.65 s** |
+| 32 | 35.81 s | **30.13 s** | 49.13 s | **9.20 s** |
+| 64 | 374.35 s | **343.64 s** | 67.77 s | **40.04 s** |
 
 ## Documentation
 
@@ -250,8 +236,7 @@ cache = update(CTMRGCache(ψ, 16); randomized = true)
 CTMRG reuses the same random draws on successive early passes. It limits
 randomized projectors to the first ten passes and reserves at least two
 passes for exact SVD before accepting convergence. The message tolerance
-does not bound the change in an observable. The [CTMRG benchmark](benchmarks/ctmrg_svd.jl)
-compares timings and local Z expectations with the full SVD on two states.
+does not bound the change in an observable.
 
 You can also pass a `BeliefPropagationCache` directly to reuse BP messages between gate applications:
 
@@ -411,10 +396,6 @@ compare the result with a high-temperature series, run
 ```julia
 include("examples/thermal_state.jl")
 ```
-
-The [performance suite](benchmarks/README.md) runs a case from each example.
-The [CPU baseline](benchmarks/baseline.md) records timings after warm-up,
-allocation counts, allocated memory and the machine used.
 
 ### Physics tutorials
 

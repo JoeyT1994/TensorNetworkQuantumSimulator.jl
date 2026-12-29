@@ -203,7 +203,7 @@ directly. Compare each site with that answer after four kicks, before
 averaging over sites at the same distance.
 
 ```@example scrambling
-include("benchmarks/references.jl")
+include("docs/references.jl")
 reference = exact_scrambling(scrambling(), 4)
 
 function evolved_operator(model, steps)
@@ -251,6 +251,3 @@ The largest error goes **up**, from 0.086 to 0.122. In the
 error in half. Here the approximate measurement can partly cancel an
 error we made while evolving the operator. A more accurate contraction
 can expose that error.
-
-To time both measurements on nine sites, run
-`julia --project=. benchmarks/run.jl small scrambling`.

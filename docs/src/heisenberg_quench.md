@@ -147,7 +147,7 @@ Let's go back to seed 1234 and compare both the imbalance and each spin
 with that exact calculation.
 
 ```@example quench
-include("benchmarks/references.jl")
+include("docs/references.jl")
 model = heisenberg_quench()
 exact = exact_magnetization(model, 6)
 
@@ -177,7 +177,3 @@ that are easy to overlook.
 - For the first time there's a spin with six neighbours. Its tensor can
   have ``2\chi^6`` entries at bond dimension ``\chi``. Doubling `maxdim`
   can make that one tensor 64 times larger.
-
-The [performance suite](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/tree/main/benchmarks)
-keeps `maxdim = 4` as we grow the cube. To time the eight-spin run,
-use `julia --project=. benchmarks/run.jl small heisenberg`.

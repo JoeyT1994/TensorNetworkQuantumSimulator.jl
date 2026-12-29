@@ -186,9 +186,7 @@ end
 mean_magnetization(π / 8)
 ```
 
-To time one 20-step simulation, run `julia --project=. benchmarks/run.jl medium eagle`.
-The benchmark uses ``\theta_h=0.7`` and ``\chi=8`` and reports evolution and
-measurement times separately.
+See the [benchmarks](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/tree/main/benchmarks) for CPU and GPU timings of this circuit.
 
 ## References
 

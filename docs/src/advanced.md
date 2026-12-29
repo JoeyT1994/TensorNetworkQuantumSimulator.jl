@@ -108,8 +108,7 @@ norm_lc = norm_sqr(ψ; alg = "loopcorrections", max_configuration_size = 4)
 
 Run `julia --project=. examples/loopcorrections.jl` to compare BP and
 loop corrections with exact contraction on a chain, a honeycomb lattice
-and a square lattice. To time the square case after warm-up, run
-`julia --project=. benchmarks/run.jl small loopcorrections`.
+and a square lattice.
 
 ## Element Types and Precision
 
