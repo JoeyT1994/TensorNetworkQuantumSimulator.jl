@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 150" width="100%" font-family="Helvetica, Arial, sans-serif" text-anchor="middle">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3A3A3A"/></marker></defs>
+  <rect width="760" height="150" fill="#FFFFFF"/>
+  <g stroke="#3A3A3A" stroke-width="1.5">
+    <rect x="10" y="12" width="160" height="54" rx="6" fill="#E1E4E8"/>
+    <rect x="10" y="84" width="160" height="54" rx="6" fill="#E1E4E8"/>
+    <rect x="220" y="48" width="140" height="54" rx="6" fill="#F1DFB8"/>
+    <rect x="410" y="48" width="140" height="54" rx="6" fill="#F1DFB8"/>
+    <rect x="600" y="48" width="150" height="54" rx="6" fill="#E6F2DF"/>
+    <g fill="none" marker-end="url(#a)"><path d="M170 39L217 66"/><path d="M170 111L217 84"/><path d="M360 75H407"/><path d="M550 75H597"/></g>
+  </g>
+  <g fill="#1A1A1A" font-size="15" font-weight="bold">
+    <text x="90" y="35">Graph</text><text x="90" y="107">Tensors</text><text x="290" y="71">Tensor network</text><text x="480" y="71">Evolve</text><text x="675" y="71">Measure</text>
+  </g>
+  <g fill="#1A1A1A" font-size="12">
+    <text x="90" y="54">FastSimpleGraphs.jl</text><text x="90" y="126">TNQSTensors.jl</text><text x="290" y="90">state or operator</text><text x="480" y="90">gates, Hamiltonians</text><text x="675" y="90">expectations, samples</text>
+  </g>
+</svg>

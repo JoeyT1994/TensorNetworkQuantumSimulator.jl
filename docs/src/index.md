@@ -6,6 +6,8 @@ CurrentModule = TensorNetworkQuantumSimulator
 
 A Julia package for simulating quantum circuits, quantum dynamics and equilibrium physics with tensor networks of near-arbitrary geometry. It uses TNQSTensors.jl for tensor operations and [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl) for graph operations.
 
+![Workflow: a graph and tensors make a tensor network, which is evolved and measured](workflow.svg)
+
 ![Overview of TensorNetworkQuantumSimulator.jl](mainfig.svg)
 
 ## Features
@@ -33,30 +35,17 @@ A Julia package for simulating quantum circuits, quantum dynamics and equilibriu
 
 ## Installation
 
-For a registered release, run `pkg> add TensorNetworkQuantumSimulator` in Julia.
-
-This branch uses a sibling checkout of the private TNQSTensors.jl
-repository. With GitHub SSH access, run these commands from the TNQS
-checkout on Julia 1.12 or later. Skip the clone if the sibling already exists.
-
-```sh
-git clone git@github.com:JoeyT1994/TNQSTensors.jl.git ../TNQSTensors.jl
-julia --project=. -e 'using Pkg; Pkg.instantiate()'
+```julia
+using Pkg
+Pkg.add("TensorNetworkQuantumSimulator")
 ```
-
-On Julia 1.10 or 1.11, run `pkg> dev ../TNQSTensors.jl` in the active
-TNQS environment before instantiating.
 
 ## Tutorials
 
-After [Getting Started](getting_started.md), try a complete simulation.
-
-| Tutorial | What you'll measure |
-| --- | --- |
-| [Simulating IBM's 127-qubit experiment](kicked_ising.md) | How much of the gap to IBM's measurements survives as we increase the bond dimension? |
-| [2D Bose–Hubbard expansion](bose_hubbard_expansion.md) | Does repulsion make two bosons spread out faster? |
-| [3D Heisenberg quench](heisenberg_quench.md) | How much of a checkerboard of spins survives in a random magnetic field? |
-| [2D quantum scrambling](scrambling.md) | How many kicks does it take for a signal to reach the corner of a square? |
+- [Simulating IBM's 127-qubit experiment](kicked_ising.md)
+- [2D Bose–Hubbard expansion](bose_hubbard_expansion.md)
+- [3D Heisenberg quench](heisenberg_quench.md)
+- [2D quantum scrambling](scrambling.md)
 
 ## Documentation Outline
 
@@ -75,6 +64,8 @@ After [Getting Started](getting_started.md), try a complete simulation.
 ## References
 
 - **[Jiang2008]** H. C. Jiang, Z. Y. Weng, and T. Xiang, "Accurate Determination of Tensor Network State of Quantum Lattice Models in Two Dimensions," Physical Review Letters **101**, 090603 (2008). [Link](https://journals.aps.org/prl/abstract/10.1103/PhysRevLett.101.090603)
+- **[Nishino1996]** T. Nishino and K. Okunishi, "Corner Transfer Matrix Renormalization Group Method," Journal of the Physical Society of Japan **65**, 891 (1996). [Link](https://doi.org/10.1143/JPSJ.65.891)
+- **[Orus2009]** R. Orús and G. Vidal, "Simulation of two-dimensional quantum systems on an infinite lattice revisited: Corner transfer matrix for tensor contraction," Physical Review B **80**, 094403 (2009). [Link](https://doi.org/10.1103/PhysRevB.80.094403)
 - **[Alkabetz2021]** N. Alkabetz and I. Arad, "Tensor networks contraction and the belief propagation algorithm," Physical Review Research **3**, 023073 (2021). [Link](https://journals.aps.org/prresearch/abstract/10.1103/PhysRevResearch.3.023073)
 - **[Tindall2023]** J. Tindall and M. Fishman, "Gauging tensor networks with belief propagation," SciPost Physics **15**, 222 (2023). [Link](https://www.scipost.org/SciPostPhys.15.6.222)
 - **[Tindall2024]** J. Tindall, M. Fishman, E. M. Stoudenmire, and D. Sels, "Efficient Tensor Network Simulation of IBM's Eagle Kicked Ising Experiment," PRX Quantum **5**, 010308 (2024). [Link](https://journals.aps.org/prxquantum/abstract/10.1103/PRXQuantum.5.010308)

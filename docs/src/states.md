@@ -143,9 +143,6 @@ true
 
 ### Supported site types
 
-Use [`siteinds`](@ref) to choose the local basis. The same operator or state name
-can have different meanings on sites with the same dimension. For example,
-`"0"` selects the middle basis vector for spin 1 and the vacuum for a boson.
 
 | Site type | Aliases or parameters | Local dimension |
 |-----------|-----------------------|-----------------|
@@ -184,8 +181,7 @@ siteinds
 
 ### Defining a site type
 
-Use the same registration functions as the built-in sites. A fixed site can
-use vectors and matrices directly.
+Register its dimension, states and operators.
 
 ```julia
 register_site!("Atom"; dimension = 2)
@@ -197,13 +193,8 @@ register_op!("N", [0 0; 0 1]; sitetype = "Atom")
 expect(ψ, ("N", 2); alg = "exact")  # 1
 ```
 
-You can register a site type once and choose its dimension when you create the
-sites. For a bosonic site, pass `dimension = (; nmax) -> nmax + 1` to
-[`register_site!`](@ref), then set the maximum occupation number `nmax` in
-[`siteinds`](@ref). For example, `nmax = 4` gives five occupations (0 through 4).
-When you call `state` or `op`, TNQS reads the local dimension `d` from the site
-index and passes it to the function you registered with [`register_state!`](@ref)
-or [`register_op!`](@ref).
+For a dimension that depends on a parameter, pass a function such as
+`dimension = (; nmax) -> nmax + 1` to [`register_site!`](@ref) and set `nmax` in [`siteinds`](@ref).
 
 ```@docs
 register_site!
@@ -224,16 +215,9 @@ layer = [("Rxxyyzz", e, 0.1) for es in edge_coloring(g) for e in es]
 expect(ψ, ("XX", [(1, 1), (1, 2)]); alg = "bp")
 ```
 
-Start with a connected graph and a product state in which every site has a definite charge. A gate that
-does not conserve the charge, such as `Rx`, throws an error. An observable can
-contain operators that change it: only the part that conserves the total contributes.
-
-For CTMRG, use the default `projector = :svd` with charged states.
-You can remove the charge labels with `drop_symmetry(ψ)` for spins or bosons.
-Fermions need their labels to keep track of exchange signs.
-
-The blocks have a fixed cost, so small bond dimensions are faster without them. To
-give your own site type a charge, pass `charges = d -> [...]` to [`register_site!`](@ref).
+Every site of the initial product state needs a definite charge, and every gate must conserve it.
+[`drop_symmetry`](@ref) removes the charges. To give your own site type a charge, pass
+`charges = d -> [...]` to [`register_site!`](@ref).
 
 ```@docs
 drop_symmetry

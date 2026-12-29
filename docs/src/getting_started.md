@@ -20,11 +20,6 @@ energy = expect(ψ, H; alg = "bp")
 mz = expect(ψ, ("Z", (3, 3)); alg = "bp")
 ```
 
-TNQSTensors is the default. See [Choosing a tensor backend](tensor_interface.md#Choosing-a-tensor-backend)
-to switch to ITensors or TensorKit for one calculation or a whole session.
-If you already use ITensors.jl, see [Using ITensors](tensor_interface.md#Using-ITensors)
-to convert individual tensors or bring an existing chain into TNQS.
-
 ## Step-by-step Walkthrough
 
 ### 1. Define the Geometry
@@ -49,8 +44,8 @@ The first argument sets the element type. The function `v -> "↑"` maps each ve
 
 ### 3. Define the Hamiltonian
 
-The transverse-field Ising Hamiltonian adds `J ZᵢZⱼ` on every edge and `hx Xᵢ`
-on every site. The signs of `J` and `hx` set the signs of those terms.
+The transverse-field Ising Hamiltonian has a term `J ZᵢZⱼ` on every edge and `hx Xᵢ`
+on every site. `trotter_gates` gives one second-order Trotter step.
 
 ```julia
 H = Hamiltonian("TFI", g; J = 1.0, hx = 2.5)
@@ -58,18 +53,12 @@ dt = 0.01
 gates = trotter_gates(H, siteinds(ψ), -im * dt)
 ```
 
-The default second-order step applies half of the field rotation, each ZZ
-interaction once, then the remaining half of the field rotation. The ZZ
-interactions commute. TNQS groups them by [edge color](graphs.md#Edge-Coloring)
-so disjoint gates can share a BP environment.
-
 See [Gate Application](gates.md) for custom Hamiltonians and circuits built
 from individual gate tuples.
 
 ### 4. Apply Gates
 
-The gates use the physical indices of `ψ`. Reuse them as long as those indices
-stay the same. Here `maxdim` limits each virtual bond to dimension 10.
+`maxdim` is the maximum bond dimension.
 
 ```julia
 circuit = repeat(gates, 50)
@@ -124,23 +113,15 @@ mz = expect(ψ_bpc, ("Z", (3, 3)))
 
 ## Examples
 
-If you've cloned the repository, start `julia --project=.` in its root
-directory. Each script runs when you include it. Try cooling eight spins
-and watch the high-temperature series drift away from the BP result.
+Tutorials:
 
-```julia
-include("examples/thermal_state.jl")
-```
+- [Simulating IBM's 127-qubit experiment](kicked_ising.md)
+- [2D Bose–Hubbard expansion](bose_hubbard_expansion.md)
+- [3D Heisenberg quench](heisenberg_quench.md)
+- [2D quantum scrambling](scrambling.md)
 
-For a step-by-step calculation, try the [Bose–Hubbard expansion](bose_hubbard_expansion.md),
-[disordered Heisenberg quench](heisenberg_quench.md) or
-[operator scrambling](scrambling.md) tutorial. Each includes a small system
-you can check against exact evolution. To compare with hardware, [simulate
-IBM's 127-qubit experiment](kicked_ising.md) and plot the magnetization of
-qubit 62 after 20 steps alongside the published measurements.
-
-Three shorter scripts in [examples/](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/tree/main/examples) focus on individual algorithms.
+Shorter scripts in [examples/](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/tree/main/examples):
 
 - `boundarymps.jl` compares BP, boundary MPS and exact contraction for local observables.
 - `loopcorrections.jl` compares BP norm estimates with and without short-loop corrections.
-- `thermal_state.jl` evolves a honeycomb Heisenberg magnet in imaginary time and checks the result against a high-temperature expansion.
+- `thermal_state.jl` evolves a honeycomb Heisenberg magnet in imaginary time and compares with a high-temperature expansion, which agrees at high temperature.

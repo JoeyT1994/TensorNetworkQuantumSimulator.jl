@@ -43,10 +43,7 @@ observables = [("Z", [v]) for v in vertices(g)]
 sz_all = expect(ψ, observables; alg = "bp")
 ```
 
-Pass a [`Hamiltonian`](@ref) to get the sum of its terms. On a square grid,
-boundary MPS measures horizontal and vertical bonds in separate batches and
-counts each on-site term once. A vector of observables still needs a single
-partition direction.
+Pass a [`Hamiltonian`](@ref) to get the sum of its terms.
 
 ```julia
 H = Hamiltonian("Heisenberg", g; J = 1)

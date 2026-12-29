@@ -6,8 +6,7 @@ A circuit is a vector of gate tensors or tuples. Use `(name, vertices)` for a
 fixed gate and `(name, vertices, parameter)` for a rotation. For a gate with
 several parameters, pass a tuple, e.g. `("xx_plus_yy", edge, (θ, β))`.
 
-Here is one transverse-field Ising step written out by hand. Each `Rx` applies
-half the field rotation. Each `Rzz` applies one full bond rotation.
+For example, one second-order Trotter step of the transverse-field Ising model:
 
 ```julia
 using TensorNetworkQuantumSimulator
@@ -26,14 +25,10 @@ Circuits written in qiskit or exported as OpenQASM 2 convert to a `Circuit` cont
 ### Edge Coloring
 
 Use [`edge_coloring(g)`](graphs.md#Edge-Coloring) to group gates on disjoint bonds.
-Pass a second argument to request a particular number of groups. See
-[Edge Coloring](graphs.md#Edge-Coloring) for how the groups are chosen.
 
 ## Hamiltonians and time evolution
 
-Build the same step from a Hamiltonian, then reuse the Hamiltonian to measure
-the energy. Pass `siteinds(ψ)` so the gates act on the physical indices of
-the state you plan to evolve.
+`trotter_gates` builds the same step from a `Hamiltonian`, which can also be measured.
 
 ```julia
 using TensorNetworkQuantumSimulator
@@ -46,14 +41,8 @@ gates = trotter_gates(H, siteinds(ψ), -0.02im)
 E = expect(ψ, H; alg = "bp")
 ```
 
-Here each bond contributes `-ZᵢZⱼ` and each site contributes `0.5 Xᵢ`. The default
-second-order step applies half the field, each ZZ gate once, then the other half
-of the field. The ZZ terms commute even when they share a site.
-
-`trotter_gates` automatically colors just the bonds in the Hamiltonian.
-To reuse a coloring, set `groups = edge_coloring(g)` once and pass
-`edge_groups = groups` to `trotter_gates` or [`truncate`](@ref TensorNetworkQuantumSimulator.truncate).
-For noncommuting bonds the group order affects the Trotter approximation.
+Pass `-dt` instead of `-im * dt` for imaginary time. Gates are grouped with
+`edge_coloring`, or pass your own groups with `edge_groups`.
 
 ```julia
 H = Hamiltonian("XYZ", g; Jx = 1, Jy = 0.8, Jz = 1.2)
@@ -64,9 +53,8 @@ XYZ, XXZ and Heisenberg use spin operators. For spin 1/2, `Sx = X/2`, so
 `SxᵢSxⱼ = XᵢXⱼ/4`. Couplings and fields can also vary across the graph,
 as in `Hamiltonian("TFI", g; J = e -> randn(), hx = v -> 0.1 * first(v))`.
 
-For a custom model, start from `Hamiltonian(g)` and add terms using the
-[observable notation](expectation_values.md). For example, this gives the
-same hopping term as `Hamiltonian("BoseHubbard", g; J = 1)`.
+For a custom model, start from `Hamiltonian(g)` and add terms in the
+[observable notation](expectation_values.md).
 
 ```julia
 s = siteinds("Boson", g; nmax = 4)
@@ -78,10 +66,7 @@ end
 gates = trotter_gates(H, s, -0.02)  # imaginary time
 ```
 
-Both hopping terms on each bond are added before exponentiation. You can reuse
-the gates in [`apply_gates`](@ref) and [`apply_gates_full_update`](@ref) while
-the physical indices stay the same. Gate generation supports on-site and
-nearest-neighbour terms with one physical index per vertex.
+`trotter_gates` supports on-site and nearest-neighbour terms.
 
 ```@docs
 Hamiltonian
@@ -107,25 +92,17 @@ apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
 
 - `apply_kwargs` controls the local SVD and normalization.
   - `maxdim` caps the number of singular values kept on a bond.
-  - `cutoff` sets a target for the fraction of squared singular values discarded. The error can exceed this target when `maxdim` is too small.
-  - `normalize_tensors` normalizes each updated tensor by default. Pass `false` to preserve the amplitude, including when an operator can annihilate the state.
-- `cache_update_kwargs` controls the initial BP environment and later sweeps.
-- `batched` batches disjoint two-site gates and BP sweeps by default on CUDA. To choose the BP schedule independently, set `batched` inside `cache_update_kwargs`. See [GPU Support](advanced.md#GPU-Support).
-- `update_cache` defaults to `true`. BP runs before a two-site gate touches a site already updated since the last sweep, and once at the end. With `false`, each two-site gate still updates the messages on its own bond.
+  - `cutoff` is the maximum relative weight of squared singular values to discard.
+  - `normalize_tensors` normalizes each updated tensor (default `true`).
+- `cache_update_kwargs` controls the BP updates.
+- `batched` applies disjoint gates together. It is on by default for CUDA. See [GPU Support](advanced.md#GPU-Support).
+- `update_cache` sets whether to rerun BP between groups of gates (default `true`).
 
 ### Return Values
 
 `apply_gates` returns the updated state or cache and one error per gate.
-Each error is the discarded weight divided by the total weight in that
-local SVD. Single-site gates have zero truncation error. The product
-`prod(1 .- errors)` estimates the fidelity without giving a general bound.
-
-If singular values 7 through 10 are equal, `maxdim = 8` keeps just two of
-the four corresponding directions. Serial and batched calculations can
-choose different directions with the same error. For a Hubbard model that
-conserves the number of each spin, choose `symmetry = "fU1xfU1"` to distinguish
-more sectors. In this example, increasing `maxdim` to 10 also gives the full
-group room to fit.
+Each error is the relative weight discarded in that SVD, and `prod(1 .- errors)` estimates
+the fidelity.
 
 ## Simple Update Algorithm
 

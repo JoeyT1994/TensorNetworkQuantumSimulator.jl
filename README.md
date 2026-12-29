@@ -43,53 +43,10 @@ Full documentation is available at **https://JoeyT1994.github.io/TensorNetworkQu
 
 ## Installation
 
-For a registered release, run `pkg> add TensorNetworkQuantumSimulator` in Julia.
-
-This branch uses a sibling checkout of the private TNQSTensors.jl
-repository. With GitHub SSH access, run these commands from the TNQS
-checkout on Julia 1.12 or later. Skip the clone if the sibling already exists.
-
-```sh
-git clone git@github.com:JoeyT1994/TNQSTensors.jl.git ../TNQSTensors.jl
-julia --project=. -e 'using Pkg; Pkg.instantiate()'
-```
-
-On Julia 1.10 or 1.11, run `pkg> dev ../TNQSTensors.jl` in the active
-TNQS environment before instantiating.
-
-Julia's package manager installs FastSimpleGraphs.jl automatically from
-[General](https://github.com/JuliaRegistries/General/tree/master/F/FastSimpleGraphs).
-TNQSTensors is the default. To try another tensor backend, add
-`ITensors` or `TensorKit` to your simulation project and import it alongside TNQS.
-
-## Choosing a tensor backend
-
-Switch for one calculation with `with_tensor_backend`, or set a default for
-the Julia session with `set_tensor_backend!`. Existing states work with all
-three choices.
-
 ```julia
-using TensorNetworkQuantumSimulator
-import ITensors, TensorKit
-
-ψ = zerostate(chain(3))
-tensor_backend()                 # :tnqstensors
-mz = with_tensor_backend(:tensorkit) do
-    expect(ψ, ("Z", 2); alg = "exact")
-end
-tensor_backend()                 # :tnqstensors again
-set_tensor_backend!(:itensors)
-ϕ, errors = apply_gates([("Ry", 1, 0.4), ("CNOT", [1, 2])], ψ)
-set_tensor_backend!(:tnqstensors)
+using Pkg
+Pkg.add("TensorNetworkQuantumSimulator")
 ```
-
-TNQS uses the selected library for contractions, SVD and QR. LT supplies
-the shared storage, index labels, charge bookkeeping and fermion signs.
-Standalone TNQSTensors operations always use their own implementation.
-Use `TensorNetworkQuantumSimulator.contract` to apply the TNQS choice to a
-pair or list of tensors. Native batching requires `:tnqstensors`. See [backend details](docs/src/tensor_interface.md#choosing-a-tensor-backend)
-for scope and device support, or [Using ITensors](#using-itensors) to convert
-individual tensors.
 
 ## Quick Start
 
@@ -173,8 +130,7 @@ The optional first argument sets the element type (`Float64` by default). Use `C
 
 ### Using ITensors
 
-Install ITensors once in your simulation project with `Pkg.add("ITensors")`.
-Importing it enables conversions in both directions, even if you already have a state.
+Loading ITensors adds conversions in both directions.
 
 ```julia
 import TensorNetworkQuantumSimulator as TNQS
@@ -185,14 +141,12 @@ A = IT.ITensor(ψ[1])    # TNQS → ITensors
 ψ[1] = TNQS.Tensor(A)   # ITensors → TNQS
 ```
 
-Use `IT.Index(i)` and `TNQS.Index(j)` for individual indices. The conversions
-copy the data and preserve shared bonds. They support dense tensors without
-symmetry sectors. [See how to flip a spin in ITensors and return it to TNQS](docs/src/tensor_interface.md#using-itensors).
+To run the contractions with ITensors or TensorKit instead of TNQSTensors, see
+[Choosing a tensor backend](docs/src/tensor_interface.md#choosing-a-tensor-backend).
 
 ### Building Circuits
 
-The quick start’s TFI step can also be written as gate tuples. Each `Rx`
-applies half the field rotation, and each bond gets one `Rzz` gate.
+Circuits can also be written as gate tuples:
 
 ```julia
 J, hx, dt = 1.0, 2.5, 0.01
@@ -201,8 +155,7 @@ bonds = [("Rzz", e, 2 * J * dt) for group in edge_coloring(g) for e in group]
 layer = [field; bonds; field]
 ```
 
-Each group contains disjoint bonds, so `apply_gates` can reuse the BP environment
-within a group. Use `edge_coloring(g, k)` to request a specific number of groups.
+`edge_coloring` groups gates that share no sites, so they can be applied without updating the BP environment in between.
 
 Circuits exported as OpenQASM 2 (e.g. via Python Qiskit's `qasm2.dumps`) or built with Qiskit.jl can also be imported directly with `circuit_from_qasm` and `circuit_from_qiskit`; see [Circuits from Qiskit](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/qiskit/).
 
@@ -216,27 +169,7 @@ apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
 ψ, errors = apply_gates(circuit, ψ; apply_kwargs)
 ```
 
-TNQS reduces a gate side by QR only when that shrinks its row dimension.
-Square and wide sides use an identity isometry, including when the bond
-will be truncated. The same rule applies per charge block, before padding
-batches. Ordinary `qr` still returns a triangular factor.
-
-**Optional randomized SVD.** The default uses the full SVD. With the
-TNQSTensors backend, set `randomized = true` in `apply_kwargs` or
-pass it to `truncate`, `apply_gates_full_update` or `update` on a CTMRG
-cache. Only dense splits with both dimensions at least 192 and a rank cap
-at most one eighth of the smaller dimension qualify. Ordinary gate updates
-that keep half the rank still use the full SVD.
-
-```julia
-ψ, errors = apply_gates(circuit, ψ; apply_kwargs = (; maxdim = 16, randomized = true))
-cache = update(CTMRGCache(ψ, 16); randomized = true)
-```
-
-CTMRG reuses the same random draws on successive early passes. It limits
-randomized projectors to the first ten passes and reserves at least two
-passes for exact SVD before accepting convergence. The message tolerance
-does not bound the change in an observable.
+Pass `randomized = true` in `apply_kwargs` to allow a randomized SVD for large, strongly truncated bonds.
 
 You can also pass a `BeliefPropagationCache` directly to reuse BP messages between gate applications:
 
@@ -370,10 +303,7 @@ g = grid((8, 8))
 @time expect(ψ_gpu, ("Z", (1, 1)); alg = "boundarymps", env_maxdim = 16)
 ```
 
-To move a cache, use `CUDA.cu(BeliefPropagationCache(ψ_cpu))`. CUDA batches
-disjoint gates and BP updates by default. To keep sequential BP while batching
-gates, pass `cache_update_kwargs = (; batched = false)` to `apply_gates`.
-See [GPU support](docs/src/advanced.md#gpu-support) for details.
+Caches can be moved the same way. See [GPU support](docs/src/advanced.md#gpu-support) for details.
 
 ## Algorithm Guide
 
@@ -389,23 +319,12 @@ See [GPU support](docs/src/advanced.md#gpu-support) for details.
 
 ## Examples
 
-Start Julia with `julia --project=.` at the repository root. Each script runs
-as soon as you include it. For example, to cool a honeycomb magnet and
-compare the result with a high-temperature series, run
-
-```julia
-include("examples/thermal_state.jl")
-```
-
 ### Physics tutorials
 
 - **[IBM Eagle](examples/ibm_eagle.jl)** -- simulate Figure 4b of Kim et al. with 127 qubits and 20 Trotter steps
 - **[2D Bose–Hubbard expansion](examples/bose_hubbard_expansion.jl)** -- follow two bosons released from the centre of a square lattice
 - **[3D Heisenberg quench](examples/heisenberg_quench.jl)** -- evolve a Néel state in a static random field
 - **[2D quantum scrambling](examples/scrambling.jl)** -- measure the spreading front of a Pauli operator
-
-Try `julia --project=. examples/ibm_eagle.jl 8 eagle.svg` for a quick comparison with IBM's measurements.
-To reproduce the [full plot](docs/src/ibm_eagle.svg), run `julia --project=. examples/ibm_eagle.jl 8,16,32,64 eagle.svg`.
 
 ### Algorithm examples
 
@@ -459,13 +378,8 @@ The package was strongly influenced by [ITensorNetworks](https://github.com/ITen
 
 ## Upgrading from v0.6 to v0.7
 
-TNQS now uses `TNQSTensors.Tensor` for every state. If you passed a vector of dense
-`ITensor`s to `TensorNetwork`, use `TNQS.TensorNetwork(TNQS.Tensor.(ts))`.
-Call `TNQS.contract` and `TNQS.inner` on TNQS networks. For operations on individual
-tensors, [import ITensors and convert them](#using-itensors). You can remove any
-old `tensor_backend` setting from `LocalPreferences.toml`. Use the
-[runtime selector](#choosing-a-tensor-backend) to change the library used
-for contractions and decompositions.
+TNQS now uses its own tensors, `TNQS.Tensor`, instead of `ITensor`. [Convert](#using-itensors) existing dense
+`ITensor`s with `TNQS.Tensor.(ts)`. Remove any `tensor_backend` setting from `LocalPreferences.toml`.
 
 Existing gate tuples, site aliases and `register_op!(...; sitedim = ...)` still work.
 The spin tags remain `S=1/2` and `S=1`. If you override a spin site’s dimension

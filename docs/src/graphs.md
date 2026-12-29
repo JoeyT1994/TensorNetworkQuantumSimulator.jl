@@ -26,7 +26,7 @@ Vertices are typically integers or tuples. For instance, `grid((5, 5))` produces
 ## Custom Graphs
 
 Start with the vertex labels and connect them with `add_edge`. Each call
-returns a new graph. This four-site ring needs two groups of disjoint bonds.
+returns a new graph.
 
 ```jldoctest
 julia> using TensorNetworkQuantumSimulator
@@ -60,8 +60,8 @@ is_tree(g)           # check if the graph is a tree
 
 ## Edge Coloring
 
-Each color is a group of bonds that share no sites. Gates in a group can
-therefore be applied without updating the BP environment between them.
+`edge_coloring` splits the edges into groups that share no vertices. Gates within a
+group can be applied without updating the BP environment between them.
 
 ```julia
 g = grid((10, 10))
@@ -69,11 +69,5 @@ groups = edge_coloring(g)     # four groups on this square lattice
 groups = edge_coloring(g, 4)  # request four groups explicitly
 ```
 
-A site with Δ neighbours needs at least Δ colors. FastSimpleGraphs assigns the first free
-color on each bond. If both ends have free colors but none in common, it tries
-swapping two colors along a path. This always achieves the minimum on bipartite
-graphs, including square, cubic and heavy-hex lattices.
-
-On other graphs, `edge_coloring(g)` can use an extra color. For example, a triangle
-needs three colors even though each site has only two neighbours. If a particular
-number of groups matters, use `edge_coloring(g, k)`.
+The number of groups is minimal on bipartite graphs, such as the square, cubic and
+heavy-hex lattices, and at most one more than minimal on others.

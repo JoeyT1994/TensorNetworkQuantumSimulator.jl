@@ -34,10 +34,8 @@ true
 
 ## Choosing a tensor backend
 
-TNQS uses TNQSTensors by default. The native backend reports
-`:tnqstensors` and accepts the earlier selectors `:labelledtensors`, `:lt` and `:fst`. To enable the other two libraries
-in your simulation environment, run `pkg> add ITensors TensorKit` once.
-You can also install just one. Importing a package leaves the choice unchanged.
+TNQS uses TNQSTensors by default. Load ITensors or TensorKit to run contractions, SVD and QR
+with that library instead.
 
 ```julia
 using TensorNetworkQuantumSimulator
@@ -58,27 +56,8 @@ set_tensor_backend!(:tnqstensors)
 | `:itensors` | ITensor multiplication | ITensors |
 | `:tensorkit` | TensorMap contractions | TensorKit |
 
-TNQS owns the selector and loads its ITensors and TensorKit adapters on
-demand. All three choices share its storage, so an existing state needs no
-conversion. For symmetric tensors LT handles charge fusion and fermionic
-signs. TNQS passes each compatible matrix block to the selected library.
-The truncation policy, network contraction order, ordinary array operations
-and Hermitian eigenproblems stay the same.
-
-The choice applies to TNQS algorithms and explicit calls to
-`TensorNetworkQuantumSimulator.contract`. In the same scope, `a * b`,
-`TNQSTensors.contract([a,b])` and `svd(a, rows)` on standalone
-TNQSTensors still run their own implementations. Qualify `contract`
-when importing both packages.
-
-The optional backends use the general gate and message algorithms.
-Leave `batched` unset or use `batched=false` with these backends. Explicit
-`batched=true` requires LT. For CUDA workflows use LT with CUDA.jl.
-Switching libraries does not transfer a state between CPU and GPU.
-
-Use a scoped choice for concurrent calculations. A session default applies
-to all tasks without an override. On Julia 1.10, explicitly select the
-backend inside each newly spawned task.
+Existing states work with every choice. Batching on CUDA needs `:tnqstensors`. For
+concurrent calculations use `with_tensor_backend`, since `set_tensor_backend!` applies to the whole session.
 
 ```@docs
 TensorNetworkQuantumSimulator.tensor_backend
@@ -88,16 +67,7 @@ TensorNetworkQuantumSimulator.with_tensor_backend
 
 ## Using ITensors
 
-TNQS uses TNQSTensors.jl for simulations. If you want to use an ITensors
-operation on part of a state, add ITensors to your simulation project once.
-
-```julia
-using Pkg
-Pkg.add("ITensors")
-```
-
-Import both packages in either order. Julia loads the conversion methods
-automatically. You can do this halfway through a calculation.
+Loading both packages adds conversions in both directions.
 
 ```julia
 import TensorNetworkQuantumSimulator as TNQS
@@ -113,27 +83,9 @@ A = IT.apply(IT.op("X", s), A)
 TNQS.expect(ψ, ("Z", 1); alg = "exact")  # -1
 ```
 
-Each conversion copies the tensor data. You can edit `A` without changing
-`ψ` until you assign the result back. `IT.Index(i)` and `TNQS.Index(j)`
-preserve index IDs and prime levels, so separately converted neighbours
-still share a bond. To import a whole chain in site order, use
-
-```julia
-B = IT.ITensor(ψ[2])
-ϕ = TNQS.TensorNetworkState(TNQS.Tensor.([A, B]))
-```
-
-A few details matter when exchanging tensors.
-
-- Use dense tensors without symmetry sectors. For a spin or boson state
-  with conserved charges, call `TNQS.drop_symmetry(ψ)` first if you want
-  a dense copy. Fermions need their charge labels for exchange signs.
-- ITensors stores tags as a set. Conversion fails if ITensors would truncate
-  a tag. TNQS identifies an index by its ID and prime level alone. If two
-  ITensors indices differ only in their tags and must stay distinct, give
-  one a fresh ID with `IT.sim` everywhere it occurs before converting.
-- Replace the old `tensor_backend` preference in `LocalPreferences.toml`
-  with the runtime selector above.
+Conversions copy the data and keep index IDs, so tensors converted separately still share
+their bonds. Only dense tensors can be converted. For a spin or boson state with conserved
+charges, call `TNQS.drop_symmetry(ψ)` first.
 
 ## Indices and tensors
 
