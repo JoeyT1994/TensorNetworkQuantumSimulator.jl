@@ -37,21 +37,11 @@ jobs:
             arch: x64
     steps:
       - uses: actions/checkout@v4
-      # Until both packages are registered, use their main branches
-      - name: Get TNQSTensors and FastSimpleGraphs
-        run: |
-          git clone --depth 1 https://github.com/JoeyT1994/TNQSTensors.jl ../TNQSTensors.jl
-          git clone --depth 1 https://github.com/JoeyT1994/FastSimpleGraphs.jl ../FastSimpleGraphs.jl
       - uses: julia-actions/setup-julia@v2
         with:
           version: ${{ matrix.version }}
           arch: ${{ matrix.arch }}
       - uses: julia-actions/cache@v2
-      - name: Develop TNQSTensors and FastSimpleGraphs
-        shell: julia --project=. --color=yes {0}
-        run: |
-          using Pkg
-          Pkg.develop([PackageSpec(path="../TNQSTensors.jl"), PackageSpec(path="../FastSimpleGraphs.jl")])
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
       - uses: julia-actions/julia-processcoverage@v1
@@ -69,11 +59,6 @@ jobs:
       statuses: write
     steps:
       - uses: actions/checkout@v4
-      # Until both packages are registered, use their main branches
-      - name: Get TNQSTensors and FastSimpleGraphs
-        run: |
-          git clone --depth 1 https://github.com/JoeyT1994/TNQSTensors.jl ../TNQSTensors.jl
-          git clone --depth 1 https://github.com/JoeyT1994/FastSimpleGraphs.jl ../FastSimpleGraphs.jl
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1'
@@ -82,13 +67,8 @@ jobs:
         shell: julia --project=docs --color=yes {0}
         run: |
           using Pkg
-          Pkg.develop([PackageSpec(path=p) for p in ("../TNQSTensors.jl", "../FastSimpleGraphs.jl", ".")])
+          Pkg.develop(PackageSpec(path="."))
           Pkg.instantiate()
-      - name: Develop TNQSTensors and FastSimpleGraphs
-        shell: julia --project=. --color=yes {0}
-        run: |
-          using Pkg
-          Pkg.develop([PackageSpec(path="../TNQSTensors.jl"), PackageSpec(path="../FastSimpleGraphs.jl")])
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-docdeploy@v1
         env:
