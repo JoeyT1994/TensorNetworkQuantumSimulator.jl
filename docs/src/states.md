@@ -204,7 +204,7 @@ register_op!
 
 ## Conserving a Charge
 
-Site indices can carry a U(1) charge: 2Sz for spins and the particle number for bosons. Tensors then store
+Site indices can carry a U(1) charge: 2Sz for spins and the particle number for bosons [[Singh2011]](index.md#references). Tensors then store
 only the blocks that conserve it, and no approximation can mix sectors.
 
 ```julia
@@ -225,7 +225,7 @@ drop_symmetry
 
 ## Fermions
 
-There are also fermionic sites. They always conserve at least the
+There are also fermionic sites [[Corboz2010]](index.md#references) [[Mortier2025]](index.md#references). They always conserve at least the
 fermion parity, and `symmetry` chooses more:
 
 | Site | States | Operators | `symmetry` |

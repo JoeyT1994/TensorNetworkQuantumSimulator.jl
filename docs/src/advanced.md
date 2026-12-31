@@ -25,7 +25,7 @@ To transfer a cache directly, use the same conversion.
 ### Batched gate layers and belief propagation
 
 On CUDA, `apply_gates` applies disjoint two-site gates together and BP updates many messages
-at once. This changes the order of the BP updates. To turn it off:
+at once via batching to utilize the GPU. This changes the order of the BP updates. To turn it off:
 
 ```julia
 ψ, errors = apply_gates(circuit, ψ_gpu; apply_kwargs, batched = false)                                # gates and BP
@@ -36,7 +36,7 @@ at once. This changes the order of the BP updates. To turn it off:
 
 ![Loop corrections cluster expansion](loop_corrections.svg)
 
-On loopy graphs, belief propagation provides approximate results. Loop corrections can be used to systematically improve the BP estimate of the norm by accounting for the loops up to size `max_configuration_size` in the graph [[Evenbly2026]](index.md#references):
+On loopy graphs, belief propagation provides approximate results. Loop corrections can be used to systematically improve the BP estimate of the norm by accounting for the loops up to size `max_configuration_size` in the graph [[Evenbly2026]](index.md#references) [[Gray2025]](index.md#references):
 
 ```julia
 g = grid((4, 4))

@@ -101,5 +101,5 @@ largest_error(cache) = maximum(abs, model.measure(cache) - exact)
 
 There are two sources of error:
 
-- **Measurement.** BP ignores loops in the lattice. The boundary MPS removes this error.
-- **Evolution.** The Trotter step and the BP approximation used when applying gates. This error remains.
+- **Measurement.** BP ignores loops in the lattice. Boundary MPS or CTMRG with a sufficiently large MPS dimension can be used to diagnose and remove this error.
+- **Evolution.** The Trotter step and the BP approximation used when applying gates. This error remains. Lowering the Trotter step and increasing the state dimension can be used to lower it.

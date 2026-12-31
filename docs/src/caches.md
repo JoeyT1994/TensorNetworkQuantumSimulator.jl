@@ -17,13 +17,13 @@ A `BeliefPropagationCache` holds:
 
 ### How belief propagation works
 
-BP is an iterative message-passing algorithm [[Alkabetz2021]](index.md#references), [[Tindall2023]](index.md#references) for tensor network contraction. On each iteration, every directed edge ``e = (u \to v)`` updates its message by contracting the local tensor(s) at vertex ``u`` with all incoming messages _except_ the one from ``v``:
+BP is an iterative message-passing algorithm [[Leifer2008]](index.md#references), [[Alkabetz2021]](index.md#references), [[Tindall2023]](index.md#references) for tensor network contraction. On each iteration, every directed edge ``e = (u \to v)`` updates its message by contracting the local tensor(s) at vertex ``u`` with all incoming messages _except_ the one from ``v``:
 
 ```math
 m_{u \to v}^{(t+1)} = \text{contract}\bigl(\text{factors}(u),\; \{m_{w \to u}^{(t)} : w \in \mathcal{N}(u) \setminus v\}\bigr)
 ```
 
-On a tree graph, BP converges in a single sweep (messages propagate from leaves to root and back). On loopy graphs, messages are iterated until convergence or a maximum number of iterations is reached.
+On a tree graph, BP is exact and converges in a single sweep (messages propagate from leaves to root and back). On loopy graphs, messages are iterated until convergence or a maximum number of iterations is reached.
 
 ### How the BP cache is used effectively 
 
@@ -106,7 +106,7 @@ A `BoundaryMPSCache` holds:
 
 ### How boundary MPS contraction works
 
-The boundary MPS algorithm contracts a 2D tensor network by sweeping across the partitions (columns or rows) sequentially. At each step, the boundary — an MPS approximation of everything contracted so far — is updated by fitting a new MPS to the application of the next column of tensors to the current MPS. The MPS bond dimension controls how accurately this boundary MPS is represented.
+The boundary MPS algorithm [[Verstraete2004]](index.md#references) [[Verstraete2008]](index.md#references) contracts a 2D tensor network by sweeping across the partitions (columns or rows) sequentially. At each step, the boundary — an MPS approximation of everything contracted so far — is updated by fitting a new MPS to the application of the next column of tensors to the current MPS. The MPS bond dimension controls how accurately this boundary MPS is represented.
 
 The key steps are:
 
@@ -156,7 +156,7 @@ sz = expect(ψ, ("Z", (3, 3)); alg = "boundarymps", env_maxdim = 16, partition_b
 
 ### What it stores
 
-A `CTMRGCache` holds corner transfer matrix (CTMRG) environments [[Nishino1996, Orus2009, Woolls2026]](index.md#references) for a tensor network on any **planar** graph: square, hexagonal, triangular, kagome, Penrose tilings and so on. Every inner face of the graph carries a ring of _corner_ tensors, one per vertex of the face, and every directed edge carries a _message_ tensor. Each of these is the contraction of a region of the network, and the cuts between regions are truncated to a bond dimension `env_maxdim`. The environment of a vertex or edge is then its incoming messages together with the corners around it. The vertices need positions in the plane: by default the vertex names are used as coordinates, as for `grid` and the other lattice constructors, otherwise pass `positions = Dict(v => (x, y), ...)`.
+A `CTMRGCache` holds corner transfer matrix (CTMRG) environments [[Nishino1996, Orus2009, Fishman2018, Woolls2026]](index.md#references) for a tensor network on any **planar** graph: square, hexagonal, triangular, kagome, Penrose tilings and so on. Every inner face of the graph carries a ring of _corner_ tensors, one per vertex of the face, and every directed edge carries a _message_ tensor. Each of these is the contraction of a region of the network, and the cuts between regions are truncated to a bond dimension `env_maxdim`. The environment of a vertex or edge is then its incoming messages together with the corners around it. The vertices need positions in the plane: by default the vertex names are used as coordinates, as for `grid` and the other lattice constructors, otherwise pass `positions = Dict(v => (x, y), ...)`.
 
 The order in which the corners and messages are updated is worked out from the geometry when the cache is built, and is checked to give the exact contraction at large enough `env_maxdim`.
 

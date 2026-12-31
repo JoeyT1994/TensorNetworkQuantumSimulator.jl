@@ -95,7 +95,7 @@ apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
   - `cutoff` is the maximum relative weight of squared singular values to discard.
   - `normalize_tensors` normalizes each updated tensor (default `true`).
 - `cache_update_kwargs` controls the BP updates.
-- `batched` applies disjoint gates together. It is on by default for CUDA. See [GPU Support](advanced.md#GPU-Support).
+- `batched` applies disjoint gates together. It is on by default for CUDA and off for CPU calculations. See [GPU Support](advanced.md#GPU-Support).
 - `update_cache` sets whether to rerun BP between groups of gates (default `true`).
 
 ### Return Values
@@ -121,7 +121,7 @@ Single-site gates are applied by direct contraction with the site tensor (no tru
 
 ## Full Update Algorithm
 
-On planar graphs, two-site gates can instead be applied by the _full update_: each bond is truncated to maximise the fidelity of the result in a CTMRG environment of the bond, which accounts for the loops of the network that the BP environment of simple update leaves out. It costs more per gate, but stays accurate for longer in an evolution.
+On planar graphs, two-site gates can instead be applied by the _full update_ [[Jordan2008]](index.md#references) [[Lubasch2014]](index.md#references) [[Phien2015]](index.md#references): each bond is truncated to maximise the fidelity of the result in a CTMRG environment of the bond, which accounts for the loops of the network that the BP environment of simple update leaves out. It costs more per gate, but stays accurate for longer in an evolution.
 
 ```julia
 # maxdim: bond dimension of the state; env_maxdim: bond dimension of the CTMRG environment

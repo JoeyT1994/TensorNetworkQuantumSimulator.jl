@@ -25,7 +25,7 @@ end
 # One row per computational basis state. Spin i is bit i-1, with 0 for ↑.
 function spin_basis(g)
     n = nvertices(g)
-    n <= 9 || throw(ArgumentError("Use a lattice of at most nine sites for the dense reference."))
+    n <= 10 || throw(ArgumentError("Use a lattice of at most ten sites for the dense reference."))
     states = 0:(2^n - 1)
     z = [isodd(b >> (i - 1)) ? -1.0 : 1.0 for b in states, i in 1:n]
     bonds = [(vertex_index(g, src(e)), vertex_index(g, dst(e))) for e in edges(g)]

@@ -22,7 +22,7 @@ makedocs(;
             "Simulating IBM's 127-qubit experiment" => "kicked_ising.md",
             "2D Bose–Hubbard expansion" => "bose_hubbard_expansion.md",
             "3D Heisenberg quench" => "heisenberg_quench.md",
-            "2D quantum scrambling" => "scrambling.md",
+            "Quantum scrambling on a tree" => "scrambling.md",
         ],
         "Graphs" => "graphs.md",
         "Tensor Networks" => "states.md",

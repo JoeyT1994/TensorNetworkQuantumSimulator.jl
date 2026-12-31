@@ -2,7 +2,6 @@
 
 TNQSTensors.jl provides dense, charge-conserving and fermionic tensors.
 TNQS imports `Tensor`, `Index` and `TensorInterface` directly from that package.
-A tensor created in either package can be used in the other without conversion.
 To add a local basis, state or operator, use the [site registry](states.md).
 
 ```@docs
@@ -45,7 +44,9 @@ set_tensor_backend!(:itensor)
 ```
 
 The tensors in a network decide which library runs, so don't switch midway or mix the two.
-This mode is dense and CPU only. Symmetries, fermions, batching and GPUs need the default, `:tnqstensors`.
+ITensors [[Fishman2022]](index.md#references) support is currently only available for dense tensor calculations
+on CPU. Symmetries, fermions, batching and GPUs require the default, `:tnqstensors`. TNQSTensors is also
+heavily optimized, and therefore recommended for maximizing performance.
 
 ```@docs
 set_tensor_backend!

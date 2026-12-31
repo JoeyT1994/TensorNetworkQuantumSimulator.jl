@@ -36,7 +36,7 @@ Full documentation is available at **https://JoeyT1994.github.io/TensorNetworkQu
 - [Advanced Topics](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/advanced/) — GPU support, loop corrections, precision control
 - [2D Bose–Hubbard expansion](docs/src/bose_hubbard_expansion.md) — compare the expansion of a pair at different interaction strengths
 - [3D Heisenberg quench](docs/src/heisenberg_quench.md) — measure Néel imbalance across disorder realizations
-- [2D quantum scrambling](docs/src/scrambling.md) — follow the spread of a local operator using an out-of-time-order correlator
+- [Quantum scrambling on a tree](docs/src/scrambling.md) — follow the spread of a local operator using an out-of-time-order correlator
 - [Simulating IBM's 127-qubit experiment](docs/src/kicked_ising.md) — plot the 20-step magnetization curve alongside IBM's raw and mitigated Eagle data
 - [API Reference](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/api/) — complete function reference
 - [Tensor Interface](docs/src/tensor_interface.md) — tensor operations and index conventions
@@ -141,7 +141,9 @@ set_tensor_backend!(:itensor)
 ```
 
 The tensors in a network decide which library runs, so don't switch midway or mix the two.
-This mode is dense and CPU only. Symmetries, fermions, batching and GPUs need the default, `:tnqstensors`.
+ITensors support is currently only available for dense tensor calculations on CPU. Symmetries, fermions,
+batching and GPUs require the default, `:tnqstensors`. TNQSTensors is also heavily optimized, and therefore
+recommended for maximizing performance.
 
 Loading ITensors also adds conversions in both directions.
 
@@ -334,7 +336,7 @@ Caches can be moved the same way. See [GPU support](docs/src/advanced.md#gpu-sup
 - **[IBM Eagle](examples/ibm_eagle.jl)** -- simulate Figure 4b of Kim et al. with 127 qubits and 20 Trotter steps
 - **[2D Bose–Hubbard expansion](examples/bose_hubbard_expansion.jl)** -- follow two bosons released from the centre of a square lattice
 - **[3D Heisenberg quench](examples/heisenberg_quench.jl)** -- evolve a Néel state in a static random field
-- **[2D quantum scrambling](examples/scrambling.jl)** -- measure the spreading front of a Pauli operator
+- **[Quantum scrambling on a tree](examples/scrambling.jl)** -- measure the spreading front of a Pauli operator
 
 ### Algorithm examples
 
