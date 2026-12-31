@@ -20,7 +20,7 @@ A Julia package for simulating quantum circuits, quantum dynamics and equilibriu
 - **Entanglement Entropy**: Von Neumann and Rényi entropies from BP messages (per bond) or from reduced density matrices (per subsystem).
 - **Sampling**: Sample from planar tensor network states using boundary MPS, with the MPS bond dimension controlling sample quality. Options to compute the importance-sampling ratio ``p(x)/q(x)`` for direct sample quality certification.
 - **Operators**: Operator evolution in the Heisenberg picture and density matrix representation.
-- **GPU Support**: GPU acceleration via CUDA.jl or Metal.jl. CUDA.jl is highly recommended for large bond dimension simulations, where it can provide dramatic speedups.
+- **GPU Support**: GPU acceleration via CUDA.jl. It is highly recommended for large bond dimension simulations, where it can provide dramatic speedups.
 - **Arbitrary Precision**: `Float32`, `Float64`, `ComplexF32`, `ComplexF64`, and other numeric types.
 
 ## Algorithm Overview

@@ -94,6 +94,14 @@ end
         @test inner(a, b; alg = "bp") ≈ inner(a, b; alg = "exact")
         other = tensornetworkstate(ComplexF64, v -> "↑", g, s)
         @test inner(ψ, other; alg = "exact") == 0
+        # a charge means nothing to a state without the symmetry, so the overlap is an error, not zero
+        balanced = tensornetworkstate(ComplexF64, v -> isodd(sum(v)) ? "↓" : "↑", tree, st)
+        for charged in (other, balanced), alg in ("exact", "bp")
+            dense = drop_symmetry(charged)
+            @test_throws "same symmetry" inner(charged, dense; alg)
+            @test_throws "same symmetry" inner(dense, charged; alg)
+        end
+        @test_throws "same symmetry" BilinearForm(other, drop_symmetry(other))
     end
 
     @testset "Imaginary time" for model in ("Heisenberg", "XXZ")

@@ -2,7 +2,7 @@
 
 ## GPU Support
 
-To run contractions on a GPU, load the relevant Julia package (e.g. CUDA.jl or Metal.jl) and transfer the state or cache.
+To run contractions on a GPU, load CUDA.jl and transfer the state or cache.
 
 ```julia
 using TensorNetworkQuantumSimulator

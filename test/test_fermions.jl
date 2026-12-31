@@ -145,6 +145,8 @@ cases = [
         @test_throws ArgumentError op("C", only(s[(1, 1)]))
         @test_throws ArgumentError siteinds("Fermion", g; symmetry = "U1")
         @test_throws ArgumentError drop_symmetry(tensornetworkstate(v -> "1", g, s))
+        full = [tensornetworkstate(v -> "1", g, siteinds("Fermion", g; symmetry)) for symmetry in ("fZ2", "fU1")]
+        @test_throws "same symmetry" inner(full...; alg = "exact")
         @test inner(tensornetworkstate(v -> "1", g, s), tensornetworkstate(v -> v == (1, 1) ? "0" : "1", g, s); alg = "exact") == 0
     end
 end

@@ -29,7 +29,25 @@ function total_charge(ψ::TensorNetworkState)
     return reduce_charge(symmetry(first(legs)), .-reduce((a, b) -> a .+ b, q))
 end
 
+# The name of the symmetry that the site indices carry, or `nothing`
+function site_symmetry(ψ::TensorNetworkState)
+    for i in Iterators.flatten(siteinds(ψ))
+        isgraded(i) && return symmetry(i)
+    end
+    return nothing
+end
+
+# Total charges can only be compared between states with the same symmetry.
+function check_same_symmetry(ψ, ϕ)
+    a, b = site_symmetry(ψ), site_symmetry(ϕ)
+    a == b && return nothing
+    describe(s) = isnothing(s) ? "no symmetry" : "the symmetry $(repr(s))"
+    hint = isnothing(a) || isnothing(b) ? " `drop_symmetry` removes the charges of a state without fermions." : ""
+    throw(ArgumentError("The states must have the same symmetry, but one has $(describe(a)) and the other $(describe(b)).$hint"))
+end
+
 function check_charge_legs(ψ, ϕ)
+    check_same_symmetry(ψ, ϕ)
     total_charge(ψ) == total_charge(ϕ) || throw(ArgumentError("The states have different charges, $(total_charge(ψ)) and $(total_charge(ϕ))."))
     first.(charge_legs(ψ)) == first.(charge_legs(ϕ)) || throw(ArgumentError("The states carry their charge at different vertices."))
     return nothing

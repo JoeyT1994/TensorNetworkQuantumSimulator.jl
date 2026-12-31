@@ -199,7 +199,8 @@ function free_memory_share(ψ, gate_vertices)
 end
 
 # Apply the batch in place and return the truncation errors, or `nothing` (with the cache
-# untouched) if a message is not positive, which the generic simple update knows how to treat.
+# untouched) if a message is not positive. The gates are then applied one at a time, which throws a
+# `DomainError` at a gate next to such a message.
 function apply_gate_batch!(
         bpc::BeliefPropagationCache, batch::GateBatch{V, W}, ref, ::Type{T};
         maxdim = nothing, cutoff = nothing, normalize_tensors = true, sqrt_cutoff = nothing, randomized::Bool = false,

@@ -301,7 +301,7 @@ Custom gates can be registered for the session with `register_op!` and `register
 
 ## GPU Support
 
-To run contractions on a GPU, load the relevant Julia package (e.g. CUDA.jl or Metal.jl) and transfer the state or cache.
+To run contractions on a GPU, load CUDA.jl and transfer the state or cache.
 
 ```julia
 using TensorNetworkQuantumSimulator
