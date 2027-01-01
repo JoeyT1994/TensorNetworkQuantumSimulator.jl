@@ -118,13 +118,13 @@ end
 function vertex_scalars(
         bp_cache::AbstractBeliefPropagationCache, vertices = collect(vertices(bp_cache)); kwargs...
     )
-    return map(v -> vertex_scalar(bp_cache, v; kwargs...), vertices)
+    return independent_map(v -> vertex_scalar(bp_cache, v; kwargs...), network(bp_cache), vertices)
 end
 
 function edge_scalars(
         bp_cache::AbstractBeliefPropagationCache, edges = edges(bp_cache); kwargs...
     )
-    return map(e -> edge_scalar(bp_cache, e; kwargs...), edges)
+    return independent_map(e -> edge_scalar(bp_cache, e; kwargs...), network(bp_cache), edges)
 end
 
 function scalar_factors_quotient(bp_cache::AbstractBeliefPropagationCache)
@@ -178,23 +178,25 @@ end
 
 # The message on `edge` recomputed from the cache. The same list recurs every sweep, so its
 # contraction order is memoised in the cache; `update` and `update_partition!` clear the memo when
-# they are done.
+# they are done. The factors of a vertex go into every message leaving it, and are kept in `factors`.
 function updated_message(
-        alg::Algorithm"contract", bp_cache::AbstractBeliefPropagationCache, edge::Edge
+        alg::Algorithm"contract", bp_cache::AbstractBeliefPropagationCache, edge::Edge; factors = Dict()
     )
     vertex = src(edge)
     incoming_ms = incoming_messages(bp_cache, vertex; ignore_edges = (reverse(edge),))
     m = norm_message_kernel(network(bp_cache), vertex, incoming_ms)
     if isnothing(m)
-        ts = [incoming_ms; bp_factors(bp_cache, vertex)]
-        sequence = get!(() -> contraction_sequence(ts; alg = alg.kwargs.sequence_alg), contraction_sequences(bp_cache), vertex => edge)
+        ts = [incoming_ms; shared_get!(() -> bp_factors(bp_cache, vertex), factors, vertex)]
+        sequence = shared_get!(contraction_sequences(bp_cache), vertex => edge) do
+            contraction_sequence(ts; alg = alg.kwargs.sequence_alg)
+        end
         m = contract(ts; sequence)
     end
     return alg.kwargs.normalize ? normalize_message(m) : m
 end
 
-function update_message!(alg::Algorithm"contract", bp_cache::AbstractBeliefPropagationCache, edge::AbstractEdge)
-    return setmessage!(bp_cache, edge, updated_message(alg, bp_cache, edge))
+function update_message!(alg::Algorithm"contract", bp_cache::AbstractBeliefPropagationCache, edge::AbstractEdge; kwargs...)
+    return setmessage!(bp_cache, edge, updated_message(alg, bp_cache, edge; kwargs...))
 end
 
 # Unit 2-norm (the element sum can cancel for signed or complex networks), with the phase of the
@@ -218,14 +220,70 @@ function updated_message(
 end
 
 """
-    update_iteration!(alg::Algorithm"bp", bpc, edges; diff = false)
+    update_iteration!(alg::Algorithm"bp", bpc, edges; diff = false, groups = nothing)
 
-Update the messages on `edges` in sequence. Returns the summed change of the messages if `diff`,
-otherwise `nothing`.
+Update the messages on `edges` in sequence, or on the Julia threads if `groups` divides them into
+messages to compute at the same time (see `independent_groups`). Returns the average change of the
+messages if `diff`, otherwise `nothing`.
 """
-function update_iteration!(alg::Algorithm"bp", bpc::AbstractBeliefPropagationCache, edges::Vector; diff::Bool = false)
-    # On a fresh loopy network, many neighbours need the same initial message
-    # before its first update. Resolve precision and device just once per network.
+function update_iteration!(
+        alg::Algorithm"bp", bpc::AbstractBeliefPropagationCache, edges::Vector;
+        diff::Bool = false, groups = nothing, kwargs...
+    )
+    message_alg = alg.kwargs.message_update_alg
+    total = 0.0
+    if isnothing(groups)
+        for e in edges
+            previous = diff ? message(bpc, e) : nothing
+            update_message!(message_alg, bpc, e; kwargs...)
+            diff && (total += message_diff(message(bpc, e), previous))
+        end
+    else
+        for group in groups
+            # the threads only read the cache
+            updated = threaded_map(group) do e
+                m = updated_message(message_alg, bpc, e; kwargs...)
+                return m, diff ? message_diff(m, message(bpc, e)) : 0.0
+            end
+            for (e, (m, change)) in zip(group, updated)
+                setmessage!(bpc, e, m)
+                total += change
+            end
+        end
+    end
+    return diff ? total / length(edges) : nothing
+end
+
+# Divide a sequence of edges into groups whose messages can be computed at the same time, with the same
+# result as in sequence. A message reads those into its source, so it goes after the ones updated earlier
+# in the sequence, and not after the ones updated later.
+function independent_groups(edges::Vector{E}) where {E}
+    incoming = group_by(dst, edges)
+    updated, read = Dict{E, Int}(), Dict{E, Int}()    # the last group to do so
+    groups = Vector{E}[]
+    for e in edges
+        inputs = filter(i -> src(i) != dst(e), get(incoming, src(e), E[]))
+        after = maximum(i -> get(updated, i, 0), [inputs; e])
+        k = max(after + 1, get(read, e, 1))
+        updated[e] = k
+        foreach(i -> read[i] = max(get(read, i, 1), k), inputs)
+        k > length(groups) && push!(groups, E[])
+        push!(groups[k], e)
+    end
+    return groups
+end
+
+# The edges by the colour of their source, neighbours having different ones, so that all the messages of a
+# colour are independent. Those with the most work go first.
+function coloured_edges(bpc::AbstractBeliefPropagationCache, edges::Vector)
+    g = graph(bpc)
+    colour = vertex_colouring(g)
+    return sort(edges; by = e -> (colour[src(e)], -length(neighbors(g, src(e)))))
+end
+
+# On a fresh loopy network, many neighbours need the same initial message
+# before its first update. Resolve precision and device just once per network.
+function initialize_messages!(bpc::AbstractBeliefPropagationCache, edges::Vector)
     if bpc isa BeliefPropagationCache && isempty(messages(bpc)) && !is_tree(graph(bpc))
         tn = network(bpc)
         adapt_message = tensor_adapter(tn)
@@ -233,13 +291,7 @@ function update_iteration!(alg::Algorithm"bp", bpc::AbstractBeliefPropagationCac
             setmessage!(bpc, e, default_message(tn, e, adapt_message))
         end
     end
-    total = 0.0
-    for e in edges
-        previous = diff ? message(bpc, e) : nothing
-        update_message!(alg.kwargs.message_update_alg, bpc, e)
-        diff && (total += message_diff(message(bpc, e), previous))
-    end
-    return diff ? total : nothing
+    return bpc
 end
 
 # Repeat `step!()`, which returns how much it changed things (or `nothing`), up to `maxiter` times,
@@ -268,9 +320,16 @@ function update(alg::Algorithm"bp", bpc::AbstractBeliefPropagationCache)
     es = alg.kwargs.edge_sequence
     isempty(es) && return bpc
     batched_update!(alg, bpc) && return bpc
-    diff = !isnothing(alg.kwargs.tolerance)
-    # the change per sweep is the average message change
-    step!() = (d = update_iteration!(alg, bpc, es; diff); diff ? d / length(es) : nothing)
+    initialize_messages!(bpc, es)
+    groups = nothing
+    if runs_on_threads(network(bpc))
+        # The coloured order has the largest groups, but on a tree the sequence is exact after one sweep.
+        recolour = bpc isa BeliefPropagationCache && isnothing(alg.kwargs.batched) && !is_tree(graph(bpc))
+        groups = independent_groups(recolour ? coloured_edges(bpc, es) : es)
+    end
+    # The network stays as it is, so the factors of a vertex serve all sweeps.
+    kept = bpc isa BeliefPropagationCache ? (; factors = Dict{Any, Vector}()) : (;)
+    step!() = update_iteration!(alg, bpc, es; groups, diff = !isnothing(alg.kwargs.tolerance), kept...)
     # the fused kernels share one set of scratch buffers across all the sweeps
     with_kernel_workspace() do
         iterate_to_convergence(step!, alg.kwargs.maxiter, alg.kwargs.tolerance; name = "BP", verbose = alg.kwargs.verbose)

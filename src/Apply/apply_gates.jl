@@ -71,9 +71,13 @@ function apply_gate_sequence!(
     layer_vertices = Set{eltype(vertices(ψ))}()
     adapt_gate = tensor_adapter(ψ)
     truncation_errors = zeros(length(circuit))
+    # other keywords can hold state, such as an `rng`, and then the gates go one by one
+    in_layers = batched || all(in(BATCHED_GATE_KWARGS), keys(apply_kwargs))
     function apply_layer!()
         isempty(layer) && return
-        truncation_errors[layer] = apply_gate_layer!(ψ_bpc, circuit[layer], gate_vertices[layer]; apply_kwargs, batched)
+        gates, supports = circuit[layer], gate_vertices[layer]
+        truncation_errors[layer] = batched ? apply_gate_layer!(ψ_bpc, gates, supports; apply_kwargs, batched) :
+            apply_disjoint_gates!(ψ_bpc, gates, supports; apply_kwargs)
         union!(affected, layer_vertices)
         empty!(layer)
         empty!(layer_vertices)
@@ -89,7 +93,7 @@ function apply_gate_sequence!(
             verbose && println("Done in $t secs")
             empty!(affected)
         end
-        if batched && length(vs) == 2
+        if in_layers && length(vs) == 2
             check_gate_edge(ψ_bpc, vs)
             push!(layer, ii)
             union!(layer_vertices, vs)
@@ -115,6 +119,16 @@ function check_gate_edge(cache, vs)
     )
 end
 
+# Disjoint two-site gates leave each other's tensors and environments alone, so the result is that of
+# `apply_gate!` on each in turn.
+function apply_disjoint_gates!(ψ_bpc::BeliefPropagationCache, gates, supports; apply_kwargs)
+    ψ = network(ψ_bpc)
+    adapt_gate = tensor_adapter(ψ)
+    updates = independent_map(k -> gate_update(adapt_gate(gates[k]), ψ_bpc, supports[k]; apply_kwargs), ψ, eachindex(gates))
+    foreach((vs, new) -> set_gate_update!(ψ_bpc, vs, new), supports, updates)
+    return Float64[last(new) for new in updates]
+end
+
 function apply_gate!(
         gate,
         ψ_bpc::BeliefPropagationCache;
@@ -130,11 +144,20 @@ function apply_gate!(
 
     nv == 2 && check_gate_edge(ψ_bpc, v⃗)
 
-    envs = nv == 1 ? nothing : incoming_messages(ψ_bpc, v⃗)
+    new = gate_update(gate, ψ_bpc, v⃗; apply_kwargs)
+    set_gate_update!(ψ_bpc, v⃗, new)
+    return ψ_bpc, last(new)
+end
 
+# The tensors, singular values and truncation error of a gate. This only reads the cache.
+function gate_update(gate, ψ_bpc::BeliefPropagationCache, v⃗; apply_kwargs)
+    envs = length(v⃗) == 1 ? nothing : incoming_messages(ψ_bpc, v⃗)
     ψ⃗ = [network(ψ_bpc)[v] for v in v⃗]
-    updated_tensors, s_values, err = simple_update(gate, ψ⃗; envs, apply_kwargs...)
-    if nv == 2
+    return simple_update(gate, ψ⃗; envs, apply_kwargs...)
+end
+
+function set_gate_update!(ψ_bpc::BeliefPropagationCache, v⃗, (updated_tensors, s_values, _))
+    if length(v⃗) == 2
         e = Edge(first(v⃗) => last(v⃗))
         forward, backward = bond_messages(s_values, first(updated_tensors))
         setmessage!(ψ_bpc, e, forward)
@@ -145,7 +168,7 @@ function apply_gate!(
         setindex_preserve!(ψ_bpc, updated_tensors[i], v)
     end
 
-    return ψ_bpc, err
+    return ψ_bpc
 end
 
 # The messages across the bond that a gate has split, out of its first tensor and back

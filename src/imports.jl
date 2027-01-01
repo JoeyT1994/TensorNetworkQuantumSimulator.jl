@@ -17,7 +17,7 @@ using .TensorInterface: inds, commonind, commoninds, unioninds, noncommonind, no
     dag, prime, noprime, sim, replaceind, replaceinds,
     from_array, random_tensor, onehot, delta, dense, combiner, combinedind, directsum,
     scalar, map_diag, truncation_strategy, kept_singular_values,
-    to_cpu, matrix, diagonal, fused_norm_message, fused_norm_scalar, with_kernel_workspace
+    to_cpu, matrix, diagonal, fused_norm_message, fused_norm_scalar, with_kernel_workspace, threaded_map, map_workers
 import .TensorInterface: truncate, inner, uniqueinds, datatype, scalartype
 
 using Adapt: adapt

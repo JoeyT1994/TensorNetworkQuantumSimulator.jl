@@ -1,13 +1,16 @@
 # Sample vertex v of the cache from its marginal. Returns the configuration (1, …, d), its
 # probability, the trace of the unnormalised marginal and the projector onto the configuration.
-function sample_vertex(cache::AbstractBeliefPropagationCache, v)
+function sample_vertex(rng, cache::AbstractBeliefPropagationCache, v)
     ψv = network(cache)[v]
     ρ = gram(contract_optimal([incoming_messages(cache, v); ψv; dag(prime(ψv))]))
     ρ_tr = checked_normalizer(tr(ρ))
     p = to_cpu(real.(diagonal(ρ) ./ ρ_tr))
-    k = StatsBase.sample(eachindex(p), Weights(p))
+    k = StatsBase.sample(rng, eachindex(p), Weights(p))
     return k, p[k], ρ_tr, adapt_like(ρ, basis_projector(only(inds(ρ; plev = 0)), k))
 end
+
+# A random number generator for every sample, so that they do not depend on the number of threads.
+sample_rngs(nsamples) = [Xoshiro(rand(UInt64)) for _ in 1:nsamples]
 
 # Each sampler also returns the state it sampled from (gauged and rescaled, if `gauge_state`), which
 # is what the samples' probabilities refer to.
@@ -25,18 +28,17 @@ function sample(
     end
 
     #Generate the bit_strings moving left to right through the network
-    probs_and_bitstrings = NamedTuple[]
-    for j in 1:nsamples
+    probs_and_bitstrings = independent_map(ψ, sample_rngs(nsamples)) do rng
         projected_bp_cache = copy(bp_cache)
         bit_string = Dictionary{vertextype(ψ), Int}()
         for v in vertices(ψ)
-            k, _, _, P = sample_vertex(projected_bp_cache, v)
+            k, _, _, P = sample_vertex(rng, projected_bp_cache, v)
             # the sample itself is 0, …, d - 1
             set!(bit_string, v, k - 1)
             setindex_preserve!(projected_bp_cache, contract(network(projected_bp_cache)[v], P), v)
             v != last(vertices(ψ)) && (projected_bp_cache = update(projected_bp_cache; cache_update_kwargs...))
         end
-        push!(probs_and_bitstrings, (bitstring = bit_string,))
+        return (bitstring = bit_string,)
     end
 
     return probs_and_bitstrings, network(bp_cache)
@@ -69,12 +71,9 @@ function sample(
     norm_bmps_cache = update(norm_bmps_cache; alg = "bp", edge_sequence = seq, maxiter = 1, message_update_alg = Algorithm("fitting"; norm_cache_message_update_kwargs...))
 
     #Generate the bit_strings moving left to right through the network
-    probs_and_bitstrings = NamedTuple[]
-    for j in 1:nsamples
-        p_over_q_approx, logq, bitstring = get_one_sample(
-            norm_bmps_cache, partitions; projected_env_maxdim, kwargs...
-        )
-        push!(probs_and_bitstrings, (poverq = p_over_q_approx, logq = logq, bitstring = bitstring))
+    probs_and_bitstrings = independent_map(ψ, sample_rngs(nsamples)) do rng
+        poverq, logq, bitstring = get_one_sample(rng, norm_bmps_cache, partitions; projected_env_maxdim, kwargs...)
+        return (; poverq, logq, bitstring)
     end
 
     return probs_and_bitstrings, network(norm_bmps_cache)
@@ -175,6 +174,7 @@ function sample_certified(ψ::TensorNetworkState, nsamples::Int; alg = nothing, 
 end
 
 function get_one_sample(
+        rng,
         norm_bmps_cache::BoundaryMPSCache,
         partitions::Vector{<:Partition};
         projected_env_maxdim::Integer,
@@ -188,7 +188,7 @@ function get_one_sample(
     incoming_mps = nothing
     for (i, partition) in enumerate(partitions)
         p_over_q_approx, partition_logq, bit_string, =
-            sample_partition!(norm_bmps_cache, partition, bit_string; kwargs...)
+            sample_partition!(rng, norm_bmps_cache, partition, bit_string; kwargs...)
         logq += partition_logq
 
         if i < length(partitions)
@@ -217,6 +217,7 @@ end
 
 #Sample along the column/ row specified by pv with the left incoming MPS message input and the right extractable from the cache
 function sample_partition!(
+        rng,
         norm_bmps_cache::BoundaryMPSCache,
         partition::Partition,
         bit_string::Dictionary;
@@ -229,7 +230,7 @@ function sample_partition!(
     first_trace = nothing
     for (i, v) in enumerate(vs)
         i > 1 && update_partition!(norm_bmps_cache, [Edge(vs[i - 1] => v)])
-        k, q, ρ_tr, P = sample_vertex(norm_bmps_cache, v)
+        k, q, ρ_tr, P = sample_vertex(rng, norm_bmps_cache, v)
         i == 1 && (first_trace = ρ_tr)
         # the sample itself is 0, …, d - 1
         set!(bit_string, v, k - 1)
@@ -273,5 +274,5 @@ end
 
 function certify_samples(ψ::TensorNetworkState, probs_and_bitstrings::Vector{<:NamedTuple}; alg = "boundarymps", kwargs...)
     algorithm_check(ψ, "sample_certified", alg)
-    return [certify_sample(Algorithm(alg), ψ, prob_and_bitstring.bitstring, prob_and_bitstring.logq; kwargs...) for prob_and_bitstring in probs_and_bitstrings]
+    return independent_map(s -> certify_sample(Algorithm(alg), ψ, s.bitstring, s.logq; kwargs...), ψ, probs_and_bitstrings)
 end

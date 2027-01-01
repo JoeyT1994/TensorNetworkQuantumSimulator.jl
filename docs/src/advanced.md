@@ -28,9 +28,26 @@ On CUDA, `apply_gates` applies disjoint two-site gates together and BP updates m
 at once via batching to utilize the GPU. This changes the order of the BP updates. To turn it off:
 
 ```julia
-ψ, errors = apply_gates(circuit, ψ_gpu; apply_kwargs, batched = false)                                # gates and BP
-ψ, errors = apply_gates(circuit, ψ_gpu; apply_kwargs, cache_update_kwargs = (; batched = false))  # BP only
+# for gates and BP
+ψ, errors = apply_gates(circuit, ψ_gpu; apply_kwargs, batched = false)
+
+# for BP only
+ψ, errors = apply_gates(circuit, ψ_gpu; apply_kwargs, cache_update_kwargs = (; batched = false))
 ```
+
+## Threads on the CPU
+
+Start Julia with as many threads as you like (more is generally faster) and set BLAS to one thread:
+
+```julia
+# julia -t auto
+using LinearAlgebra
+BLAS.set_num_threads(1)
+```
+
+Gates, messages, observables and samples that do not depend on each other are then computed at the same
+time. BP updates its messages in another order, so results can differ within its tolerance. Pass
+`batched = false`, as above, to keep the usual order.
 
 ## Loop Corrections
 

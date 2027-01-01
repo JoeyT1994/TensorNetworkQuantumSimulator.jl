@@ -79,7 +79,7 @@ function fresh_cache(network, emb::PlanarEmbedding{V}, rules::CTMRGRules{V}, env
         bonds[(u, v)] = shared_legs(network, u, v)
         bonds[(v, u)] = dag.(bonds[(u, v)])
     end
-    sides = Dict{Tuple{V, V}, I}(p => fresh_index(I, 1; tags = "Link,ctm") for p in rules.interfaces)
+    sides = Dict{Tuple{V, V}, I}(p => fresh_index(I, 1; tags = "Link,ctm") for p in Iterators.flatten(rules.interfaces))
     cache = CTMRGCache(
         network, emb, rules, Int(env_maxdim), projector,
         bonds, sides, Dictionary{Edge, T}(), Dict{Tuple{V, Int}, T}(),
@@ -146,7 +146,7 @@ function recipe_tensors(
             push!(ts, block_tensor(cache, part))
         elseif kind === :enlarged
             enlarged() = evaluate_recipe(cache, enlarged_recipe(cache.embedding, part[2]...); projectors, site)
-            push!(ts, isnothing(memo) ? enlarged() : get!(enlarged, memo, part[2]))
+            push!(ts, isnothing(memo) ? enlarged() : shared_get!(enlarged, memo, part[2]))
         elseif kind === :inverse
             chain = contract_blocks(cache, [cache.corners[k] for k in part[2]])
             push!(ts, pseudo_inverse(chain, cache.sides[part[3][1]], cache.sides[part[3][2]], PINV_RTOL))
@@ -211,20 +211,15 @@ end
 # The projector pair at an interface, from the blocks on its left (A) and right (B): with the
 # truncated SVD AᵀB = U S V†, P_A = B V S^(-1/2) and P_B = S^(-1/2) U† Aᵀ, so that Aᵀ P_A P_B B = Aᵀ B
 # at full rank. The pairing is bilinear because the network contracts the two sides plainly.
-function projector_pair(left, right, ins, maxdim, sketch = nothing)
+function projector_pair(left, right, ins, maxdim)
     # only blocks with every leg of the interface can be stacked into columns on it
     covers(B) = all(i -> i in inds(B), ins)
     side(blocks) = block_triangular(length(blocks) == 1 ? only(blocks) : stack_blocks(filter(covers, blocks), ins), ins)
     A, B = side(left), side(right)
     C = contract(A, B)
     rows = uniqueinds(A, ins)
-    trunc = truncation_strategy(; maxdim, rtol = 1.0e-12)
-    if !isnothing(sketch) && !isgraded(C) && TensorInterface.sketch_eligible(dim(rows), dim(C) ÷ dim(rows), maxdim)
-        sketch.used[] = true
-        U, S, V = truncated_svd(C, rows; trunc, randomized = true, rng = sketch.rng)
-    else
-        U, S, V = truncated_svd(C, rows; trunc)
-    end
+    solver = C isa Tensor ? (; matrix_svd = M -> leading_svd(M, maxdim)) : (;)     # an ITensor brings its own
+    U, S, V = truncated_svd(C, rows; trunc = truncation_strategy(; maxdim, rtol = 1.0e-12), solver...)
     u, v = inds(S)
     whiten = dag(map_diag(x -> inv(sqrt(x)), S), [u])
     PA = contract(B, dag(V, [v]), whiten)
@@ -259,7 +254,7 @@ end
 function random_projectors!(cache::CTMRGCache)
     new = empty(cache.projectors)
     rng = Xoshiro(1)    # fixed, so every run of the first pass is the same
-    for I in cache.rules.interfaces
+    for I in Iterators.flatten(cache.rules.interfaces)
         new[I] = random_projector(cache, interface_legs(cache, I, J -> new[J][3]), rng)
     end
     return set_projectors!(cache, new)
@@ -270,22 +265,20 @@ end
 # ones (by P_B(old) M_J P_A(new) on the p side, P_A(old) M_J P_B(new) on the q side). Where a
 # directional corner is projected, which has no enlarged corner behind it, every block projected
 # there is stacked in so that each stays lossless.
-function carried_projectors!(cache::CTMRGCache, sketch = nothing)
+function carried_projectors!(cache::CTMRGCache)
     emb, rules = cache.embedding, cache.rules
-    memo = Dict{Any, tensor_type(cache)}()
+    face((p, q)) = face_of_dart(emb, p, q)
+    corners(I) = [(p, face(I)) for p in I]
     # an enlarged corner serves the interfaces either side of it on its face: drop it after the last
-    uses = Dict{Any, Int}()
-    for (p, q) in rules.interfaces
-        f = face_of_dart(emb, p, q)
-        for k in ((p, f), (q, f))
-            uses[k] = get(uses, k, 0) + 1
-        end
-    end
+    last_level = Dict(k => l for (l, level) in enumerate(rules.interfaces) for I in level for k in corners(I))
+    memo = Dict{Any, tensor_type(cache)}()
     new = empty(cache.projectors)
     carry = Dict{Any, tensor_type(cache)}()
-    for I in rules.interfaces
+
+    # the projectors at I, and the matrices that carry legs on I from the old projectors to them
+    function update_interface(I)
         p, q = I
-        f = face_of_dart(emb, p, q)
+        f = face(I)
         J = rules.next[I]
         Ql, Qr = connectors(emb, rules.exits, p, q)
         # a block on side A (p's) or B (q's) of I with its connector, its leg on J carried over
@@ -307,15 +300,29 @@ function carried_projectors!(cache::CTMRGCache, sketch = nothing)
                 c == p ? push!(left, block(Ql, :A, parts)) : push!(right, block(Qr, :B, parts))
             end
         end
-        new[I] = projector_pair(left, right, interface_legs(cache, I, J -> new[J][3]), cache.env_maxdim, sketch)
-        for k in ((p, f), (q, f))
-            (uses[k] -= 1) == 0 && delete!(memo, k)
-        end
+        P = projector_pair(left, right, interface_legs(cache, I, J -> new[J][3]), cache.env_maxdim)
         old = cache.projectors[I]
-        carry[(I, :A)] = contract_blocks(cache, isnothing(J) ? [old[2], new[I][1]] : [old[2], carry[(J, :A)], new[I][1]])
-        carry[(I, :B)] = contract_blocks(cache, isnothing(J) ? [old[1], new[I][2]] : [old[1], carry[(J, :B)], new[I][2]])
+        carry_A = contract_blocks(cache, isnothing(J) ? [old[2], P[1]] : [old[2], carry[(J, :A)], P[1]])
+        carry_B = contract_blocks(cache, isnothing(J) ? [old[1], P[2]] : [old[1], carry[(J, :B)], P[2]])
+        return P, carry_A, carry_B
+    end
+
+    for (l, level) in enumerate(rules.interfaces)
+        enlarge_corners!(memo, cache, Iterators.flatten(corners(I) for I in level))
+        for (I, (P, A, B)) in zip(level, independent_map(update_interface, network(cache), level))
+            new[I], carry[(I, :A)], carry[(I, :B)] = P, A, B
+        end
+        filter!(((k, _),) -> last_level[k] > l, memo)
     end
     return set_projectors!(cache, new)
+end
+
+# Compute the enlarged corners `memo` lacks, each once.
+function enlarge_corners!(memo, cache::CTMRGCache, corners)
+    missing_corners = unique(k for k in corners if !haskey(memo, k))
+    enlarged = independent_map(k -> evaluate_recipe(cache, enlarged_recipe(cache.embedding, k...)), network(cache), missing_corners)
+    foreach((k, t) -> memo[k] = t, missing_corners, enlarged)
+    return memo
 end
 
 # Eigenvalue projectors for the interfaces of face f. They cut the ring of its enlarged corners,
@@ -465,40 +472,39 @@ function recompute_block(cache::CTMRGCache, block; kwargs...)
     return t / norm(t)
 end
 
-# A sequential pass: new projectors, then every block once, in dependency order.
-function sequential_pass!(cache::CTMRGCache, sketch = nothing)
-    isempty(cache.projectors) ? random_projectors!(cache) : carried_projectors!(cache, sketch)
-    for block in cache.rules.order
-        set_block!(cache, block, recompute_block(cache, block))
-    end
+# A sequential pass: new projectors, then every block once, one level after another.
+function sequential_pass!(cache::CTMRGCache)
+    isempty(cache.projectors) ? random_projectors!(cache) : carried_projectors!(cache)
+    foreach(level -> recompute_blocks!(cache, level), cache.rules.blocks)
+    return cache
+end
+
+function recompute_blocks!(cache::CTMRGCache, blocks; kwargs...)
+    updated = independent_map(block -> recompute_block(cache, block; kwargs...), network(cache), blocks)
+    foreach((block, t) -> set_block!(cache, block, t), blocks, updated)
     return cache
 end
 
 # A Jacobi pass: new projectors, then every block, all from the blocks of the previous pass.
-function jacobi_pass!(cache::CTMRGCache, sketch = nothing)
+function jacobi_pass!(cache::CTMRGCache)
     emb, rules = cache.embedding, cache.rules
-    memo = Dict{Any, tensor_type(cache)}()
+    memo = enlarge_corners!(Dict{Any, tensor_type(cache)}(), cache, corner_keys(emb))
     ins(I) = interface_legs(cache, I, J -> cache.sides[J])
     new = empty(cache.projectors)
     if cache.projector === :eig
-        for f in eachindex(faces(emb))
-            pairs = eig_projectors(cache, f, ins, memo)
-            isnothing(pairs) || merge!(new, pairs)
-        end
+        pairs = independent_map(f -> eig_projectors(cache, f, ins, memo), network(cache), eachindex(faces(emb)))
+        foreach(P -> isnothing(P) || merge!(new, P), pairs)
     end
-    for I in rules.interfaces
-        haskey(new, I) && continue
-        p, q = I
+    left = [I for I in Iterators.flatten(rules.interfaces) if !haskey(new, I)]
+    pairs = independent_map(network(cache), left) do (p, q)
         f = face_of_dart(emb, p, q)
         Ql, Qr = connectors(emb, rules.exits, p, q)
         Bw = evaluate_recipe(cache, [Ql; (:enlarged, (p, f))]; memo)
         Be = evaluate_recipe(cache, [Qr; (:enlarged, (q, f))]; memo)
-        new[I] = projector_pair([Bw], [Be], ins(I), cache.env_maxdim, sketch)
+        return projector_pair([Bw], [Be], ins((p, q)), cache.env_maxdim)
     end
-    blocks = Dict(b => recompute_block(cache, b; projectors = new, memo) for b in block_keys(emb))
-    for (b, t) in blocks
-        set_block!(cache, b, t)
-    end
+    foreach((I, P) -> new[I] = P, left, pairs)
+    recompute_blocks!(cache, block_keys(emb); projectors = new, memo)
     return set_projectors!(cache, new)
 end
 
@@ -521,9 +527,6 @@ were built (as after `apply_gates_full_update` on the cache), they are rebuilt f
   the latter never below `100 eps` of the network's precision). With
   `nothing`, exactly `maxiter` passes are run and convergence isn't measured.
 - `maxiter::Integer = 30`: Maximum number of passes.
-- `randomized::Bool = false`: Allow randomized SVD on large dense projectors during
-  the first ten passes, reserving at least two passes for exact SVD. Convergence
-  is checked only between passes with exact projectors.
 - `verbose::Bool = false`: Print the outcome.
 
 # Returns
@@ -534,30 +537,18 @@ function update(
         convergence::Symbol = :messages,
         tolerance::Union{Real, Nothing} = default_ctmrg_tolerance(cache, convergence),
         maxiter::Integer = 30,
-        randomized::Bool = false,
         verbose::Bool = false,
     )
     convergence in (:messages, :freenergy) || throw(ArgumentError("convergence must be :messages or :freenergy, got $(repr(convergence))"))
     # a network whose bonds have changed dimension since the blocks were built needs fresh blocks
     cache = stale_bonds(cache) ? CTMRGCache(copy(network(cache)), cache) : copy(cache)
-    pass! = isnothing(cache.rules.order) ? jacobi_pass! : sequential_pass!
+    pass! = isnothing(cache.rules.blocks) ? jacobi_pass! : sequential_pass!
     signal() = convergence === :messages ? vertex_environments(cache) : freenergy(cache)
     change(a, b) = convergence === :messages ? maximum(message_diff.(a, b)) : abs(a - b) / max(1, abs(a))
-    # Use the same sketches on successive passes. Never accept convergence
-    # between randomized projectors or across the switch to exact SVD.
-    approximate = randomized && cache.projector === :svd
-    last_sketch = approximate && maxiter > 2 ? min(10, maxiter - 2) : 0
-    iteration = 0
     previous = nothing
     function step!()
-        iteration += 1
-        sketch = iteration <= last_sketch ? (rng = Xoshiro(901), used = Ref(false)) : nothing
-        pass!(cache, sketch)
+        pass!(cache)
         isnothing(tolerance) && return nothing
-        if !isnothing(sketch) && sketch.used[]
-            previous = nothing
-            return nothing
-        end
         current = signal()
         c = isnothing(previous) ? nothing : change(current, previous)
         previous = current
@@ -576,7 +567,7 @@ default_ctmrg_tolerance(cache::CTMRGCache, convergence) =
 # the vertex's ket, rather than formed with its D^(2 × degree) entries.
 function vertex_environments(cache::CTMRGCache)
     ψ = network(cache)
-    return map(collect(vertices(cache))) do v
+    return independent_map(ψ, collect(vertices(cache))) do v
         ts = recipe_tensors(cache, vertex_environment(cache.embedding, v))
         return contract_blocks(cache, ψ isa TensorNetworkState ? vcat(ts, [ψ[v]]) : ts)
     end
@@ -603,11 +594,9 @@ function freenergy(cache::CTMRGCache)
     emb = cache.embedding
     g = graph(emb)
     # no memo: no enlarged corner recurs
-    lnZ(parts) = principal_log(scalar(evaluate_recipe(cache, parts)))
-    F = sum(lnZ(vertex_region(emb, v)) for v in vertices(g); init = 0.0)
-    F -= sum(lnZ(edge_cut(emb, src(e), dst(e))) for e in edges(g); init = 0.0)
-    F += sum(lnZ(face_cut(emb, f)) for f in eachindex(faces(emb)); init = 0.0)
-    return -F
+    lnZ(recipes) = sum(independent_map(parts -> principal_log(scalar(evaluate_recipe(cache, parts))), network(cache), recipes); init = 0.0)
+    return lnZ([edge_cut(emb, src(e), dst(e)) for e in edges(g)]) -
+        lnZ([vertex_region(emb, v) for v in vertices(g)]) - lnZ([face_cut(emb, f) for f in eachindex(faces(emb))])
 end
 
 # A CTMRG cache closes regions of one vertex or of the two ends of an edge.

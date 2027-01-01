@@ -14,6 +14,7 @@ A Julia package for simulating quantum circuits, quantum dynamics and equilibriu
 
 - **Tensor Networks of Arbitrary Geometry**: 2D and 3D lattices (square, hexagonal, heavy-hex, Lieb, triangular, kagome, Penrose tilings, cubic), trees, and custom graphs via [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl).
 - **Local bases** include qubits, arbitrary spins, bosons and [custom site types](states.md#Defining-a-site-type). Different bases can coexist on the same graph.
+- **Symmetries and fermions**: Spins and bosons can [conserve a U(1) charge](states.md#Conserving-a-Charge), and there are [fermionic sites](states.md#Fermions) with and without spin.
 - **Hamiltonians** for TFI, XYZ, XXZ, Heisenberg and Bose–Hubbard models can be [built on a graph](gates.md#Hamiltonians-and-time-evolution), extended with custom terms and used for both evolution and energy measurements.
 - **Gate Application & Circuit Import**: Apply large circuits with full control over SVD truncation via the simple update algorithm with BP-computed environments, or full update with CTMRG environments on planar graphs. Import circuits directly from OpenQASM 2 (`circuit_from_qasm`) or [Qiskit.jl](https://github.com/Qiskit/Qiskit.jl) (`circuit_from_qiskit`). Both real-time and imaginary-time evolution are supported.
 - **Expectation Values & Partition Functions**: Belief propagation, boundary MPS, corner transfer matrix (CTMRG), loop series expansion, and exact contraction backends for observables, norms, overlaps, and classical partition functions.
@@ -21,6 +22,7 @@ A Julia package for simulating quantum circuits, quantum dynamics and equilibriu
 - **Sampling**: Sample from planar tensor network states using boundary MPS, with the MPS bond dimension controlling sample quality. Options to compute the importance-sampling ratio ``p(x)/q(x)`` for direct sample quality certification.
 - **Operators**: Operator evolution in the Heisenberg picture and density matrix representation.
 - **GPU Support**: GPU acceleration via CUDA.jl. It is highly recommended for large bond dimension simulations, where it can provide dramatic speedups.
+- **CPU Threads**: Simulations use [all the Julia threads](advanced.md#Threads-on-the-CPU) you start.
 - **Arbitrary Precision**: `Float32`, `Float64`, `ComplexF32`, `ComplexF64`, and other numeric types.
 
 ## Algorithm Overview
@@ -54,12 +56,14 @@ Pkg.add("TensorNetworkQuantumSimulator")
 - **[Tensor Networks](states.md)**: `TensorNetwork` and `TensorNetworkState` types and their construction
 - **[Gate Application](gates.md)**: Building circuits and applying gates
 - **[Circuits from Qiskit](qiskit.md)**: Importing OpenQASM 2 and Qiskit.jl circuits
+- **[Using from Python](python.md)**: Calling the package from Python with juliacall
 - **[Expectation Values](expectation_values.md)**: Computing observables, norms, and overlaps
 - **[Entanglement Entropy](entanglement.md)**: Von Neumann and Rényi entropies via BP and boundary MPS
 - **[Sampling](sampling.md)**: Drawing bitstring samples from a planar tensor network state with optional certification
 - **[Caches](caches.md)**: How `BeliefPropagationCache`, `BoundaryMPSCache`, and `CTMRGCache` work and why they matter
-- **[Advanced Topics](advanced.md)**: GPU support, loop corrections, and precision control
+- **[Advanced Topics](advanced.md)**: GPU support, CPU threads, loop corrections, and precision control
 - **[API Reference](api.md)**: Complete list of documented functions
+- **[Tensor Interface](tensor_interface.md)**: Tensor operations and index conventions
 
 ## References
 

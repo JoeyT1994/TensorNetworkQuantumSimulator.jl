@@ -261,7 +261,7 @@ cache returned. Call `update` on it before measuring.
   when it is `nothing`.
 - `normalize_tensors = true`: Normalise the two tensors after each gate.
 - `cache_update_kwargs`: Passed to `update`, merged into `(; tolerance = 1e-6, maxiter = 100)`.
-- `randomized = false` allows approximate low-rank SVD in the starting factors and early CTMRG passes.
+- `randomized = false`: Allow a randomized SVD in the starting factors, as for `full_update`.
 - `health`: The largest `negativity` and `nonhermiticity` (see `full_update`) before a gate falls
   back to a truncated SVD, merged into `(; negativity = 5e-2, nonhermiticity = 5e-2)`.
 - `gauge_fix = true`: Passed to `full_update`.
@@ -296,7 +296,7 @@ function full_update_sequence(
         maxdim::Integer, cutoff = nothing, normalize_tensors = true, cache_update_kwargs = (;),
         health = (;), gauge_fix = true, randomized::Bool = false,
     )
-    cache_update_kwargs = merge((; tolerance = default_env_tolerance(network(cache)), maxiter = 100, randomized), cache_update_kwargs)
+    cache_update_kwargs = merge((; tolerance = default_env_tolerance(network(cache)), maxiter = 100), cache_update_kwargs)
     health = merge((; negativity = 5.0e-2, nonhermiticity = 5.0e-2), health)
     g = graph(cache)
     # A carried cache (one with projectors) counts every vertex as changed, so it is updated at the

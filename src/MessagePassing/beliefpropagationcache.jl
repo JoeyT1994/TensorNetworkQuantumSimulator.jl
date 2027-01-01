@@ -79,13 +79,13 @@ function rescale_vertices!(
 
     for v in vertices
         vn = checked_normalizer(vertex_scalar(bpc, v))
-        s = isreal(vn) ? sign(vn) : one(vn)
         if tn isa TensorNetworkState
+            # the tensor is in both the ket and the bra
+            s = isreal(vn) ? sign(vn) : one(vn)
             setindex_preserve!(tn, tn[v] * s * inv(sqrt(vn)), v)
-        elseif tn isa TensorNetwork
-            setindex_preserve!(tn, tn[v] * s * inv(vn), v)
         else
-            error("Don't know how to rescale the vertices of this type")
+            layer = tn isa AbstractForm ? ket(tn) : tn
+            setindex_preserve!(layer, layer[v] * inv(vn), v)
         end
     end
 

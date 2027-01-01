@@ -34,10 +34,10 @@
 </defs>
 <rect class="card" x="10.0" y="10" width="177.5" height="170" rx="12" ry="12"/>
 <text class="title" style="font-size: 12.5px;" x="98.75" y="30">Square (edge-coloured)</text>
-<text class="code-label" style="font-size: 9.5px;" x="98.75" y="44">named_grid((4, 4))</text>
+<text class="code-label" style="font-size: 9.5px;" x="98.75" y="44">grid((4, 4))</text>
 <rect class="card" x="197.5" y="10" width="177.5" height="170" rx="12" ry="12"/>
 <text class="title" style="font-size: 12.5px;" x="286.25" y="30">Hexagonal</text>
-<text class="code-label" style="font-size: 7.8px;" x="286.25" y="44">named_hexagonal_lattice_graph(2, 2)</text>
+<text class="code-label" style="font-size: 9.5px;" x="286.25" y="44">hexagonal_lattice(2, 2)</text>
 <rect class="card" x="385.0" y="10" width="177.5" height="170" rx="12" ry="12"/>
 <text class="title" style="font-size: 12.5px;" x="473.75" y="30">Heavy-Hexagonal</text>
 <text class="code-label" style="font-size: 9.5px;" x="473.75" y="44">heavy_hexagonal_lattice(2, 2)</text>
@@ -46,7 +46,7 @@
 <text class="code-label" style="font-size: 9.5px;" x="661.25" y="44">lieb_lattice(5, 5)</text>
 <rect class="card" x="10.0" y="190" width="177.5" height="170" rx="12" ry="12"/>
 <text class="title" style="font-size: 12.5px;" x="98.75" y="210">Triangular</text>
-<text class="code-label" style="font-size: 7.8px;" x="98.75" y="224">named_triangular_lattice_graph(4, 4)</text>
+<text class="code-label" style="font-size: 9.5px;" x="98.75" y="224">triangular_lattice(4, 4)</text>
 <rect class="card" x="197.5" y="190" width="177.5" height="170" rx="12" ry="12"/>
 <text class="title" style="font-size: 12.5px;" x="286.25" y="210">Kagome</text>
 <text class="code-label" style="font-size: 9.5px;" x="286.25" y="224">kagome_lattice(2, 2)</text>
@@ -55,7 +55,7 @@
 <text class="code-label" style="font-size: 9.5px;" x="473.75" y="224">penrose_tiling(2)</text>
 <rect class="card" x="572.5" y="190" width="177.5" height="170" rx="12" ry="12"/>
 <text class="title" style="font-size: 12.5px;" x="661.25" y="210">Comb Tree</text>
-<text class="code-label" style="font-size: 9.5px;" x="661.25" y="224">named_comb_tree((4, 3))</text>
+<text class="code-label" style="font-size: 9.5px;" x="661.25" y="224">comb_tree((4, 3))</text>
 <line x1="41.8" y1="170.0" x2="79.8" y2="170.0" stroke="#D69E2E" stroke-width="2.4" stroke-linecap="round"/>
 <line x1="41.8" y1="170.0" x2="41.8" y2="132.0" stroke="#2F855A" stroke-width="2.4" stroke-linecap="round"/>
 <line x1="79.8" y1="170.0" x2="117.8" y2="170.0" stroke="#2B6CB0" stroke-width="2.4" stroke-linecap="round"/>

@@ -217,4 +217,6 @@ fused_norm_message
 fused_norm_scalar
 fused_gauged_qr
 with_kernel_workspace
+threaded_map
+map_workers
 ```

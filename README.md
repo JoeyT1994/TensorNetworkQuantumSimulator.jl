@@ -33,7 +33,7 @@ Full documentation is available at **https://JoeyT1994.github.io/TensorNetworkQu
 - [Entanglement Entropy](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/entanglement/) — von Neumann and Rényi entropies
 - [Sampling](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/sampling/) — bitstring sampling with optional certification
 - [Caches](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/caches/) — `BeliefPropagationCache`, `BoundaryMPSCache`, and `CTMRGCache` in depth
-- [Advanced Topics](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/advanced/) — GPU support, loop corrections, precision control
+- [Advanced Topics](https://JoeyT1994.github.io/TensorNetworkQuantumSimulator.jl/stable/advanced/) — GPU support, CPU threads, loop corrections, precision control
 - [2D Bose–Hubbard expansion](docs/src/bose_hubbard_expansion.md) — compare the expansion of a pair at different interaction strengths
 - [3D Heisenberg quench](docs/src/heisenberg_quench.md) — measure Néel imbalance across disorder realizations
 - [Quantum scrambling on a tree](docs/src/scrambling.md) — follow the spread of a local operator using an out-of-time-order correlator
@@ -62,7 +62,7 @@ H = Hamiltonian("TFI", g; J = 1.0, hx = 2.5)
 
 dt = 0.01
 gates = trotter_gates(H, siteinds(ψ), -im * dt)
-ψ, errors = apply_gates(repeat(gates, 50), ψ; apply_kwargs = (; maxdim = 10))
+ψ, errors = apply_gates(repeat(gates, 50), ψ; apply_kwargs = (; maxdim = 5))
 
 energy = expect(ψ, H; alg = "bp")
 mz = expect(ψ, ("Z", (3, 3)); alg = "bp")
@@ -81,16 +81,16 @@ a circuit gate by gate or import one from Qiskit.
 The starting point of most calculations is a `Graph` that encodes the geometry of your tensor network. Vertices correspond to qubits (or qutrits, bosonic sites, etc.) and edges correspond to pairs of sites that directly interact. Built-in constructors are provided for common lattices:
 
 ```julia
-g = grid((5, 5))                          # 2D square lattice
-g = grid((3, 3, 3); periodic = true)      # 3D periodic cubic lattice
-g = hexagonal_lattice(4, 4)         # hexagonal lattice
-g = heavy_hexagonal_lattice(5, 5)               # heavy-hexagonal lattice (IBM topology)
-g = lieb_lattice(5, 5)                          # Lieb lattice
-g = triangular_lattice(5, 5)        # triangular lattice
-g = kagome_lattice(3, 3)                        # kagome lattice
-g = penrose_tiling(3)                           # Penrose rhombus tiling
-g = chain(10)                        # 1D chain (MPS)
-g = comb_tree((4, 4))                     # comb tree
+g = grid((5, 5))                      # 2D square lattice
+g = grid((3, 3, 3); periodic = true)  # 3D periodic cubic lattice
+g = hexagonal_lattice(4, 4)           # hexagonal lattice
+g = heavy_hexagonal_lattice(5, 5)     # heavy-hexagonal lattice (IBM topology)
+g = lieb_lattice(5, 5)                # Lieb lattice
+g = triangular_lattice(5, 5)          # triangular lattice
+g = kagome_lattice(3, 3)              # kagome lattice
+g = penrose_tiling(3)                 # Penrose tiling (3 generations of deflation)
+g = chain(10)                         # 1D chain (MPS)
+g = comb_tree((4, 4))                 # comb tree
 ```
 
 Custom graphs can also be built directly with [FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl) or inferred from imported quantum circuits with `build_graph_from_circuit(circuit)`.
@@ -127,6 +127,8 @@ s = siteinds("S=1/2", g; inds_per_site = 2)
 ```
 
 The optional first argument sets the element type (`Float64` by default). Use `ComplexF32` or `ComplexF64` for complex-valued states.
+
+Spins and bosons can [conserve a charge](docs/src/states.md#conserving-a-charge), with `siteinds("S=1/2", g; symmetry = "U1")`, and there are [fermionic sites](docs/src/states.md#fermions).
 
 ### Using ITensors
 
@@ -177,7 +179,7 @@ Apply gates to the TNS using `apply_gates`. The `apply_kwargs` control bond dime
 
 ```julia
 circuit = repeat(layer, 50)
-apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
+apply_kwargs = (; maxdim = 5, cutoff = 1e-10, normalize_tensors = true)
 ψ, errors = apply_gates(circuit, ψ; apply_kwargs)
 ```
 
@@ -266,7 +268,7 @@ Reduce the bond dimension of an existing TNS:
 
 ## Supported Gates
 
-Gates are specified as tuples of the form `(gate_string, vertices)` or `(gate_string, vertices, parameter)`. The vertices can be a vector of one or two graph vertices, or a `Edge` for two-qubit gates. All parameterised gates follow the Qiskit convention.
+Gates are specified as tuples of the form `(gate_string, vertices)` or `(gate_string, vertices, parameter)`. The vertices can be a vector of one or two graph vertices, or an `Edge` for two-qubit gates. All parameterised gates follow the Qiskit convention.
 
 **One-qubit gates** (parameter in parentheses where required):
 
@@ -316,6 +318,16 @@ g = grid((8, 8))
 ```
 
 Caches can be moved the same way. See [GPU support](docs/src/advanced.md#gpu-support) for details.
+
+## CPU Threads
+
+Start Julia with as many threads as you like (more is generally faster) and set BLAS to one thread:
+
+```julia
+# julia -t auto
+using LinearAlgebra
+BLAS.set_num_threads(1)
+```
 
 ## Algorithm Guide
 

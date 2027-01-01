@@ -22,6 +22,9 @@ at maximum bond dimension χ ([code](https://github.com/JoeyT1994/TensorNetworkQ
   magnetization or boson number, or the new `Fermion` and `Electron` sites.
 - **Hamiltonians and time evolution.** Define a model once, generate first- or
   second-order Trotter gates, then measure the energy with the same Hamiltonian.
+- **CPU threads.** Gates, environments, observables and sampling now run on as many Julia
+  threads as you [give them](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/docs/src/advanced.md#threads-on-the-cpu).
+- **Faster CTMRG** at large bond dimensions: it computes only the singular vectors it keeps.
 - **[FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl)**
   supplies the lattices and edge colorings.
 - **New tutorials** on [IBM's Eagle experiment](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/docs/src/kicked_ising.md),
@@ -32,6 +35,7 @@ at maximum bond dimension χ ([code](https://github.com/JoeyT1994/TensorNetworkQ
 ## Upgrading from v0.6
 
 Existing gate tuples and graph helpers such as `named_grid` still work.
+A random seed now gives different samples than in v0.6.
 If you used NamedGraphs directly, rebuild your graphs with `Graph`.
 If you saved states with Julia’s serialization tools, keep a v0.6 environment
 to read them. The [upgrade guide](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/README.md#upgrading-from-v06-to-v07)

@@ -4,6 +4,7 @@ using .TensorInterface: batched_mul, batched_qr!, qr_factors, reflectors, batche
 
 # A reference array on the device of the network.
 device_reference(tn) = TensorInterface.array(tn[first(vertices(tn))])
+device_reference(form::AbstractForm) = device_reference(ket(form))
 
 # Stack equally sized arrays along a new last dimension, on the device of `ref` with scalar type `T`.
 function stack_slices(ref, ::Type{T}, arrays) where {T}

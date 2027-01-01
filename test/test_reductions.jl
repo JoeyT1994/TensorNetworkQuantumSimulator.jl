@@ -58,18 +58,44 @@ end
     end
 end
 
-@testset "CTMRG finishes with exact projectors" begin
-    Random.seed!(525)
-    ψ = random_tensornetworkstate(ComplexF64, grid((4, 4)), "S=1/2"; bond_dimension = 4)
-    cache = CTMRGCache(ψ, 16)
-    z(c) = expect(c, ("Z", (2, 2)))
-    # Pass two uses a 256 × 256 split. Even a permissive stopping rule
-    # must then run both exact finishing passes.
-    a = update(cache; randomized = true, tolerance = Inf, maxiter = 4)
-    b = update(cache; randomized = true, tolerance = nothing, maxiter = 4)
-    ref = update(cache; tolerance = nothing, maxiter = 4)
-    @test z(a) ≈ z(b)
-    @test z(a) ≈ z(ref) atol = 1e-5
-    @test isempty(cache.projectors)
+@testset "Leading singular values" begin
+    rng = Xoshiro(525)
+    k = 6
+    for T in (Float32, ComplexF64), (m, n) in ((300, 200), (200, 300))
+        d = min(m, n)
+        orthonormal(m) = Matrix(qr(randn(rng, T, m, d)).Q)
+        U, V = orthonormal(m), orthonormal(n)
+        tol = 100 * eps(real(T))
+        # decaying, equal in groups of four (one is cut), of rank three, and flat (left to the full SVD)
+        for s in (exp.(-(0:(d - 1)) / 2), exp.(-((0:(d - 1)) .÷ 4)), [3; 2; 1; zeros(d - 3)], 1 .- (0:(d - 1)) / 10d)
+            M = Matrix{T}(U * Diagonal(s) * V')
+            F = TN.leading_svd(M, k)
+            A = F.U[:, 1:k] * Diagonal(F.S[1:k]) * F.Vt[1:k, :]
+            @test F.S[1:k] ≈ s[1:k] atol = tol
+            @test opnorm(M - A) ≈ s[k + 1] atol = tol
+            @test F.U[:, 1:k]' * F.U[:, 1:k] ≈ I && F.Vt[1:k, :] * F.Vt[1:k, :]' ≈ I
+        end
+        @test iszero(TN.leading_svd(zeros(T, m, n), k).S)
+    end
+end
+
+@testset "Leading singular values by charge, symmetry $symmetry" for symmetry in (nothing, "U1")
+    rng = Xoshiro(526)
+    leg(d) = isnothing(symmetry) ? LT.Index(3d) : LT.new_index(3d; symmetry, charges = repeat(0:2; inner = d))
+    i, j, k = leg(130), leg(130), leg(10)
+    # rank 30, with a fast decaying spectrum
+    D = LT.from_array(Matrix(Diagonal(exp.(-(1.0:30)))), (LT.dag(k), k'))
+    C = LT.random_tensor(rng, ComplexF64, [i, k]) * D * LT.random_tensor(rng, ComplexF64, [LT.dag(k'), LT.dag(j)])
+    trunc = TN.truncation_strategy(; maxdim = 7, rtol = 1.0e-12)
+    full = TN.truncated_svd(C, [i]; trunc)
+    leading = TN.truncated_svd(C, [i]; trunc, matrix_svd = M -> TN.leading_svd(M, 7))
+    @test TN.contract(collect(leading)) ≈ TN.contract(collect(full))
+end
+
+@testset "Subnormal numbers" begin
+    tiny = floatmin(Float32)
+    @test iszero(TN.flush_subnormals(() -> tiny * only([0.5f0])))
+    @test_throws ErrorException TN.flush_subnormals(() -> error("stop"))
+    @test !get_zero_subnormals() && tiny * only([0.5f0]) > 0
 end
 end

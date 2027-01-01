@@ -114,7 +114,7 @@ function contract_memoized(sequences::AbstractDict, tensors::Vector)
     length(tensors) == 2 && return contract(tensors[1], tensors[2])
     seen = Dict{Any, Int}()
     structure = Tuple(Tuple((get!(seen, i, length(seen) + 1), dim(i)) for i in inds(t)) for t in tensors)
-    sequence = get!(sequences, structure) do
+    sequence = shared_get!(sequences, structure) do
         length(tensors) <= 12 ? contraction_sequence(tensors; alg = "optimal") :
             contraction_sequence(tensors; alg = "omeinsum", optimizer = GreedyMethod())
     end

@@ -56,24 +56,6 @@ function expect(ψ::Union{TensorNetworkState, AbstractBeliefPropagationCache}, o
     return out isa Vector ? convert(Vector{mapreduce(typeof, promote_type, out; init = Union{})}, out) : out
 end
 
-# BP and CTMRG: the observable's region, with the operator inserted, over the same region without
-# it, both closed by their environment in the cache.
-function expect(
-        alg::Union{Algorithm"bp", Algorithm"ctmrg"},
-        cache::AbstractBeliefPropagationCache,
-        obs::Tuple
-    )
-    op_strings, obs_vs, coeff = collectobservable(obs, graph(cache))
-    iszero(coeff) && return zero(coeff)
-    region = observable_region(cache, obs_vs)
-
-    numer, denom = with_kernel_workspace() do
-        region_scalar(cache, region, op_string_function(network(cache), op_strings, obs_vs)), region_scalar(cache, region, v -> "I")
-    end
-
-    return coeff * (numer / checked_normalizer(denom))
-end
-
 function expect(
         alg::Algorithm"boundarymps",
         cache::BoundaryMPSCache,
@@ -100,30 +82,29 @@ function expect(
     if !bmps_messages_up_to_date
         cache = update_partitions(cache, obs_vs)
     end
-    out = map(obs -> expect(alg, cache, obs; bmps_messages_up_to_date = true, kwargs...), observables)
-    return out
+    return independent_map(obs -> expect(alg, cache, obs; bmps_messages_up_to_date = true, kwargs...), network(cache), observables)
 end
 
+# BP and CTMRG: the observable's region, with the operator inserted, over the same region without
+# it, both closed by their environment in the cache.
 function expect(
         alg::Union{Algorithm"bp", Algorithm"ctmrg"},
         cache::AbstractBeliefPropagationCache,
         observables::Vector{<:Tuple}
     )
-    # observables on the same region share its contraction without operators (the denominator)
-    denominators = Dict{Any, Any}()
-    return with_kernel_workspace() do
-        map(observables) do obs
-            op_strings, obs_vs, coeff = collectobservable(obs, graph(cache))
-            iszero(coeff) && return zero(coeff)
-            region = observable_region(cache, obs_vs)
-            denom = get!(denominators, region) do
-                checked_normalizer(region_scalar(cache, region, v -> "I"))
-            end
-            numer = region_scalar(cache, region, op_string_function(network(cache), op_strings, obs_vs))
-            return coeff * (numer / denom)
-        end
+    tn = network(cache)
+    terms = map(obs -> collectobservable(obs, graph(cache)), observables)
+    regions = [iszero(coeff) ? nothing : observable_region(cache, vs) for (_, vs, coeff) in terms]
+    # observables on the same region share its norm
+    distinct = unique(filter(!isnothing, regions))
+    norms = Dict(zip(distinct, independent_map(region -> region_scalar(cache, region, v -> "I"), tn, distinct)))
+    return independent_map(tn, collect(zip(terms, regions))) do ((op_strings, vs, coeff), region)
+        isnothing(region) && return zero(coeff)
+        numer = region_scalar(cache, region, op_string_function(tn, op_strings, vs))
+        return coeff * (numer / checked_normalizer(norms[region]))
     end
 end
+expect(alg::Union{Algorithm"bp", Algorithm"ctmrg"}, cache::AbstractBeliefPropagationCache, obs::Tuple) = only(expect(alg, cache, [obs]))
 
 # bp and ctmrg: converge a cache over ψ (`cache_kwargs` are the cache's, e.g. `env_maxdim`), then measure.
 function expect(

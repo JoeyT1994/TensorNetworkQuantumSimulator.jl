@@ -96,6 +96,7 @@ apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
   - `normalize_tensors` normalizes each updated tensor (default `true`).
 - `cache_update_kwargs` controls the BP updates.
 - `batched` applies disjoint gates together. It is on by default for CUDA and off for CPU calculations. See [GPU Support](advanced.md#GPU-Support).
+  On the CPU, disjoint gates run on the [Julia threads](advanced.md#Threads-on-the-CPU) instead.
 - `update_cache` sets whether to rerun BP between groups of gates (default `true`).
 
 ### Return Values
@@ -123,6 +124,8 @@ Single-site gates are applied by direct contraction with the site tensor (no tru
 
 On planar graphs, two-site gates can instead be applied by the _full update_ [[Jordan2008]](index.md#references) [[Lubasch2014]](index.md#references) [[Phien2015]](index.md#references): each bond is truncated to maximise the fidelity of the result in a CTMRG environment of the bond, which accounts for the loops of the network that the BP environment of simple update leaves out. It costs more per gate, but stays accurate for longer in an evolution.
 
+![Full update algorithm](full_update.svg)
+
 ```julia
 # maxdim: bond dimension of the state; env_maxdim: bond dimension of the CTMRG environment
 ψ, diagnostics = apply_gates_full_update(circuit, ψ; maxdim = 4, env_maxdim = 16)
@@ -130,7 +133,7 @@ On planar graphs, two-site gates can instead be applied by the _full update_ [[J
 # or carry the CTMRG environment between calls, e.g. to measure between Trotter steps
 cache = CTMRGCache(ψ, 16)
 for step in 1:nsteps
-    cache, diagnostics = apply_gates_full_update(trotter_step, cache; maxdim = 4)
+    global cache, diagnostics = apply_gates_full_update(trotter_step, cache; maxdim = 4)
     cache = update(cache; maxiter = 100)
     z = expect(cache, [("Z", [v]) for v in vertices(ψ)])
 end
@@ -146,7 +149,14 @@ For each two-site gate:
 
 The environment is updated before any two-site gate that acts on a tensor changed since the last update, so a layer of gates on disjoint bonds shares one environment. With the default `cutoff = nothing`, a gate whose bond can hold the result without truncation (as while bonds grow from a product state) is applied exactly, with no environment. A gate whose environment is unhealthy (its `negativity` or `nonhermiticity` above the thresholds in `health`) is applied by a plain truncated SVD instead.
 
-`diagnostics` has an entry for each two-site gate, including its `fidelity` in the environment (`NaN` if it fell back to the plain SVD), the `negativity` and `nonhermiticity` of `N`, the number of `sweeps`, and whether it used an `environment` and whether it fell back (`fallback`). The product of the fidelities estimates the fidelity accumulated over the circuit; as each is local to its environment, it tends to overestimate the global one.
+`diagnostics` has an entry for each two-site gate, with
+
+- `fidelity`, in the environment of the bond (`NaN` if the gate fell back to the plain SVD),
+- `negativity` and `nonhermiticity` of `N`,
+- `sweeps`, the number of sweeps,
+- `environment` and `fallback`, whether the gate used an environment and whether it fell back.
+
+The product of the fidelities estimates the fidelity accumulated over the circuit. Each is local to its environment, so it tends to overestimate the global one.
 
 Truncation by full update is also available as `truncate(ψ; alg = "ctmrg", maxdim, env_maxdim)`.
 

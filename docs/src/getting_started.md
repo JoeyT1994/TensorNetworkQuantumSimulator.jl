@@ -14,7 +14,7 @@ H = Hamiltonian("TFI", g; J = 1.0, hx = 2.5)
 
 dt = 0.01
 gates = trotter_gates(H, siteinds(ψ), -im * dt)
-ψ, errors = apply_gates(repeat(gates, 50), ψ; apply_kwargs = (; maxdim = 10))
+ψ, errors = apply_gates(repeat(gates, 50), ψ; apply_kwargs = (; maxdim = 5))
 
 energy = expect(ψ, H; alg = "bp")
 mz = expect(ψ, ("Z", (3, 3)); alg = "bp")
@@ -62,7 +62,7 @@ from individual gate tuples.
 
 ```julia
 circuit = repeat(gates, 50)
-apply_kwargs = (; maxdim = 10)
+apply_kwargs = (; maxdim = 5)
 ψ, errors = apply_gates(circuit, ψ; apply_kwargs)
 ```
 

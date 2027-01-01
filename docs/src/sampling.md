@@ -19,6 +19,8 @@ bitstrings = sample(ψ, 100; alg = "bp")
 
 On a graph with loops, BP samples can violate a symmetry of the state. Boundary MPS samples never do.
 
+For reproducible samples, call `Random.seed!` first. They do not depend on the number of threads.
+
 ## Directly Certified Sampling
 
 Samples are drawn from an approximate distribution ``q(x)`` and for each sample ``\langle x|\psi\rangle`` is calculated on-the-fly to estimate ``p(x)/q(x)``:

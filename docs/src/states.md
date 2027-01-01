@@ -204,10 +204,14 @@ register_op!
 
 ## Conserving a Charge
 
-Site indices can carry a U(1) charge: 2Sz for spins and the particle number for bosons [[Singh2011]](index.md#references). Tensors then store
-only the blocks that conserve it, and no approximation can mix sectors.
+![Arrows, blocks and truncation of charge-conserving tensors](symmetric_tensors.svg)
+
+Site indices can carry a U(1) charge: 2Sz for spins and the particle number for bosons [[Singh2011]](index.md#references).
+Every index then has an arrow, and what flows into a tensor equals what flows out. Tensors store only the blocks
+that conserve the charge, and no approximation can mix sectors.
 
 ```julia
+g = grid((4, 4))
 s = siteinds("S=1/2", g; symmetry = "U1")
 ψ = tensornetworkstate(ComplexF64, v -> isodd(sum(v)) ? "↑" : "↓", g, s)
 layer = [("Rxxyyzz", e, 0.1) for es in edge_coloring(g) for e in es]

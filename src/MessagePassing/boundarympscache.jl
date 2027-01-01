@@ -258,8 +258,12 @@ end
 
 #Update the messages to be corrected within the given partitions
 function update_partitions!(bmps_cache::BoundaryMPSCache, partitions::Vector{<:Partition})
-    for p in partitions
-        update_partition!(bmps_cache, p)
+    updated = independent_map(network(bmps_cache), partitions) do p
+        cache = update_partition(bmps_cache, p)
+        return [e => message(cache, e) for e in directed_edges(partition_graph(bmps_cache, p))]
+    end
+    for messages in updated, (e, m) in messages
+        setmessage!(bmps_cache, e, m)
     end
     return bmps_cache
 end
@@ -383,6 +387,14 @@ function update_message!(
     switch_messages!(bmps_cache, pe)
     return bmps_cache
 end
+
+# All the messages on a partition edge, and how to set them. The update changes other messages on the way,
+# so it works on a copy.
+function updated_message(alg::Algorithm, bmps_cache::BoundaryMPSCache, pe::PartitionEdge; kwargs...)
+    bmps_cache = update_message!(alg, copy(bmps_cache), pe)
+    return [message(bmps_cache, e) for e in sorted_edges(bmps_cache, pe)]
+end
+setmessage!(bmps_cache::BoundaryMPSCache, pe::PartitionEdge, M::Vector) = set_interpartition_message!(bmps_cache, M, pe)
 
 function prev_quotientedge(bmps_cache::BoundaryMPSCache, pe::PartitionEdge)
     g = quotient(supergraph(bmps_cache))
@@ -560,13 +572,13 @@ end
 function vertex_scalars(
         bmps_cache::BoundaryMPSCache, vertices = partitions(supergraph(bmps_cache)); kwargs...
     )
-    return map(v -> vertex_scalar(bmps_cache, v; kwargs...), vertices)
+    return independent_map(v -> vertex_scalar(bmps_cache, v; kwargs...), network(bmps_cache), vertices)
 end
 
 function edge_scalars(
         bmps_cache::BoundaryMPSCache, edges = partition_edges(bmps_cache); kwargs...
     )
-    return map(e -> edge_scalar(bmps_cache, e; kwargs...), edges)
+    return independent_map(e -> edge_scalar(bmps_cache, e; kwargs...), network(bmps_cache), edges)
 end
 
 #Sort (bottom to top) edges between pair of partitions in the planargraph

@@ -14,6 +14,7 @@ using Test
     include("test_apply.jl")
     include("test_reductions.jl")
     include("test_batched.jl")
+    include("test_threaded.jl")
     include("test_full_update.jl")
     include("test_sampling.jl")
     include("test_truncate.jl")
