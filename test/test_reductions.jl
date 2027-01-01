@@ -125,6 +125,33 @@ end
     @test TN.diagonal(S) ≈ [1.0, 0.7]
 end
 
+@testset "Leading SVD settles for the leading values, $T" for T in (Float32, ComplexF32, Float64, ComplexF64)
+    # The kept values are a small part of the norm, as on the cuts of CTMRG: in single precision the
+    # norm of the matrix cannot tell whether one of them was missed. More than k values are a full SVD.
+    d, k = 400, 10
+    rng = Xoshiro(527)
+    U, V = (Matrix(qr(randn(rng, T, d, d)).Q) for _ in 1:2)
+    s = exp.(-(0:(d - 1)) .* 0.9)
+    F = TN.leading_svd(Matrix{T}(U * Diagonal(s) * V'), k)
+    @test length(F.S) == k
+    @test F.S ≈ s[1:k] atol = 100 * eps(real(T))
+end
+
+@testset "Negligible entries are dropped, $T" for T in (Float32, Float64)
+    i = LT.Index(4)
+    small, tiny = T(1.0e-10), sqrt(floatmin(T)) / 2
+    for scale in (one(T), sqrt(floatmin(T)), inv(sqrt(floatmin(T))))       # whatever the scale of the tensor
+        t = LT.from_array(scale * [1, small, tiny, 0], [i])
+        before = copy(LT.array(t, i))
+        @test LT.array(TN.drop_negligible(t), i) == scale * [1, small, 0, 0]
+        @test LT.array(t, i) == before
+    end
+    z = LT.from_array([1, complex(small, tiny), complex(tiny, -small), 0], [i])
+    @test LT.array(TN.drop_negligible(z), i) == [1, small, complex(0, -small), 0]
+    t = LT.from_array(T[1, small, 0, 0], [i])
+    @test TN.drop_negligible(t) === t
+end
+
 @testset "A subnormal local norm can belong to a normalized state" begin
     for T in (Float32, Float64)
         ψ = zerostate(T, chain(2))

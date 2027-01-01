@@ -161,7 +161,19 @@ end
 evaluate_recipe(cache::CTMRGCache, parts; kwargs...) = contract_blocks(cache, recipe_tensors(cache, parts; kwargs...))
 
 # The same lists recur every pass, so contraction orders are kept by the lists' structure.
-contract_blocks(cache::CTMRGCache, ts::Vector) = contract_memoized(cache.sequences, ts)
+contract_blocks(cache::CTMRGCache, ts::Vector) = drop_negligible(contract_memoized(cache.sequences, ts))
+
+# A tensor without the entries whose products could be subnormal numbers, on which a CPU is many times
+# slower. They are this small relative to its largest entry, so its scale does not matter.
+drop_negligible(t) = t isa Tensor && t.data isa Vector{<:LinearAlgebra.BlasFloat} ? drop_negligible(t, t.data) : t
+function drop_negligible(t, data::Vector{T}) where {T}
+    parts(x) = reinterpret(real(T), x)     # real and imaginary parts on their own
+    cut = sqrt(floatmin(real(T))) * maximum(abs, parts(data); init = zero(real(T)))
+    any(x -> !iszero(x) && abs(x) < cut, parts(data)) || return t
+    t = copy(t)     # tensors can share their entries
+    map!(x -> abs(x) < cut ? zero(x) : x, parts(t.data), parts(t.data))
+    return t
+end
 
 # The relative cutoff regularising the pseudo-inverses some corner updates use.
 const PINV_RTOL = 1.0e-3

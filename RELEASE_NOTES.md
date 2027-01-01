@@ -25,7 +25,10 @@ at maximum bond dimension χ ([code](https://github.com/JoeyT1994/TensorNetworkQ
 - **CPU threads.** Gates, environments, observables and sampling now run on as many Julia
   threads as you [give them](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/docs/src/advanced.md#threads-on-the-cpu).
 - **Faster CTMRG.** For large matrices, the SVD projector can compute just the leading
-  singular vectors. It uses a full SVD when it cannot verify the cutoff.
+  singular vectors. It uses a full SVD when it cannot verify the cutoff. Single precision
+  no longer slows down on tiny tensor entries, which are now set to zero.
+- **Loop-corrected overlaps.** `inner(ψ, ϕ; alg = "loopcorrections", max_configuration_size)`
+  now works. In v0.6.3 it threw an error.
 - **[FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl)**
   supplies the lattices and edge colorings.
 - **New tutorials** on [IBM's Eagle experiment](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/docs/src/kicked_ising.md),
