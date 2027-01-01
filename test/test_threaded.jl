@@ -129,8 +129,9 @@ end
         @test x ≈ y atol = 1.0e-12
         @test x ≈ expect(b, obs) atol = 1.0e-10
     end
+    # Count the sweeps: loop corrections see the error that is left when BP stops at a tolerance
     for (alg, kwargs) in (("bp", (;)), ("loopcorrections", (; max_configuration_size = 4)))
-        x, y = with_and_without_threads(() -> inner(ϕ, ψ; alg, cache_update_kwargs = TIGHT, kwargs...))
+        x, y = with_and_without_threads(() -> inner(ϕ, ψ; alg, cache_update_kwargs = (; maxiter = 300, tolerance = nothing), kwargs...))
         @test x ≈ y atol = 1.0e-9 * abs(y)
     end
 end
