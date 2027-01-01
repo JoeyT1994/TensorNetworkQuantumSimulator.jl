@@ -5,6 +5,7 @@ using LinearAlgebra: BLAS, norm
 using Random
 using Test
 using TensorNetworkQuantumSimulator
+import TNQSTensors as LT
 const TNQS = TensorNetworkQuantumSimulator
 
 const TIGHT = (; maxiter = 300, tolerance = 1.0e-14)
@@ -44,6 +45,40 @@ end
         BLAS.set_num_threads(2)
         @test !TNQS.runs_on_threads(ψ)
     end
+end
+
+@testset "Maps preserve the caller's floating-point mode across yields" begin
+    ψ = zerostate(chain(2))
+    mode = get_zero_subnormals()
+    # Enter A and B on the same thread, then leave A first. Saving and
+    # restoring the thread's mode in each task would leak B's saved mode.
+    function paused_map()
+        opened, resume = Base.Event(), Base.Event()
+        task = @async TNQS.independent_map(ψ, 1:1) do _
+            notify(opened)
+            wait(resume)
+        end
+        wait(opened)
+        return () -> (notify(resume); wait(task))
+    end
+    try
+        finish_a = paused_map()
+        @test get_zero_subnormals() == mode
+        finish_b = paused_map()
+        finish_a()
+        finish_b()
+        @test get_zero_subnormals() == mode
+    finally
+        set_zero_subnormals(mode)
+    end
+end
+
+@testset "Device checks use the stored charge blocks" begin
+    d = 128
+    i, j = (LT.new_index(d; symmetry = "U1", charges = collect(1:d)) for _ in 1:2)
+    t = LT.random_tensor(Xoshiro(2), Float64, [i, LT.dag(j)])
+    tn = TensorNetwork([t, LT.dag(t)])
+    @test length(TNQS.device_reference(tn)) == d
 end
 
 @testset "Groups of independent messages" begin
@@ -101,7 +136,26 @@ end
 end
 
 @testset "Samples do not depend on the threads" begin
+    # With a coloured BP sweep the first draw used to fall on opposite
+    # sides of the first marginal at the default single-precision tolerance.
+    Random.seed!(2)
+    state32 = random_tensornetworkstate(ComplexF32, grid((3, 3)); bond_dimension = 2)
+    draw(n) = (Random.seed!(11212); sample(state32, n; alg = "bp"))
+    single, serial = with_and_without_threads(() -> draw(1))
+    many, sequential = with_and_without_threads(() -> draw(6))
+    @test single == serial
+    @test many == sequential
+    @test only(single) == first(many)
+
+    # A single sweep after each projection is particularly sensitive to
+    # update order, even if the initial cache is identical.
+    Random.seed!(2)
     ψ = random_tensornetworkstate(ComplexF64, grid((3, 3)); bond_dimension = 2)
+    limited(n) = (Random.seed!(33); sample(ψ, n; alg = "bp", cache_update_kwargs = (; maxiter = 1), gauge_state = false))
+    batch, sequential_batch = with_and_without_threads(() -> limited(10))
+    @test batch == sequential_batch
+    @test only(limited(1)) == first(batch)
+
     for (f, kwargs) in (
             (sample, (; alg = "bp", cache_update_kwargs = TIGHT)),
             (sample, (; alg = "boundarymps", norm_env_maxdim = 8)),
@@ -113,6 +167,14 @@ end
         f === sample || @test getindex.(a, :poverq) ≈ getindex.(b, :poverq)
         @test !allequal(bits(a))
     end
+end
+
+@testset "Real and complex gates in overlapping and disjoint layers" begin
+    ψ = zerostate(Float32, chain(4))
+    gates = [("Rxx", [1, 2], 0.7), ("CX", [1, 2]), ("CX", [3, 4]), ("Rzz", [2, 3], 0.3)]
+    a, b = with_and_without_threads(() -> first(apply_gates(gates, ψ; batched = false)))
+    @test scalartype(a) == scalartype(b) == ComplexF32
+    @test abs2(inner(a, b; alg = "exact")) ≈ norm_sqr(a; alg = "exact") * norm_sqr(b; alg = "exact")
 end
 
 @testset "Disjoint gates at once" begin

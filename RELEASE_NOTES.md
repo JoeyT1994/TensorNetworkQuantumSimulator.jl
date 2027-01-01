@@ -24,7 +24,8 @@ at maximum bond dimension χ ([code](https://github.com/JoeyT1994/TensorNetworkQ
   second-order Trotter gates, then measure the energy with the same Hamiltonian.
 - **CPU threads.** Gates, environments, observables and sampling now run on as many Julia
   threads as you [give them](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/docs/src/advanced.md#threads-on-the-cpu).
-- **Faster CTMRG** at large bond dimensions: it computes only the singular vectors it keeps.
+- **Faster CTMRG.** For large matrices, the SVD projector can compute just the leading
+  singular vectors. It uses a full SVD when it cannot verify the cutoff.
 - **[FastSimpleGraphs.jl](https://github.com/JoeyT1994/FastSimpleGraphs.jl)**
   supplies the lattices and edge colorings.
 - **New tutorials** on [IBM's Eagle experiment](https://github.com/JoeyT1994/TensorNetworkQuantumSimulator.jl/blob/v0.7.0/docs/src/kicked_ising.md),

@@ -46,8 +46,9 @@ BLAS.set_num_threads(1)
 ```
 
 Gates, messages, observables and samples that do not depend on each other are then computed at the same
-time. BP updates its messages in another order, so results can differ within its tolerance. Pass
-`batched = false`, as above, to keep the usual order.
+time. On graphs with loops, BP can change its sweep order to update more messages at once. This can
+change the convergence rate and occasionally the fixed point. Pass `batched = false` in the BP
+options to keep the usual order. [CPU sampling](sampling.md) keeps that order by default.
 
 ## Loop Corrections
 

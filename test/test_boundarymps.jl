@@ -11,6 +11,19 @@ const TNQS = TensorNetworkQuantumSimulator
     Random.seed!(123)
     g = grid((3, 3))
 
+    @testset "A partition sweep shares geometry and isolates its messages" begin
+        cache = BoundaryMPSCache(zerostate(grid((8, 3))), 2)
+        p = TNQS.partitions(cache)[3]
+        work = TNQS.partition_workspace(cache, p)
+        @test network(work) === network(cache)
+        @test TNQS.supergraph(work) === TNQS.supergraph(cache)
+        @test length(messages(work)) == 6
+        @test all(e -> first(dst(e)) == 3, keys(messages(work)))
+        TNQS.update_partition!(work, p)
+        @test length(messages(work)) == 10
+        @test length(messages(cache)) == 42
+    end
+
     @testset "Truncated density fit is stable under roundoff" begin
         ψ = tensornetworkstate(ComplexF64, v -> v == (2, 2) ? "2" : "0", g, "Boson"; nmax = 2)
         gates = trotter_gates(Hamiltonian("BoseHubbard", g; J = 1.0, U = 4.0), siteinds(ψ), -0.08im)

@@ -12,6 +12,15 @@ end
 # A random number generator for every sample, so that they do not depend on the number of threads.
 sample_rngs(nsamples) = [Xoshiro(rand(UInt64)) for _ in 1:nsamples]
 
+# The same draw can select a different outcome if the sweep order changes
+# a marginal. Keep the usual CPU order both before and inside the sample map.
+function sampling_bp_kwargs(ψ, kwargs)
+    isnothing(get(kwargs, :batched, nothing)) && runs_on_threads(ψ) || return kwargs
+    return (; kwargs..., batched = false)
+end
+
+sampling_gauge(ψ) = gauge_and_scale(ψ; cache_update_kwargs = sampling_bp_kwargs(ψ, default_gauge_update_kwargs()))
+
 # Each sampler also returns the state it sampled from (gauged and rescaled, if `gauge_state`), which
 # is what the samples' probabilities refer to.
 function sample(
@@ -22,6 +31,7 @@ function sample(
         gauge_state = true,
         kwargs...,
     )
+    cache_update_kwargs = sampling_bp_kwargs(ψ, cache_update_kwargs)
     bp_cache = converged_cache(alg, ψ; cache_update_kwargs)
     if gauge_state
         bp_cache = symmetrize_and_normalize(bp_cache)
@@ -64,7 +74,8 @@ function sample(
         gauge_state = true,
         kwargs...,
     )
-    norm_bmps_cache = BoundaryMPSCache(ψ, norm_env_maxdim; gauge_state, partition_by)
+    gauge_state && (ψ = sampling_gauge(ψ))
+    norm_bmps_cache = BoundaryMPSCache(ψ, norm_env_maxdim; partition_by)
     path, rows = sampling_path(quotient(supergraph(norm_bmps_cache)))
     seq, partitions = PartitionEdge.(path), Partition.(rows)
     norm_cache_message_update_kwargs = (; norm_cache_message_update_kwargs..., normalize = false)
@@ -251,7 +262,7 @@ function certify_sample(
         gauge_state = true,
     )
     if gauge_state
-        ψ = gauge_and_scale(ψ)
+        ψ = sampling_gauge(ψ)
     end
 
     ψproj = copy(tensornetwork(ψ))

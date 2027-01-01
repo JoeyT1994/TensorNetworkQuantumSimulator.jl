@@ -19,7 +19,7 @@ bitstrings = sample(ψ, 100; alg = "bp")
 
 On a graph with loops, BP samples can violate a symmetry of the state. Boundary MPS samples never do.
 
-For reproducible samples, call `Random.seed!` first. They do not depend on the number of threads.
+For reproducible samples, call `Random.seed!` before sampling the same state. Each sample gets its own random number generator. By default, CPU sampling keeps the same BP sweep order when you change the number of Julia threads, both for the initial environment and after each projection. Explicitly enabling batched BP can change the conditional probabilities on graphs with loops.
 
 ## Directly Certified Sampling
 

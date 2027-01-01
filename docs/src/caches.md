@@ -201,6 +201,8 @@ Observables can act on one vertex or on the two ends of an edge.
 
 `CTMRGCache(ψ, env_maxdim; projector = :svd)` chooses how the cuts are truncated. The default, `:svd`, keeps the best approximation (a truncated SVD) of the two enlarged corners on either side of each cut. `projector = :eig` (experimental) truncates the cuts of a face together, keeping the dominant eigenvalues of the ring of corners around it; it is often more accurate when `env_maxdim` is small relative to the entanglement of the state, but is not available on graphs that need more general corner updates (such as kagome lattices or large Penrose tilings).
 
+For large matrices and small `env_maxdim`, the native `:svd` projector first tries to compute just the leading singular vectors. It falls back to a full SVD if the iteration fails to converge or cannot rule out a missed singular value or a tie at the cutoff.
+
 ## Choosing between BP, Boundary MPS and CTMRG
 
 | | Belief Propagation | Boundary MPS | CTMRG |

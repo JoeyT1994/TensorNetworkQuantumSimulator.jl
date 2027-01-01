@@ -1,6 +1,7 @@
 # The `k` largest singular values of a matrix and their vectors, to the accuracy of a full SVD. If `k` is
 # small this takes much less time: the bases grow from a random block by block Lanczos steps until the
-# triplets are converged. If that needs too wide a basis, the full SVD is used.
+# triplets are converged. Use the full SVD if the basis gets too wide or
+# the projected spectrum cannot certify a gap at the cut.
 const LANCZOS_OVERSAMPLING = 8
 
 function leading_svd(M::AbstractMatrix{T}, k::Integer) where {T}
@@ -12,12 +13,21 @@ function leading_svd(M::AbstractMatrix{T}, k::Integer) where {T}
     V = orthonormal!(M' * U)
     MV = M * V
     while true
-        F = svd(to_cpu(U' * MV))
+        F = robust_svd(to_cpu(U' * MV))
         (all(isfinite, F.S) && F.S[1] > 0) || return robust_svd(M)
         S, u, v = F.S[1:k], F.U[:, 1:k], F.V[:, 1:k]
         # Mᴴ U = V S holds by construction, so only M V = U S can be off
         residual = MV * like_M(v) - U * like_M(u * Diagonal(S))
-        if norm(residual) <= sqrt(d) * eps(real(T)) * S[1]
+        tol = sqrt(d) * eps(real(T))
+        if norm(residual) <= tol * S[1]
+            # A converged triplet need not be a leading one. Each singular
+            # value of U' M V is a lower bound on the corresponding one of M.
+            # If M had another value >= S[k], its Frobenius norm would be
+            # at least the norm below. Leave room for roundoff and defer
+            # ties to the full spectrum so truncation can see the whole group.
+            bound = copy(F.S)
+            bound[k + 1] = S[k]
+            norm(M) < (1 - 8tol) * norm(bound) || return robust_svd(M)
             return (; U = U * like_M(u), S = like_M(S), Vt = (V * like_M(v))')
         end
         3 * (size(U, 2) + width) <= d || return robust_svd(M)

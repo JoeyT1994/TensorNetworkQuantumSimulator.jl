@@ -3,9 +3,18 @@ struct BoundaryMPSCache{V, N <: AbstractTensorNetwork{V}, M <: MessageDict} <: A
     network::N
     messages::M
     supergraph::PartitionedGraph
+    partition_graphs::Dictionary{Partition, Graph{V}}
     sorted_edges::Dictionary{PartitionEdge, Vector{Edge}}
     env_maxdim::Int
     contraction_sequences::Dictionary{Pair, Vector}
+end
+
+function BoundaryMPSCache(tn::AbstractTensorNetwork{V}, messages, supergraph, sorted_es, env_maxdim, sequences) where {V}
+    # Each partition is a fixed line. Building its induced graph allocates a
+    # work vector the size of the entire lattice, so reuse it across sweeps.
+    ps = partitions(supergraph)
+    lines = Dictionary{Partition, Graph{V}}(ps, [subgraph(supergraph, p) for p in ps])
+    return BoundaryMPSCache(tn, messages, supergraph, lines, sorted_es, env_maxdim, sequences)
 end
 
 default_update_alg(bmps_cache::BoundaryMPSCache) = "bp"
@@ -61,7 +70,7 @@ function is_correct_format(bmps_cache::BoundaryMPSCache)
         error("Upon partitioning, graph does not form a line or ring: can't run boundary MPS")
     end
     for pv in partitions(s)
-        if !is_chain(subgraph(s, pv))
+        if !is_chain(partition_graph(bmps_cache, pv))
             error("There's a partition that does not form a line: can't run boundary MPS")
         end
     end
@@ -97,6 +106,7 @@ function Base.copy(bmps_cache::BoundaryMPSCache)
         copy(network(bmps_cache)),
         copy(messages(bmps_cache)),
         copy(supergraph(bmps_cache)),
+        bmps_cache.partition_graphs,
         copy(sorted_edges(bmps_cache)),
         env_maxdim(bmps_cache),
         copy(contraction_sequences(bmps_cache)),
@@ -230,7 +240,25 @@ function switch_messages!(bmps_cache::BoundaryMPSCache, pe::PartitionEdge)
     return bmps_cache
 end
 
-partition_graph(bmps_cache::BoundaryMPSCache, p::Partition) = subgraph(supergraph(bmps_cache), p)
+partition_graph(bmps_cache::BoundaryMPSCache, p::Partition) = bmps_cache.partition_graphs[p]
+
+# A sweep of p only needs the messages entering p and, for a fit, the current
+# outgoing MPS. Share the read-only geometry and site tensors. Each worker writes
+# to its own message dictionary and contraction orders.
+function partition_workspace(cache::BoundaryMPSCache, p::Partition; fitting = nothing)
+    ms = default_messages(network(cache))
+    function take_messages(pe)
+        for e in sorted_edges(cache, pe)
+            haskey(messages(cache), e) && set!(ms, e, messages(cache)[e])
+        end
+    end
+    for q in neighbors(quotient(supergraph(cache)), parent(p))
+        take_messages(PartitionEdge(q, p))
+    end
+    isnothing(fitting) || take_messages(fitting)
+    return BoundaryMPSCache(network(cache), ms, supergraph(cache), cache.partition_graphs,
+        sorted_edges(cache), env_maxdim(cache), Dictionary{Pair, Vector}())
+end
 
 function update_partition!(bmps_cache::BoundaryMPSCache, partition::Partition; kwargs...)
     g = partition_graph(bmps_cache, partition)
@@ -258,8 +286,14 @@ end
 
 #Update the messages to be corrected within the given partitions
 function update_partitions!(bmps_cache::BoundaryMPSCache, partitions::Vector{<:Partition})
+    if length(partitions) < 2 || !runs_on_threads(network(bmps_cache))
+        for p in partitions
+            update_partition!(bmps_cache, p)
+        end
+        return bmps_cache
+    end
     updated = independent_map(network(bmps_cache), partitions) do p
-        cache = update_partition(bmps_cache, p)
+        cache = update_partition!(partition_workspace(bmps_cache, p), p)
         return [e => message(cache, e) for e in directed_edges(partition_graph(bmps_cache, p))]
     end
     for messages in updated, (e, m) in messages
@@ -388,11 +422,11 @@ function update_message!(
     return bmps_cache
 end
 
-# All the messages on a partition edge, and how to set them. The update changes other messages on the way,
-# so it works on a copy.
-function updated_message(alg::Algorithm, bmps_cache::BoundaryMPSCache, pe::PartitionEdge; kwargs...)
-    bmps_cache = update_message!(alg, copy(bmps_cache), pe)
-    return [message(bmps_cache, e) for e in sorted_edges(bmps_cache, pe)]
+# A fit changes other messages on the way. Only publish the fitted MPS.
+function updated_message(alg::Algorithm"fitting", cache::BoundaryMPSCache, pe::PartitionEdge)
+    work = partition_workspace(cache, src(pe); fitting = pe)
+    update_message!(alg, work, pe)
+    return [message(work, e) for e in sorted_edges(cache, pe)]
 end
 setmessage!(bmps_cache::BoundaryMPSCache, pe::PartitionEdge, M::Vector) = set_interpartition_message!(bmps_cache, M, pe)
 
@@ -513,25 +547,28 @@ function bmps_apply_inputs(bmps_cache::BoundaryMPSCache, pe::PartitionEdge; inco
 end
 
 # Update all the message tensors on an interpartition via the position-indexed zip-up apply.
-function update_message!(
+function updated_message(
         alg::Algorithm"zipup",
         bmps_cache::BoundaryMPSCache,
         pe::PartitionEdge;
         maxdim::Integer = env_maxdim(bmps_cache),
     )
     mpo, mps, right_inds = bmps_apply_inputs(bmps_cache, pe)
-    out = generic_apply(
+    return generic_apply(
         mpo, mps, right_inds;
         cutoff = alg.kwargs.cutoff, maxdim, normalize = alg.kwargs.normalize,
     )
-    return set_interpartition_message!(bmps_cache, out, pe)
+end
+
+function update_message!(alg::Algorithm"zipup", cache::BoundaryMPSCache, pe::PartitionEdge; kwargs...)
+    return setmessage!(cache, pe, updated_message(alg, cache, pe; kwargs...))
 end
 
 function vertex_scalar(bmps_cache::BoundaryMPSCache, partition::Partition)
     g = partition_graph(bmps_cache, partition)
     v = first(center(g))
     update_seq = postorder_edges(g, v)
-    bmps_cache = update_partition(bmps_cache, update_seq)
+    bmps_cache = update_partition!(partition_workspace(bmps_cache, partition), update_seq)
     return vertex_scalar(bmps_cache, v)
 end
 
@@ -600,7 +637,7 @@ function path_contract(
     g = partition_graph(cache, p)
 
     if !bmps_messages_up_to_date
-        cache = update_partition(cache, p)
+        cache = update_partition!(partition_workspace(cache, p), p)
     end
     denom = calculate_denom ? vertex_scalar(cache, first(vs)) : 0
     length(vs) == 1 && return contract_region(cache, vs, op_string_f), denom

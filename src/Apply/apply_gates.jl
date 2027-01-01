@@ -72,12 +72,17 @@ function apply_gate_sequence!(
     adapt_gate = tensor_adapter(ψ)
     truncation_errors = zeros(length(circuit))
     # other keywords can hold state, such as an `rng`, and then the gates go one by one
-    in_layers = batched || all(in(BATCHED_GATE_KWARGS), keys(apply_kwargs))
+    in_layers = batched || (runs_on_threads(ψ) && all(in(BATCHED_GATE_KWARGS), keys(apply_kwargs)))
     function apply_layer!()
         isempty(layer) && return
-        gates, supports = circuit[layer], gate_vertices[layer]
-        truncation_errors[layer] = batched ? apply_gate_layer!(ψ_bpc, gates, supports; apply_kwargs, batched) :
-            apply_disjoint_gates!(ψ_bpc, gates, supports; apply_kwargs)
+        if length(layer) == 1
+            i = only(layer)
+            _, truncation_errors[i] = apply_gate!(adapt_gate(circuit[i]), ψ_bpc; v⃗ = gate_vertices[i], apply_kwargs)
+        else
+            gates, supports = circuit[layer], gate_vertices[layer]
+            truncation_errors[layer] = batched ? apply_gate_layer!(ψ_bpc, gates, supports; apply_kwargs, batched) :
+                apply_disjoint_gates!(ψ_bpc, gates, supports; apply_kwargs, adapt_gate)
+        end
         union!(affected, layer_vertices)
         empty!(layer)
         empty!(layer_vertices)
@@ -121,9 +126,9 @@ end
 
 # Disjoint two-site gates leave each other's tensors and environments alone, so the result is that of
 # `apply_gate!` on each in turn.
-function apply_disjoint_gates!(ψ_bpc::BeliefPropagationCache, gates, supports; apply_kwargs)
+function apply_disjoint_gates!(ψ_bpc::BeliefPropagationCache, gates, supports;
+        apply_kwargs, adapt_gate = tensor_adapter(network(ψ_bpc)))
     ψ = network(ψ_bpc)
-    adapt_gate = tensor_adapter(ψ)
     updates = independent_map(k -> gate_update(adapt_gate(gates[k]), ψ_bpc, supports[k]; apply_kwargs), ψ, eachindex(gates))
     foreach((vs, new) -> set_gate_update!(ψ_bpc, vs, new), supports, updates)
     return Float64[last(new) for new in updates]

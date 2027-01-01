@@ -58,13 +58,15 @@ function symmetric_gauge(bp_cache::BeliefPropagationCache; kwargs...)
     return symmetric_gauge!(bp_cache; kwargs...)
 end
 
-function symmetric_gauge(tns::TensorNetworkState; cache_update_kwargs = (; maxiter = 40), kwargs...)
+default_gauge_update_kwargs() = (; maxiter = 40)
+
+function symmetric_gauge(tns::TensorNetworkState; cache_update_kwargs = default_gauge_update_kwargs(), kwargs...)
     return network(symmetric_gauge(converged_cache(Algorithm("bp"), tns; cache_update_kwargs); kwargs...))
 end
 
 symmetrize_and_normalize(bp_cache::BeliefPropagationCache; kwargs...) = symmetric_gauge(rescale(bp_cache); kwargs...)
 
-function symmetrize_and_bpnormalize(tns::TensorNetworkState; cache_update_kwargs = (; maxiter = 40), kwargs...)
+function symmetrize_and_bpnormalize(tns::TensorNetworkState; cache_update_kwargs = default_gauge_update_kwargs(), kwargs...)
     return network(symmetrize_and_normalize(converged_cache(Algorithm("bp"), tns; cache_update_kwargs); kwargs...))
 end
 

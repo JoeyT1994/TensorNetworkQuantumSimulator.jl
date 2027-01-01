@@ -71,6 +71,12 @@ function set_default_kwargs(alg::Algorithm"bp", bp_cache::BeliefPropagationCache
     return Algorithm("bp"; merge(kwargs, (; message_update_alg, batched))...)
 end
 
+# A quadratic form derives its bra from the ket. Only its operator occurs
+# once, so it can absorb the full scale, including the phase.
+rescale_layer(tn::AbstractTensorNetwork) = tn
+rescale_layer(tn::AbstractForm) = ket(tn)
+rescale_layer(tn::QuadraticForm) = operator(tn)
+
 function rescale_vertices!(
         bpc::BeliefPropagationCache,
         vertices::Vector
@@ -84,7 +90,7 @@ function rescale_vertices!(
             s = isreal(vn) ? sign(vn) : one(vn)
             setindex_preserve!(tn, tn[v] * s * inv(sqrt(vn)), v)
         else
-            layer = tn isa AbstractForm ? ket(tn) : tn
+            layer = rescale_layer(tn)
             setindex_preserve!(layer, layer[v] * inv(vn), v)
         end
     end

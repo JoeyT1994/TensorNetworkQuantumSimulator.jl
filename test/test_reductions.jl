@@ -92,10 +92,47 @@ end
     @test TN.contract(collect(leading)) ≈ TN.contract(collect(full))
 end
 
-@testset "Subnormal numbers" begin
-    tiny = floatmin(Float32)
-    @test iszero(TN.flush_subnormals(() -> tiny * only([0.5f0])))
-    @test_throws ErrorException TN.flush_subnormals(() -> error("stop"))
-    @test !get_zero_subnormals() && tiny * only([0.5f0]) > 0
+@testset "Leading SVD certifies the cut" begin
+    d, k = 160, 3
+    # Hide a dominant singular vector from the starting block. The other
+    # Ritz triplets can have zero residual even though the largest is missing.
+    Q = Matrix(qr(randn(Xoshiro(901), d, k + TN.LANCZOS_OVERSAMPLING)).Q)
+    v = randn(Xoshiro(1), d)
+    for _ in 1:2
+        v -= Q * (Q' * v)
+    end
+    normalize!(v)
+    M = I + v * v'
+    @test TN.leading_svd(M, k).S[1:k] ≈ [2, 1, 1]
+    # A rank-one matrix has an exact gap and converges in the first block.
+    rankone = zeros(d, d)
+    rankone[1, 1] = 1
+    @test TN.leading_svd(rankone, 1).S ≈ [1.0]
+    # An exact tie through maxdim must be visible to the truncation rule.
+    i, j, l = LT.Index(d), LT.Index(d), LT.Index(d)
+    A = LT.from_array(Matrix{Float64}(I, d, d), [i, l])
+    spectrum = [1.; 0.7; fill(0.25, 4); zeros(d - 6)]
+    B = LT.from_array(Matrix(Diagonal(spectrum)), [l, j])
+    _, _, w = TN.projector_pair([A], [B], [l], 4)
+    @test LT.dim(w) == 2
+
+    # The same tie inside a charge sector must survive the global cutoff.
+    leg() = LT.new_index(d + 1; symmetry = "U1", charges = [zeros(Int, d); 1])
+    i, j = leg(), leg()
+    C = LT.from_array(Matrix(Diagonal([spectrum; 0.1])), [i, LT.dag(j)])
+    trunc = TN.truncation_strategy(; maxdim = 4, rtol = 1.0e-12)
+    _, S, _ = TN.truncated_svd(C, [i]; trunc, matrix_svd = M -> TN.leading_svd(M, 4))
+    @test TN.diagonal(S) ≈ [1.0, 0.7]
+end
+
+@testset "A subnormal local norm can belong to a normalized state" begin
+    for T in (Float32, Float64)
+        ψ = zerostate(T, chain(2))
+        c = sqrt(floatmin(T) / 2)
+        ψ[1] = c * ψ[1]
+        ψ[2] = inv(c) * ψ[2]
+        @test norm_sqr(ψ; alg = "bp") ≈ 1
+        @test expect(ψ, ("Z", 1); alg = "bp") ≈ 1
+    end
 end
 end

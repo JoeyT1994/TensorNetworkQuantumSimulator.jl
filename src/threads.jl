@@ -10,25 +10,11 @@ runs_on_threads(tn) = map_workers() > 1 && !haskey(task_local_storage(), :inside
 among the Julia threads, so `f` must not write to anything that they share.
 """
 function independent_map(f, tn, xs)
-    runs_on_threads(tn) && length(xs) > 1 || return with_kernel_workspace(() -> flush_subnormals(() -> map(f, xs)))
+    # A callback may yield to another task on the same thread. Leave the thread's
+    # floating-point mode alone, including when a local norm is subnormal.
+    length(xs) > 1 && runs_on_threads(tn) || return with_kernel_workspace(() -> map(f, xs))
     # the calls must not use `threaded_map` themselves: they would share its scratch buffers
-    return threaded_map(x -> task_local_storage(() -> flush_subnormals(() -> f(x)), :inside_independent_map, true), xs)
-end
-
-# Run `f()` with numbers below the normal range of their type set to zero. Environments of weakly entangled
-# states are full of them, in single precision above all, and they slow matrix products down 30 times. The
-# setting belongs to the thread, so the task has to stay on it. It does not reach the threads of BLAS.
-function flush_subnormals(f)
-    task = current_task()
-    sticky, flushing = task.sticky, get_zero_subnormals()
-    task.sticky = true
-    set_zero_subnormals(true)
-    try
-        return f()
-    finally
-        set_zero_subnormals(flushing)
-        task.sticky = sticky
-    end
+    return threaded_map(x -> task_local_storage(() -> f(x), :inside_independent_map, true), xs)
 end
 
 const SHARED_LOCK = ReentrantLock()

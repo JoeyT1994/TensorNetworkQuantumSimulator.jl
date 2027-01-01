@@ -2,8 +2,11 @@
 # array whose last dimension runs over tensors of one shape, so that one device call serves them all.
 using .TensorInterface: batched_mul, batched_qr!, qr_factors, reflectors, batched_device, threaded_slices, wrap_array, release!
 
-# A reference array on the device of the network.
-device_reference(tn) = TensorInterface.array(tn[first(vertices(tn))])
+# Use the stored entries directly. Converting a graded tensor to an array would
+# allocate every zero block just to find out which device holds it.
+device_reference(tn) = device_storage(tn[first(vertices(tn))])
+device_storage(t::Tensor) = t.data
+device_storage(t) = TensorInterface.array(t)
 device_reference(form::AbstractForm) = device_reference(ket(form))
 
 # Stack equally sized arrays along a new last dimension, on the device of `ref` with scalar type `T`.
