@@ -2,19 +2,20 @@
 
 ## Building Circuits
 
-A circuit is a `Vector` of gates to be applied sequentially. Each gate is specified as a tuple `(gate_string, vertices, parameter)` or `(gate_string, vertices)` if no parameter is associated with that gate. For gates that take more than one parameter (e.g. `"xx_plus_yy"`), pass a tuple: `(gate_string, vertices, (θ, β))`.
+A circuit is a vector of gate tensors or tuples. Use `(name, vertices)` for a
+fixed gate and `(name, vertices, parameter)` for a rotation. For a gate with
+several parameters, pass a tuple, e.g. `("xx_plus_yy", edge, (θ, β))`.
+
+For example, one second-order Trotter step of the transverse-field Ising model:
 
 ```julia
-layer = []
-# Single-site rotations
-append!(layer, ("Rx", [v], 2 * hx * dt) for v in vertices(g))
-append!(layer, ("Rz", [v], 2 * hz * dt) for v in vertices(g))
+using TensorNetworkQuantumSimulator
 
-# Two-site gates, grouped by edge coloring for maximum BP update efficiency when using `apply_gates`
-ec = edge_color(g, 4)  # 4 = coordination number of the square lattice
-for colored_edges in ec
-    append!(layer, ("Rzz", pair, 2 * J * dt) for pair in colored_edges)
-end
+g = grid((5, 5))
+J, hx, dt = -1, 0.5, 0.02
+field = [("Rx", [v], hx * dt) for v in vertices(g)]
+bonds = [("Rzz", e, 2 * J * dt) for group in edge_coloring(g) for e in group]
+circuit = [field; bonds; field]
 ```
 
 ### Circuits from qiskit (OpenQASM)
@@ -23,12 +24,53 @@ Circuits written in qiskit or exported as OpenQASM 2 convert to a `Circuit` cont
 
 ### Edge Coloring
 
-The `edge_color` function partitions edges into groups of non-overlapping edges. Non-overlapping gates within a group are applied without requiring intermediate BP cache updates, which is significantly more efficient. An edge coloring into `k` groups is always possible on a bipartite graph of degree `k` so in that case the second argument should be the coordination number (maximum vertex degree) of the graph:
+Use [`edge_coloring(g)`](graphs.md#Edge-Coloring) to group gates on disjoint bonds.
+
+## Hamiltonians and time evolution
+
+`trotter_gates` builds the same step from a `Hamiltonian`, which can also be measured.
 
 ```julia
-ec = edge_color(g, 4)   # square lattice (degree 4)
-ec = edge_color(g, 3)   # hexagonal / heavy-hex lattice (degree 3)
-ec = edge_color(g, 6)   # 3D cubic lattice (degree 6)
+using TensorNetworkQuantumSimulator
+
+g = grid((5, 5))
+ψ = zerostate(g)
+H = Hamiltonian("TFI", g; J = -1, hx = 0.5)
+gates = trotter_gates(H, siteinds(ψ), -0.02im)
+ψ, errors = apply_gates(gates, ψ; apply_kwargs = (; maxdim = 16))
+E = expect(ψ, H; alg = "bp")
+```
+
+Pass `-dt` instead of `-im * dt` for imaginary time. Gates are grouped with
+`edge_coloring`, or pass your own groups with `edge_groups`.
+
+```julia
+H = Hamiltonian("XYZ", g; Jx = 1, Jy = 0.8, Jz = 1.2)
+H += ("Sz", (3, 3), 0.1)  # local field at the centre
+```
+
+XYZ, XXZ and Heisenberg use spin operators. For spin 1/2, `Sx = X/2`, so
+`SxᵢSxⱼ = XᵢXⱼ/4`. Couplings and fields can also vary across the graph,
+as in `Hamiltonian("TFI", g; J = e -> randn(), hx = v -> 0.1 * first(v))`.
+
+For a custom model, start from `Hamiltonian(g)` and add terms in the
+[observable notation](expectation_values.md).
+
+```julia
+s = siteinds("Boson", g; nmax = 4)
+H = Hamiltonian(g)
+for e in edges(g)
+    push!(H, (["Adag", "A"], e, -1))
+    push!(H, (["A", "Adag"], e, -1))
+end
+gates = trotter_gates(H, s, -0.02)  # imaginary time
+```
+
+`trotter_gates` supports on-site and nearest-neighbour terms.
+
+```@docs
+Hamiltonian
+trotter_gates
 ```
 
 ## Applying Gates
@@ -42,26 +84,26 @@ apply_kwargs = (; maxdim = 10, cutoff = 1e-10, normalize_tensors = true)
 ψ, errors = apply_gates(circuit, ψ; apply_kwargs)
 
 # Apply to a BeliefPropagationCache (reuses existing messages)
-ψ_bpc = BeliefPropagationCache(ψ)
+ψ_bpc = update(BeliefPropagationCache(ψ))
 ψ_bpc, errors = apply_gates(circuit, ψ_bpc; apply_kwargs)
 ```
 
 ### Keyword Arguments
 
-- `apply_kwargs`: A `NamedTuple` controlling bond dimension truncation:
-  - `maxdim`: Maximum bond dimension after SVD truncation.
-  - `cutoff`: Singular value cutoff for truncation.
-  - `normalize_tensors`: Whether to locally normalize tensors after each gate application (recommended for numerical stability).
-- `cache_update_kwargs`: Keyword arguments controlling the BP message update between overlapping gate groups.
-- `update_cache`: Whether to update BP messages between gate groups (default `true`).
+- `apply_kwargs` controls the local SVD and normalization.
+  - `maxdim` caps the number of singular values kept on a bond.
+  - `cutoff` is the maximum relative weight of squared singular values to discard.
+  - `normalize_tensors` normalizes each updated tensor (default `true`).
+- `cache_update_kwargs` controls the BP updates.
+- `batched` applies disjoint gates together. It is on by default for CUDA and off for CPU calculations. See [GPU Support](advanced.md#GPU-Support).
+  On the CPU, disjoint gates run on the [Julia threads](advanced.md#Threads-on-the-CPU) instead.
+- `update_cache` sets whether to rerun BP between groups of gates (default `true`).
 
 ### Return Values
 
-`apply_gates` returns a tuple `(ψ_updated, errors)` where:
-- `ψ_updated` is the updated state (or cache).
-- `errors` is a vector of truncation errors, one per gate.
-
-The product `prod(1 .- errors)` tracks the weights retained by the local SVDs and is an approximate fidelity. It gives no general bound on it, however.
+`apply_gates` returns the updated state or cache and one error per gate.
+Each error is the relative weight discarded in that SVD, and `prod(1 .- errors)` estimates
+the fidelity.
 
 ## Simple Update Algorithm
 
@@ -80,7 +122,9 @@ Single-site gates are applied by direct contraction with the site tensor (no tru
 
 ## Full Update Algorithm
 
-On planar graphs, two-site gates can instead be applied by the _full update_: each bond is truncated to maximise the fidelity of the result in a CTMRG environment of the bond, which accounts for the loops of the network that the BP environment of simple update leaves out. It costs more per gate, but stays accurate for longer in an evolution.
+On planar graphs, two-site gates can instead be applied by the _full update_ [[Jordan2008]](index.md#references) [[Lubasch2014]](index.md#references) [[Phien2015]](index.md#references): each bond is truncated to maximise the fidelity of the result in a CTMRG environment of the bond, which accounts for the loops of the network that the BP environment of simple update leaves out. It costs more per gate, but stays accurate for longer in an evolution.
+
+![Full update algorithm](full_update.svg)
 
 ```julia
 # maxdim: bond dimension of the state; env_maxdim: bond dimension of the CTMRG environment
@@ -89,7 +133,7 @@ On planar graphs, two-site gates can instead be applied by the _full update_: ea
 # or carry the CTMRG environment between calls, e.g. to measure between Trotter steps
 cache = CTMRGCache(ψ, 16)
 for step in 1:nsteps
-    cache, diagnostics = apply_gates_full_update(trotter_step, cache; maxdim = 4)
+    global cache, diagnostics = apply_gates_full_update(trotter_step, cache; maxdim = 4)
     cache = update(cache; maxiter = 100)
     z = expect(cache, [("Z", [v]) for v in vertices(ψ)])
 end
@@ -105,7 +149,14 @@ For each two-site gate:
 
 The environment is updated before any two-site gate that acts on a tensor changed since the last update, so a layer of gates on disjoint bonds shares one environment. With the default `cutoff = nothing`, a gate whose bond can hold the result without truncation (as while bonds grow from a product state) is applied exactly, with no environment. A gate whose environment is unhealthy (its `negativity` or `nonhermiticity` above the thresholds in `health`) is applied by a plain truncated SVD instead.
 
-`diagnostics` has an entry for each two-site gate, including its `fidelity` in the environment (`NaN` if it fell back to the plain SVD), the `negativity` and `nonhermiticity` of `N`, the number of `sweeps`, and whether it used an `environment` and whether it fell back (`fallback`). The product of the fidelities estimates the fidelity accumulated over the circuit; as each is local to its environment, it tends to overestimate the global one.
+`diagnostics` has an entry for each two-site gate, with
+
+- `fidelity`, in the environment of the bond (`NaN` if the gate fell back to the plain SVD),
+- `negativity` and `nonhermiticity` of `N`,
+- `sweeps`, the number of sweeps,
+- `environment` and `fallback`, whether the gate used an environment and whether it fell back.
+
+The product of the fidelities estimates the fidelity accumulated over the circuit. Each is local to its environment, so it tends to overestimate the global one.
 
 Truncation by full update is also available as `truncate(ψ; alg = "ctmrg", maxdim, env_maxdim)`.
 

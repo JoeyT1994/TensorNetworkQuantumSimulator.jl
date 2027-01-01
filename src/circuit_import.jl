@@ -17,6 +17,15 @@ end
 
 build_graph_from_circuit(circuit::Circuit) = build_graph_from_circuit(circuit.gates; qubits = circuit.qubits)
 
+# The graph induced by a circuit whose entries are (gate, vertices, optional parameter):
+# one vertex per qubit and an edge for every pair that a two-site gate couples.
+gate_support(e::Edge) = (src(e), dst(e))
+gate_support(vs) = vs
+function build_graph_from_circuit(circ::Vector; qubits = nothing)
+    supports = (gate_support(gate[2]) for gate in circ)
+    return isnothing(qubits) ? interaction_graph(supports) : interaction_graph(supports; vertices = qubits)
+end
+
 function apply_gates(circuit::Circuit, ψ::Union{TensorNetworkState, BeliefPropagationCache}; kwargs...)
     all(v -> has_vertex(graph(ψ), v), circuit.qubits) ||
         throw(ArgumentError("the state must contain every declared qubit of the circuit"))
@@ -49,7 +58,7 @@ function add_gate!(circuit::ImportedCircuit, name, params, qubits)
     canon = canonical_gate_name(name)
     isnothing(canon) && return false
     spec = GATES[canon]
-    haskey(get(OPERATORS, (length(qubits), 2), Dict()), spec.opname) ||
+    has_operator("Qubit", spec.opname, length(qubits)) ||
         throw(ArgumentError("gate \"$name\" does not act on $(length(qubits)) qubit(s)"))
     length(params) == length(spec.paramkeys) || throw(ArgumentError(
         "gate \"$name\" takes $(length(spec.paramkeys)) parameter(s), got $(length(params))"

@@ -1,32 +1,30 @@
 using TensorNetworkQuantumSimulator
 using LinearAlgebra: norm
+using Random: seed!
 
-using Random
-Random.seed!(1634)
+# BP is exact on a chain. How much do short loops matter on a lattice?
+function compare_loop_corrections(g, max_configuration_size; bond_dimension = 3)
+    ψ = random_tensornetworkstate(ComplexF32, g, "S=1/2"; bond_dimension)
 
-function main()
-    nx, ny = 4, 4
-    χ = 3
-    gs = [
-        (named_grid((nx, 1)), "line", 0),
-        (named_hexagonal_lattice_graph(nx, ny), "hexagonal", 6),
-        (named_grid((nx, ny)), "square", 4),
-    ]
-    for (g, g_str, smallest_loop_size) in gs
-        println("Testing for $g_str lattice with $(nv(g)) vertices")
-        ψ = random_tensornetworkstate(ComplexF32, g, "S=1/2"; bond_dimension = χ)
-
-        ψ = normalize(ψ; alg = "bp")
-
-        norm_bp = norm(ψ; alg = "bp")
-        norm_loopcorrected = norm(ψ; alg = "loopcorrections", max_configuration_size = 2 * (smallest_loop_size) - 1)
-        norm_exact = norm(ψ; alg = "exact")
-
-        println("Bp Value for norm is $norm_bp")
-        println("1st Order Loop Corrected Value for norm is $norm_loopcorrected")
-        println("Exact Value for norm is $norm_exact")
-    end
-    return
+    # Make the BP norm one. Any difference from the exact norm is now easy to see.
+    ψ = normalize(ψ; alg = "bp")
+    bp = real(norm(ψ; alg = "bp"))
+    corrected = real(norm(ψ; alg = "loopcorrections", max_configuration_size))
+    exact = real(norm(ψ; alg = "exact"))
+    return (; bp, corrected, exact)
 end
 
-main()
+function show_norms(name, g, max_configuration_size)
+    result = compare_loop_corrections(g, max_configuration_size)
+    println("\n$name lattice, $(nvertices(g)) sites")
+    println("BP norm             ", result.bp)
+    println("With short loops    ", result.corrected)
+    println("Exact norm          ", result.exact)
+end
+
+seed!(1634)
+show_norms("Line", grid((4, 1)), 0)
+
+# Include loops shorter than two hexagons (12 edges) or two squares (8 edges).
+show_norms("Hexagonal", hexagonal_lattice(4, 4), 11)
+show_norms("Square", grid((4, 4)), 7)

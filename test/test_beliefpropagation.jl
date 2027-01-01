@@ -1,5 +1,6 @@
 @eval module $(gensym())
-using ITensors: datatype, norm
+using TensorNetworkQuantumSimulator: datatype
+using LinearAlgebra: norm
 using Random
 using TensorNetworkQuantumSimulator
 using Test: @testset, @test
@@ -8,7 +9,7 @@ const TNQS = TensorNetworkQuantumSimulator
 
 @testset "Test BP" begin
     Random.seed!(123)
-    g = named_comb_tree((3, 3))
+    g = comb_tree((3, 3))
 
     #BP Cache
     for eltype in [Float32, Float64, ComplexF32, ComplexF64]
@@ -62,7 +63,7 @@ end
 
 @testset "Test contraction sequence cache clearing" begin
     Random.seed!(456)
-    g = named_comb_tree((3, 3))
+    g = comb_tree((3, 3))
 
     # Test that sequences are empty before update
     ψ = random_tensornetworkstate(Float64, g; bond_dimension = 2)
@@ -75,7 +76,7 @@ end
 end
 
 @testset "Test setting multiple messages" begin
-    g = named_path_graph(2)
+    g = chain(2)
     tn = random_tensornetwork(Float64, g; bond_dimension = 2)
     bpc = BeliefPropagationCache(tn)
     e = first(edges(g))
@@ -88,10 +89,10 @@ end
 
 @testset "BP uses the fused kernels, which match the generic contraction" begin
     Random.seed!(1)
-    ψ = random_tensornetworkstate(ComplexF64, named_grid((3, 3)); bond_dimension = 2)
+    ψ = random_tensornetworkstate(ComplexF64, grid((3, 3)); bond_dimension = 2)
     bpc = update(BeliefPropagationCache(ψ))
     v = (2, 2)
-    incoming = TNQS.incoming_messages(bpc, v; ignore_edges = (NamedEdge((2, 3) => v),))
+    incoming = TNQS.incoming_messages(bpc, v; ignore_edges = (Edge((2, 3) => v),))
     fast = TNQS.norm_message_kernel(ψ, v, incoming)
     @test !isnothing(fast)
     ts = [incoming; TNQS.bp_factors(ψ, v)]
@@ -102,8 +103,21 @@ end
 @testset "Loop corrections are exact on a single loop" begin
     # On one cycle the loop series ends after the loop itself: BP times (1 + its weight) is exact.
     Random.seed!(5)
-    ψ = random_tensornetworkstate(ComplexF64, named_grid((2, 2)); bond_dimension = 2)
+    ψ = random_tensornetworkstate(ComplexF64, grid((2, 2)); bond_dimension = 2)
     @test norm_sqr(ψ; alg = "loopcorrections", max_configuration_size = 4) ≈ norm_sqr(ψ; alg = "exact")
+    cache_update_kwargs = (; maxiter = 500, tolerance = 1.0e-14)
+    ϕ, _ = apply_gates([("Rx", [v], 0.3) for v in vertices(ψ)], ψ)
+    @test inner(ϕ, ψ; alg = "loopcorrections", max_configuration_size = 4, cache_update_kwargs) ≈ inner(ϕ, ψ; alg = "exact")
+
+    # changing the sign of a tensor changes only the sign of the result, also if two vertices of a loop
+    # share an edge that is not in it
+    tn = ising_partitionfunction(grid((2, 3)), 0.3)
+    negated = copy(tn)
+    negated[(1, 2)] = -1 * tn[(1, 2)]
+    for (network, sign) in ((tn, 1), (negated, -1))
+        cache = update(BeliefPropagationCache(network); cache_update_kwargs...)
+        @test TNQS.loopcorrected_partitionfunction(cache, 7) ≈ sign * contract(tn; alg = "exact")
+    end
 end
 
 end

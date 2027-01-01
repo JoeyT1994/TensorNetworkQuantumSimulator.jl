@@ -17,6 +17,10 @@ BP-based sampling is also available and works on non-planar graphs, but scales q
 bitstrings = sample(ψ, 100; alg = "bp")
 ```
 
+On a graph with loops, BP samples can violate a symmetry of the state. Boundary MPS samples never do.
+
+For reproducible samples, call `Random.seed!` before sampling the same state. Each sample gets its own random number generator. By default, CPU sampling keeps the same BP sweep order when you change the number of Julia threads, both for the initial environment and after each projection. Explicitly enabling batched BP can change the conditional probabilities on graphs with loops.
+
 ## Directly Certified Sampling
 
 Samples are drawn from an approximate distribution ``q(x)`` and for each sample ``\langle x|\psi\rangle`` is calculated on-the-fly to estimate ``p(x)/q(x)``:
@@ -29,7 +33,7 @@ results = sample_directly_certified(ψ, 100;
 ```
 
 Each result is a `NamedTuple` with fields:
-- `poverq`: Approximate value of ``p(x)/q(x)`` for the sampled bitstring ``x``.
+- `poverq`: Approximate value of ``p(x)/q(x)`` for the sampled bitstring ``x``, with ``p(x) = |⟨x|ψ⟩|^2``. With exact environments it is the same for every sample, so its spread shows the error.
 - `logq`: Log probability of drawing the bitstring under ``q``.
 - `bitstring`: The sampled bitstring as a `Dictionary` mapping vertices to configurations (0, 1, ..., d-1).
 

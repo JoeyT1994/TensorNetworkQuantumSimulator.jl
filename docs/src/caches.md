@@ -2,7 +2,7 @@
 
 ![Environment caches overview](caches_overview.svg)
 
-The central data structures in TensorNetworkQuantumSimulator.jl are the `BeliefPropagationCache`, the `BoundaryMPSCache` and the `CTMRGCache`, all subtypes of `AbstractBeliefPropagationCache`. Each wraps a tensor network together with auxiliary _message_ tensors that encode approximate environment information — the effective contribution of the rest of the network as seen from each bond. Understanding what these caches store, how they are updated, and when to use each is key to getting the most out of the package.
+`BeliefPropagationCache`, `BoundaryMPSCache` and `CTMRGCache` each hold a tensor network together with _message_ tensors. A message on a bond approximates the rest of the network as seen from that bond. This page explains what each cache stores, how it is updated and [when to use which](#Choosing-between-BP,-Boundary-MPS-and-CTMRG).
 
 ## Belief Propagation Cache
 
@@ -11,32 +11,32 @@ The central data structures in TensorNetworkQuantumSimulator.jl are the `BeliefP
 A `BeliefPropagationCache` holds:
 
 1. **The tensor network** (`network`): a `TensorNetwork` or `TensorNetworkState` whose tensors live on the vertices of a graph.
-2. **Messages** (`messages`): a `Dictionary` mapping each directed edge ``e = (u \to v)`` to a message tensor. These messages form a basis with which to approximate the contraction of the entire network down to the given edge. In the case of a `TensorNetworkState` $\vert \psi \rangle$ the messages reflect the contraction of the norm $\langle \psi \vert \psi \rangle$ around that edge.
-3. **An edge sequence** (`edge_sequence`): the order in which edges are visited during each BP iteration. Computed once from a forest cover of the graph [[Tindall2023]](index.md#references) and reused across iterations. Custom orders may slightly affect performance or the fixed point found --- although often the algorithm is robust to these choices.
-4. **A contraction sequence cache** (`contraction_sequences`): a `Dictionary` that caches the optimal tensor contraction orderings discovered during message updates. This avoids recomputing contraction sequences when the local tensor structure hasn't changed and many iterations of BP are run. The cache is populated during each call to `update` and cleared at the start and end of every update to prevent stale sequences from leaking across operations.
+2. **Messages** (`messages`): a `Dictionary` mapping each directed edge ``e = (u \to v)`` to a message tensor. It approximates the contraction of everything on the side of ``u``. For a `TensorNetworkState` ``|\psi\rangle`` that is the contraction of the norm ``\langle\psi|\psi\rangle``.
+3. **An edge sequence** (`edge_sequence`): the order in which BP visits the edges, from a forest cover of the graph [[Tindall2023]](index.md#references). Another order can change the speed and occasionally the fixed point. On a GPU or several threads, BP uses an order that updates many messages at once.
+4. **Contraction sequences** (`contraction_sequences`): the best order of the contractions for each message, kept during an `update`.
 
 ### How belief propagation works
 
-BP is an iterative message-passing algorithm [[Alkabetz2021]](index.md#references), [[Tindall2023]](index.md#references) for tensor network contraction. On each iteration, every directed edge ``e = (u \to v)`` updates its message by contracting the local tensor(s) at vertex ``u`` with all incoming messages _except_ the one from ``v``:
+BP is an iterative message-passing algorithm [[Leifer2008]](index.md#references), [[Alkabetz2021]](index.md#references), [[Tindall2023]](index.md#references) for tensor network contraction. On each iteration, every directed edge ``e = (u \to v)`` updates its message by contracting the local tensor(s) at vertex ``u`` with all incoming messages _except_ the one from ``v``:
 
 ```math
 m_{u \to v}^{(t+1)} = \text{contract}\bigl(\text{factors}(u),\; \{m_{w \to u}^{(t)} : w \in \mathcal{N}(u) \setminus v\}\bigr)
 ```
 
-On a tree graph, BP converges in a single sweep (messages propagate from leaves to root and back). On loopy graphs, messages are iterated until convergence or a maximum number of iterations is reached.
+On a tree graph, BP is exact and converges in a single sweep (messages propagate from leaves to root and back). On loopy graphs, messages are iterated until convergence or a maximum number of iterations is reached.
 
-### How the BP cache is used effectively 
+### What it is used for
 
-- **Gate application**: Wrapping your `TensorNetworkState` in a `BeliefPropagationCache` before calling `apply_gates` allows the cache to persist across Trotter steps and supports intermediate measurements. If a bare state is passed instead, `apply_gates` constructs the cache internally, runs the circuit, and unwraps the state before returning. The simple update algorithm uses BP messages as approximate environments during SVD truncation, and the cache is refreshed automatically between groups of overlapping gates.
-- **Fast expectation values**: Once the messages have converged, computing ``\langle O \rangle`` only requires contracting the local tensors around the observable's support together with the relevant incoming messages — an operation whose cost is independent of system size and trivially parallelizable with a converged cache.
-- **As a prerequisite for other operations**: If a `TensorNetworkState` is wrapped in a `BoundaryMPSCache` it is, by default, first transformed into the symmetric gauge [[Tindall2023]](index.md#references) which is helpful for numerical stability.
+- **Applying gates**: The messages are the environments in which simple update truncates a bond. `apply_gates` updates them between groups of overlapping gates. Pass it a cache rather than a state to keep the messages from one Trotter step to the next and to measure in between.
+- **Expectation values**: With converged messages, ``\langle O \rangle`` only needs the tensors where ``O`` acts and the messages into them. The cost does not depend on the size of the system.
+- **Gauging**: By default, a state is brought into the symmetric gauge [[Tindall2023]](index.md#references) before boundary MPS, for numerical stability.
 
 ### Basic usage
 
 ```julia
 using TensorNetworkQuantumSimulator
 
-g = named_grid((5, 5))
+g = grid((5, 5))
 ψ = random_tensornetworkstate(ComplexF64, g; bond_dimension = 4)
 
 # Construct and converge the cache
@@ -98,15 +98,15 @@ The symmetric gauge transforms the tensors in the network so that all BP message
 A `BoundaryMPSCache` holds:
 
 1. **The tensor network** (`network`): a `TensorNetwork` or `TensorNetworkState` whose tensors live on the vertices of a graph.
-2. **Messages** (`messages`): a `Dictionary` mapping directed _partition_ edges to MPS tensors. Unlike BP messages (which are uncorrelated with each other — i.e. they don't share common indices), boundary MPS messages do and the messages along a row / column cut of the network connect together to form an implicit MPS.
-3. **A partitioned graph** (`supergraph`): a `PartitionedGraph` that encodes how the 2D lattice has been partitioned into rows or columns.
-4. **Sorted edges** (`sorted_edges`): for each partition edge, the ordered list of underlying graph edges, which determines the MPS structure and is reused for efficiency.
-5. **MPS bond dimension** (`env_maxdim`): the maximum dimension of the index connecting up the message tensors into an implicit MPS, controlling the accuracy–cost tradeoff.
-6. **A contraction sequence cache** (`contraction_sequences`): same role as in the BP cache.
+2. **Messages** (`messages`): a `Dictionary` of message tensors, as for BP. The messages between two neighbouring rows (or columns) also share indices with each other, so together they form an MPS.
+3. **A partitioned graph** (`supergraph`): how the lattice is divided into rows or columns.
+4. **Sorted edges** (`sorted_edges`): the edges between each two neighbouring rows or columns, in the order of the MPS.
+5. **MPS bond dimension** (`env_maxdim`): the largest dimension of the indices between the messages. Larger is more accurate and costs more.
+6. **Contraction sequences** (`contraction_sequences`): as for BP.
 
 ### How boundary MPS contraction works
 
-The boundary MPS algorithm contracts a 2D tensor network by sweeping across the partitions (columns or rows) sequentially. At each step, the boundary — an MPS approximation of everything contracted so far — is updated by fitting a new MPS to the application of the next column of tensors to the current MPS. The MPS bond dimension controls how accurately this boundary MPS is represented.
+The boundary MPS algorithm [[Verstraete2004]](index.md#references) [[Verstraete2008]](index.md#references) contracts a 2D tensor network by sweeping across the partitions (columns or rows) sequentially. At each step, the boundary — an MPS approximation of everything contracted so far — is updated by fitting a new MPS to the application of the next column of tensors to the current MPS. The MPS bond dimension controls how accurately this boundary MPS is represented.
 
 The key steps are:
 
@@ -156,7 +156,7 @@ sz = expect(ψ, ("Z", (3, 3)); alg = "boundarymps", env_maxdim = 16, partition_b
 
 ### What it stores
 
-A `CTMRGCache` holds corner transfer matrix (CTMRG) environments [[Woolls2026]](index.md#references) for a tensor network on any **planar** graph: square, hexagonal, triangular, kagome, Penrose tilings and so on. Every inner face of the graph carries a ring of _corner_ tensors, one per vertex of the face, and every directed edge carries a _message_ tensor. Each of these is the contraction of a region of the network, and the cuts between regions are truncated to a bond dimension `env_maxdim`. The environment of a vertex or edge is then its incoming messages together with the corners around it. The vertices need positions in the plane: by default the vertex names are used as coordinates, as for `named_grid` and the other lattice constructors, otherwise pass `positions = Dict(v => (x, y), ...)`.
+A `CTMRGCache` holds corner transfer matrix (CTMRG) environments [[Nishino1996, Orus2009, Fishman2018, Woolls2026]](index.md#references) for a tensor network on any **planar** graph: square, hexagonal, triangular, kagome, Penrose tilings and so on. Every inner face of the graph carries a ring of _corner_ tensors, one per vertex of the face, and every directed edge carries a _message_ tensor. Each of these is the contraction of a region of the network, and the cuts between regions are truncated to a bond dimension `env_maxdim`. The environment of a vertex or edge is then its incoming messages together with the corners around it. The vertices need positions in the plane: by default the vertex names are used as coordinates, as for `grid` and the other lattice constructors, otherwise pass `positions = Dict(v => (x, y), ...)`.
 
 The order in which the corners and messages are updated is worked out from the geometry when the cache is built, and is checked to give the exact contraction at large enough `env_maxdim`.
 
@@ -200,6 +200,8 @@ Observables can act on one vertex or on the two ends of an edge.
 ### Projectors
 
 `CTMRGCache(ψ, env_maxdim; projector = :svd)` chooses how the cuts are truncated. The default, `:svd`, keeps the best approximation (a truncated SVD) of the two enlarged corners on either side of each cut. `projector = :eig` (experimental) truncates the cuts of a face together, keeping the dominant eigenvalues of the ring of corners around it; it is often more accurate when `env_maxdim` is small relative to the entanglement of the state, but is not available on graphs that need more general corner updates (such as kagome lattices or large Penrose tilings).
+
+For large matrices and small `env_maxdim`, the native `:svd` projector first tries to compute just the leading singular vectors. It falls back to a full SVD if the iteration fails to converge or cannot rule out a missed singular value or a tie at the cutoff, as when the singular values decay slowly.
 
 ## Choosing between BP, Boundary MPS and CTMRG
 

@@ -1,12 +1,14 @@
 using Dictionaries: Dictionary
-using Graphs: Graphs
-using NamedGraphs: NamedGraphs, add_edge!, incident_edges, rem_edges!
 using Adapt
 
 #TODO: Make this show() nicely.
-struct TensorNetwork{V} <: AbstractTensorNetwork{V}
-    tensors::Dictionary{V, Tensor}
-    graph::NamedGraph{V}
+struct TensorNetwork{V, T} <: AbstractTensorNetwork{V}
+    tensors::Dictionary{V, T}
+    graph::Graph{V}
+    function TensorNetwork(tensors::Dictionary{V, T}, graph::Graph{V}) where {V, T}
+        index_type(T)   # throws unless T is a tensor type
+        return new{V, T}(tensors, graph)
+    end
 end
 
 graph(tn::TensorNetwork) = tn.graph
@@ -15,12 +17,12 @@ tensors(tn::TensorNetwork) = tn.tensors
 Base.getindex(tn::TensorNetwork, v) = getindex(tensors(tn), v)
 
 function TensorNetwork(tensors::Dictionary)
-    g = NamedGraph(keys(tensors))
+    g = Graph(keys(tensors))
     vs = collect(vertices(g))
     for (i, v) in enumerate(vs)
         for vp in vs[(i + 1):length(vs)]
             if !isempty(commoninds(tensors[v], tensors[vp]))
-                add_edge!(g, NamedEdge(v => vp))
+                add_edge!(g, Edge(v => vp))
             end
         end
     end
@@ -29,48 +31,49 @@ end
 
 Base.copy(tn::TensorNetwork) = TensorNetwork(copy(tensors(tn)), copy(graph(tn)))
 
-function TensorNetwork(tensors::Vector{<:Tensor})
+function TensorNetwork(tensors::Vector)
     return TensorNetwork(Dictionary([i for i in 1:length(tensors)], tensors))
 end
 
-function NamedGraphs.rem_vertex!(tn::TensorNetwork, v)
-    NamedGraphs.rem_vertex!(graph(tn), v)
+function remove_vertex!(tn::TensorNetwork, v)
+    remove_vertex!(graph(tn), v)
     delete!(tensors(tn), v)
     return tn
 end
 
-function add_tensor!(tn::TensorNetwork, tensor::Tensor, v)
+function add_tensor!(tn::TensorNetwork, tensor, v)
     vs = collect(vertices(tn))
     g = graph(tn)
     if !has_vertex(g, v)
         add_vertex!(g, v)
     else
-        rem_edges!(g, incident_edges(g, v; dir = :in))
+        remove_edges!(g, incident_edges(g, v; dir = :in))
     end
     ts = tensors(tn)
     set!(ts, v, tensor)
     for vp in vs
         if !isempty(commoninds(ts[v], ts[vp])) && v != vp
-            add_edge!(g, NamedEdge(v => vp))
+            add_edge!(g, Edge(v => vp))
         end
     end
     return tn
 end
 
 function bp_factors(tn::TensorNetwork, vertex)
-    return Tensor[tn[vertex]]
+    return [tn[vertex]]
 end
 
 function bp_factors(tn::TensorNetwork, vertices::Vector)
-    return Tensor[tn[v] for v in vertices]
+    return [tn[v] for v in vertices]
 end
 
 function random_tensornetwork(eltype, g::AbstractGraph; bond_dimension::Integer = 1)
     vs = collect(vertices(g))
-    l = edge_indices(g, bond_dimension)
-    tensors = Dictionary{vertextype(g), Tensor}()
+    I = DEFAULT_INDEX_TYPE[]
+    l = edge_indices(I, g, bond_dimension)
+    tensors = Dictionary{vertextype(g), tensor_type(I)}()
     for v in vs
-        is = [l[NamedEdge(v => vn)] for vn in neighbors(g, v)]
+        is = I[l[Edge(v => vn)] for vn in neighbors(g, v)]
         set!(tensors, v, random_tensor(eltype, is))
     end
     return TensorNetwork(tensors, g)
@@ -79,10 +82,9 @@ end
 random_tensornetwork(g::AbstractGraph; kwargs...) = random_tensornetwork(Float64, g; kwargs...)
 
 function siteinds(tn::TensorNetwork)
-    s = Dictionary{vertextype(tn), Vector{Index}}()
+    s = Dictionary{vertextype(tn), Vector{index_type(tn)}}()
     for v in vertices(tn)
-        is = uniqueinds(tn, v)
-        isempty(is) ? set!(s, v, Index[]) : set!(s, v, is)
+        set!(s, v, collect(index_type(tn), uniqueinds(tn, v)))
     end
     return s
 end

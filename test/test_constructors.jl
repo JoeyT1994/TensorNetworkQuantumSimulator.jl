@@ -1,6 +1,6 @@
 @eval module $(gensym())
 using Dictionaries: Dictionary
-using ITensors: ITensors, Index, dag, inds, prime
+using TensorNetworkQuantumSimulator: Index, contract, dag, inds, prime, random_tensor
 using Random
 using TensorNetworkQuantumSimulator
 using Test: @testset, @test, @test_throws
@@ -11,16 +11,16 @@ using Test: @testset, @test, @test_throws
 
     #TensorNetwork construction from tensors
     i, j, k, l = Index(2), Index(2), Index(2), Index(2)
-    A, B, C, D = ITensors.random_itensor(i, j), ITensors.random_itensor(j, k), ITensors.random_itensor(k, l), ITensors.random_itensor(l, i)
+    A, B, C, D = [random_tensor(Float64, legs) for legs in ([i, j], [j, k], [k, l], [l, i])]
     t = TensorNetwork([A, B, C, D])
     @test t isa TensorNetwork
     @test scalartype(t) == eltype(A)
     @test maxvirtualdim(t) == 2
-    @test graph(t) isa NamedGraph
-    @test graph(t) == add_edge(named_path_graph(4), 1 => 4)
+    @test graph(t) isa Graph
+    @test graph(t) == add_edge(chain(4), 1 => 4)
 
     #TensorNetwork pre-defined constructor
-    g = named_hexagonal_lattice_graph(3, 3)
+    g = hexagonal_lattice(3, 3)
     χ = 3
     for eltype in [Float32, Float64, ComplexF32, ComplexF64]
         ψ = random_tensornetwork(eltype, g; bond_dimension = χ)
@@ -32,18 +32,20 @@ using Test: @testset, @test, @test_throws
 
         ψdag = map_virtualinds(prime, map_tensors(dag, ψ))
         @test ψdag isa TensorNetwork
-        @test ITensors.contract(ψdag; alg = "exact") ≈ conj(ITensors.contract(ψ; alg = "exact"))
+        @test contract(ψdag; alg = "exact") ≈ conj(contract(ψ; alg = "exact"))
 
         v = first(vertices(g))
-        rem_vertex!(ψ, v)
-        @test graph(ψ) == rem_vertex(g, v)
+        # the network shares g, so take the expected graph first
+        expected = remove_vertex(g, v)
+        remove_vertex!(ψ, v)
+        @test graph(ψ) == expected
         @test !all([length(inds(ψ[v])) == degree(g, v) for v in vertices(ψ)])
     end
 
     #SiteInds
     s = siteinds("S=1/2", g)
     @test s isa Dictionary
-    @test keys(s) == vertices(g)
+    @test collect(keys(s)) == vertices(g)
     @test all([s[v] isa Vector{<:Index} for v in vertices(g)])
     @test all([length(s[v]) == 1 for v in vertices(g)])
 

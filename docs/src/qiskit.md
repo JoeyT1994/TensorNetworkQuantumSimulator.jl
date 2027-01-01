@@ -50,7 +50,7 @@ Qubit `q[k]` becomes vertex `k + 1` (qiskit numbers qubits from 0), counting acr
 **A graph of your own.** Pass the vertex of each qubit as `qubits`:
 
 ```julia
-g = named_hexagonal_lattice_graph(2, 2)
+g = hexagonal_lattice(2, 2)
 qubits = collect(vertices(g))
 circuit = circuit_from_qasm(read("circuit.qasm", String); qubits)
 ```

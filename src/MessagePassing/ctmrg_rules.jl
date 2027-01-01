@@ -21,10 +21,12 @@ How a `CTMRGCache` updates its blocks, fixed by the geometry alone. See `ctmrg_r
 struct CTMRGRules{V}
     exits::Dict{Tuple{V, V}, Int}                         # interface → its exit in the next face
     next::Dict{Tuple{V, V}, Union{Nothing, Tuple{V, V}}}  # interface → where its ray continues
-    interfaces::Vector{Tuple{V, V}}                       # every interface, boundary first
+    interfaces::Vector{Vector{Tuple{V, V}}}               # the interfaces by level, boundary first
     modes::Dict{Tuple{V, Int}, Symbol}                    # corner → :diag, :prev or :next
-    order::Union{Nothing, Vector{Any}}                    # blocks in dependency order (nothing: Jacobi)
+    blocks::Union{Nothing, Vector{Vector{Any}}}           # the blocks by level (nothing: Jacobi)
 end
+# Interfaces and blocks only depend on those of the levels before, so that a level can be updated at once.
+by_level(level, items) = collect(Vector{eltype(items)}, group_by(level, sort(items; by = level)))
 
 isinner(f) = f != 0
 
@@ -359,7 +361,7 @@ const CORNER_MODES = (:diag, :prev, :next)
 
 # The corner updates that make the blocks' dependencies acyclic with the fewest levels: a message
 # sits one level above the blocks it reads, a corner one above the best of its candidate updates.
-# Returns the modes, the blocks in level order and the depth, or `nothing` if no acyclic choice exists.
+# Returns the modes and the blocks by level, or `nothing` if no acyclic choice exists.
 function acyclic_corner_modes(emb::PlanarEmbedding{V}, exits) where {V}
     messages = Any[(:message, d) for d in darts(emb)]
     corners = Any[(:corner, k) for k in corner_keys(emb)]
@@ -382,15 +384,15 @@ function acyclic_corner_modes(emb::PlanarEmbedding{V}, exits) where {V}
         changed || break
     end
     all(isfinite, values(level)) || return nothing
-    return modes, sort(collect(keys(level)); by = b -> level[b]), maximum(values(level))
+    return modes, by_level(b -> level[b], collect(keys(level)))
 end
 
 # The rules are exact at lossless χ if, starting from empty blocks, the passes (one in dependency
 # order, or enough Jacobi passes) leave every closed region covering each vertex exactly once.
-function certify_rules(emb::PlanarEmbedding, exits, modes, order)
+function certify_rules(emb::PlanarEmbedding, exits, modes, levels)
     blocks = block_keys(emb)
     coverage = Dict{Any, Dict{Any, Int}}(b => Dict{Any, Int}() for b in blocks)
-    if isnothing(order)
+    if isnothing(levels)
         # Jacobi passes until the coverage settles; each carries it one block further, so this many
         # bound it (blocks can also keep rotating while every closed region stays exact)
         for _ in 1:(4 * (length(faces(emb)) + 4))
@@ -399,7 +401,7 @@ function certify_rules(emb::PlanarEmbedding, exits, modes, order)
             coverage = next
         end
     else
-        for b in order
+        for b in Iterators.flatten(levels)
             coverage[b] = recipe_coverage(emb, block_recipe(emb, exits, modes, b), coverage)
         end
     end
@@ -444,22 +446,22 @@ function ctmrg_rules(emb::PlanarEmbedding{V}; jacobi::Bool = false) where {V}
         for c in candidates
             found = acyclic_corner_modes(emb, c.exits)
             isnothing(found) && continue
-            modes, order, depth = found
-            certify_rules(emb, c.exits, modes, order) || continue
-            if isnothing(best) || depth < best.depth
-                best = (; c..., modes, order, depth)
+            modes, blocks = found
+            certify_rules(emb, c.exits, modes, blocks) || continue
+            if isnothing(best) || length(blocks) < length(best.blocks)
+                best = (; c..., modes, blocks)
             end
         end
     end
     if isnothing(best)
         diagonal = Dict{Tuple{V, Int}, Symbol}(k => :diag for k in corner_keys(emb))
         i = findfirst(c -> certify_rules(emb, c.exits, diagonal, nothing), candidates)
-        isnothing(i) || (best = (; candidates[i]..., modes = diagonal, order = nothing))
+        isnothing(i) || (best = (; candidates[i]..., modes = diagonal, blocks = nothing))
     end
     if isnothing(best)
         jacobi && error("CTMRG: this graph needs directional corners, so `projector = :eig` is not available")
         error("CTMRG: no certified update rules for this graph")
     end
-    interfaces = sort(collect(keys(best.next)); by = I -> best.lengths[I])
-    return CTMRGRules{V}(best.exits, best.next, interfaces, best.modes, best.order)
+    interfaces = by_level(I -> best.lengths[I], collect(keys(best.next)))
+    return CTMRGRules{V}(best.exits, best.next, interfaces, best.modes, best.blocks)
 end
